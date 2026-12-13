@@ -1,6 +1,9 @@
 const { app, BrowserWindow, Menu, clipboard, ipcMain, screen } = require('electron');
 const path = require('path');
 const { planWindow } = require('./window-layout');
+const version = require('./package.json').version;
+const updater = require('./portable-updater');
+const isPortable = updater.portable(__dirname, process.resourcesPath, process.execPath);
 
 function createWindow() {
   const window = new BrowserWindow({
@@ -21,7 +24,7 @@ function createWindow() {
     }
   });
   Menu.setApplicationMenu(null);
-  window.once('ready-to-show', () => window.show());
+  window.once('ready-to-show', () => { window.show(); if (isPortable) updater.acknowledgeLaunch(); });
   window.loadFile(path.join(__dirname, 'index.html'));
 }
 
@@ -49,9 +52,19 @@ ipcMain.on('fit-window', (event, layout) => {
     console.warn('Could not fit Noam window:', error);
   }
 });
-ipcMain.on('get-app-version', event => { event.returnValue = app.getVersion(); });
+ipcMain.on('get-app-version', event => { event.returnValue = version; });
 ipcMain.on('copy-result', (_event, value) => clipboard.writeText(String(value)));
 
-app.whenReady().then(createWindow);
+async function start() {
+  if (isPortable && await updater.launchCached(version)) { app.quit(); return; }
+  if (isPortable && !app.requestSingleInstanceLock()) { updater.acknowledgeLaunch(); app.quit(); return; }
+  if (isPortable) app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  });
+  createWindow();
+  if (isPortable) updater.startBackgroundUpdate(version);
+}
+app.whenReady().then(start).catch(err => { console.error(err); app.quit(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

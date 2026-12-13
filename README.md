@@ -4,9 +4,19 @@
 
 ![Noam במצב מדעי עם המחברת פתוחה](assets/preview.png)
 
-## התקנה שמתעדכנת לבד
+## הורדה ועדכונים אוטומטיים (Windows)
 
-מתקינים פעם אחת בכל מחשב, ומאז `Noam.exe` מעדכן את עצמו מ־GitHub בכל פתיחה וסגירה. לא צריך להוריד גרסה חדשה אף פעם. נדרשים Git ו־Node.js:
+מורידים פעם אחת את [Noam-Windows.zip](https://github.com/ofeketz99-sketch/NoamCalculator/releases/latest/download/Noam-Windows.zip) דרך HUB, מחלצים את כל התיקייה ומפעילים את `Noam.exe`. החל מגרסה 1.2.0 לא צריך Git, Node.js או הרשאות מנהל. אפשר להמשיך להשתמש באותו קיצור דרך.
+
+- **עדכון אוטומטי:** בכל פתיחה נבדקת המהדורה הרשמית האחרונה. העדכון יורד ברקע (גם אם סוגרים את המחשבון), נבדק באמצעות SHA-256 ומוכן להפעלה הבאה. ההפעלה הבאה משתמשת אוטומטית בגרסה החדשה, בלי לעצור עבודה באמצע.
+- **שמירה על הנתונים:** המחברת, ההיסטוריה וההגדרות נשארות בפרופיל Electron הקיים. קובצי הגרסאות נשמרים בנפרד ב־`%LOCALAPPDATA%\Noam\portable-updates\versions`. המקור לא נדרס, ואם גרסה חדשה אינה מצליחה להיפתח חוזרים למקור. בלי רשת נפתחת הגרסה הזמינה.
+- **יומן:** `%LOCALAPPDATA%\Noam\portable-updates\update.log`. אפשר לכבות את העדכונים באמצעות `NOAM_AUTO_UPDATE=0`.
+- **פרסום:** מעלים גרסה חדשה ב־package.json וב־package-lock.json. GitHub מפרסם ZIP חדש לאחר בדיקות ובנייה מוצלחות. HUB תמיד מקשר למהדורה האחרונה.
+- **Smart App Control:** הקובץ Noam.exe הוא עותק לא משונה של Electron, ללא שינוי בינארי או עקיפה של הגדרות האבטחה של Windows. המדיניות המקומית עדיין יכולה למנוע הפעלת תוכנה.
+
+## משגר פיתוח (Git)
+
+למי שמפתח מתוך המאגר, נשאר המשגר שמעדכן מ־main באמצעות Git:
 
 ```powershell
 git clone https://github.com/ofeketz99-sketch/NoamCalculator.git
@@ -15,16 +25,7 @@ npm ci
 npm run make-exe
 ```
 
-הפקודה יוצרת את התיקייה `Noam-App` ליד המאגר ואת קיצור הדרך **Noam** בשולחן העבודה.
-
-בלי Git ו־Node אפשר להוריד עותק נייד שאינו מתעדכן לבד: [`Noam-Windows.zip`](https://github.com/ofeketz99-sketch/NoamCalculator/releases/latest/download/Noam-Windows.zip) מהמהדורה האחרונה, לחלץ ולהפעיל את `Noam.exe`. מהדורה חדשה מתפרסמת אוטומטית לאחר העלאת גרסה גבוהה יותר ב־`package.json` וב־`package-lock.json` לענף `main`, ורק אם הבדיקות ובניית קובץ ה־ZIP עברו. גרסה שכבר פורסמה אינה נדרסת. HUB מקשר לקובץ של המהדורה האחרונה.
-
-- **עדכון:** בפתיחה המשגר מושך את ענף `main` (רק fast-forward) ואז פותח את המחשבון. בסגירה הוא מריץ את אותו עדכון ברקע, כך שהפתיחה הבאה כבר מעודכנת.
-- **עבודה מקומית לא נדרסת:** אם יש במאגר שינויים שלא נשמרו ב־Git, ענף אחר או היסטוריה שהתפצלה, העדכון מדולג והעותק המקומי נפתח. גם בלי רשת נפתחת הגרסה שכבר קיימת.
-- **יומן:** `%LOCALAPPDATA%\Noam\launcher-update.log`.
-- **הגדרות:** `NOAM_AUTO_UPDATE=0` מכבה את העדכון, `NOAM_UPDATE_BRANCH` בוחר ענף אחר ו־`NOAM_PROJECT` מצביע למאגר אחר.
-- **Smart App Control:** `Noam.exe` הוא עותק של `electron.exe` בלי שום שינוי בתוכן, רק בשם אחר. לכן Windows מאפשר להפעיל אותו גם כש־Smart App Control פעיל. השם והסמל מגיעים מקיצור הדרך ומהחלון. אסור לשנות את תוכן ה־exe (סמל, פרטי גרסה, `rcedit`): קובץ ששונה הוא קובץ חדש בלי מוניטין, ו־Windows חוסם אותו.
-- **מתי מריצים `make-exe` שוב:** רק כשמשתנה משהו בתיקייה `launcher/` או גרסת Electron. שינוי בקוד המחשבון מגיע לבד.
+המשגר מבצע fast-forward בלבד ולא דורס שינויים מקומיים. היומן שלו נמצא ב־`%LOCALAPPDATA%\Noam\launcher-update.log`.
 
 ## מחשבון רגיל
 
@@ -76,4 +77,4 @@ npm start
 npm run package:win
 ```
 
-פקודת הבנייה יוצרת את `dist/Noam-Windows.zip`, עותק נייד שאינו מתעדכן לבד. המשגר המתעדכן נמצא ב־`launcher/`, וההתקנה שלו ב־`scripts/make-exe.js`. מנוע החישוב נמצא ב־`engine.js` ואינו תלוי ב־Electron, הנוסחאות ב־`formulas.js`, המחברת ב־`notebook.js` והממשק ב־`index.html`, `style.css` ו־`app.js`.
+פקודת הבנייה יוצרת את `dist/Noam-Windows.zip`, עותק נייד שמתעדכן אוטומטית. המשגר המתעדכן נמצא ב־`launcher/`, וההתקנה שלו ב־`scripts/make-exe.js`. מנוע החישוב נמצא ב־`engine.js` ואינו תלוי ב־Electron, הנוסחאות ב־`formulas.js`, המחברת ב־`notebook.js` והממשק ב־`index.html`, `style.css` ו־`app.js`.
