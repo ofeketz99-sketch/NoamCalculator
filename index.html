@@ -3,79 +3,200 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <title>Noam · Calculator</title>
+  <title>Noam</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="stage" id="stage">
-    <header class="masthead">
-      <div class="identity"><span class="identity-mark">A<span>·</span>78</span><span class="identity-rule"></span><span class="identity-caption">DESK INSTRUMENTS<br>EST. 1978</span></div>
-      <div class="masthead-right"><span class="edition">MODEL 01 / CALCULATOR</span><button id="science-toggle" class="mode-switch" type="button" aria-expanded="false" aria-controls="scientific-panel"><span class="switch-led"></span><span id="mode-label">SCIENTIFIC MODE</span><span class="switch-arrow">↗</span></button></div>
-    </header>
-
-    <div class="machine-wrap">
-      <section class="machine" aria-label="מחשבון וינטג׳">
-        <div class="printer" aria-hidden="true"><div class="paper-roll"></div><div class="paper-tray"><div class="paper-sheet"><span>Noam</span></div></div></div>
-        <div class="case-top"><div class="series">Noam</div><div class="series-side">ELECTRONIC DESK CALCULATOR</div></div>
-        <div class="screen-bezel"><div class="screen">
-          <div class="screen-top"><span class="screen-label">CALC / 001</span><span id="angle-indicator">DEG</span><span class="screen-dot"></span></div>
-          <div id="expression" class="screen-expression" aria-live="polite">READY</div>
-          <div id="display" class="screen-digits" role="status" aria-live="polite" aria-label="0"></div>
-          <div class="screen-bottom"><span>8 DIGIT MEMORY</span><span>◀ RETRO COMPUTING ▶</span></div>
-        </div></div>
-        <div class="plate"><span>NO. 078–001</span><span>MADE FOR THINKING</span></div>
-        <div class="control-strip" aria-label="פעולות נוספות">
-          <button data-key="CE" class="control-key" title="נקה ערך נוכחי">CE <small>ENTRY</small></button>
-          <button data-key="BACK" class="control-key" title="מחק ספרה אחרונה">⌫ <small>DELETE</small></button>
-          <button data-key="%" class="control-key" title="אחוז">% <small>PERCENT</small></button>
-          <button data-key="±" class="control-key" title="החלף סימן">± <small>SIGN</small></button>
+  <div class="viewport" id="viewport">
+    <div class="stage" id="stage">
+      <section class="machine" id="machine" aria-label="Noam">
+        <div class="printer" aria-hidden="true">
+          <div class="roll-arm left"></div>
+          <div class="roll-arm right"></div>
+          <div class="roll"></div>
+          <div class="tape-house"></div>
+          <div class="tape"><div class="tape-text" id="tape-text"></div></div>
+          <div class="tape-guard"></div>
         </div>
-        <div class="keys-area">
-          <div class="keypad" aria-label="לוח מקשים כמו Num Pad">
-            <button data-key="AC" class="key key-utility" style="grid-area:1/1" title="נקה הכל">AC</button>
-            <button data-key="÷" class="key key-operator" style="grid-area:1/2">÷</button>
-            <button data-key="×" class="key key-operator" style="grid-area:1/3">×</button>
-            <button data-key="−" class="key key-operator" style="grid-area:1/4">−</button>
-            <button data-key="7" class="key key-number" style="grid-area:2/1">7</button>
-            <button data-key="8" class="key key-number" style="grid-area:2/2">8</button>
-            <button data-key="9" class="key key-number" style="grid-area:2/3">9</button>
-            <button data-key="+" class="key key-operator key-tall" style="grid-area:2/4/4/5">+</button>
-            <button data-key="4" class="key key-number" style="grid-area:3/1">4</button>
-            <button data-key="5" class="key key-number" style="grid-area:3/2">5</button>
-            <button data-key="6" class="key key-number" style="grid-area:3/3">6</button>
-            <button data-key="1" class="key key-number" style="grid-area:4/1">1</button>
-            <button data-key="2" class="key key-number" style="grid-area:4/2">2</button>
-            <button data-key="3" class="key key-number" style="grid-area:4/3">3</button>
-            <button data-key="=" class="key key-equals key-tall" style="grid-area:4/4/6/5" title="תוצאה / Enter">=</button>
-            <button data-key="0" class="key key-number key-wide" style="grid-area:5/1/6/3">0</button>
-            <button data-key="." class="key key-number" style="grid-area:5/3">.</button>
+        <div class="compartment" aria-hidden="true"><span class="badge">Noam</span></div>
+
+        <div class="case">
+          <div class="window">
+            <div class="screen" id="screen">
+              <div class="panel" id="panel" hidden>
+                <div class="panel-tabs" role="tablist">
+                  <button type="button" role="tab" data-tab="vars">משתנים</button>
+                  <button type="button" role="tab" data-tab="formulas">נוסחאות</button>
+                  <button type="button" role="tab" data-tab="history">היסטוריה</button>
+                  <button type="button" class="panel-close" id="panel-close" title="הקטנת הצג (Esc)">×</button>
+                </div>
+                <div class="panel-body" id="panel-body" dir="rtl"></div>
+              </div>
+              <div class="readout" id="readout" title="לחיצה מגדילה את הצג">
+                <div class="annunciators">
+                  <span id="ann-mem">M</span>
+                  <span id="ann-angle">DEG</span>
+                  <span id="ann-fix">FIX</span>
+                  <span id="ann-sci">SCI</span>
+                  <button type="button" class="expand" id="expand" title="הגדלת הצג">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>
+                  </button>
+                </div>
+                <div class="expr-line" id="expr-line">
+                  <input id="expr" class="expr" type="text" dir="ltr" spellcheck="false" autocomplete="off" aria-label="ביטוי">
+                </div>
+                <div class="hint" id="hint" dir="rtl"></div>
+                <div class="digits" id="digits" role="status" aria-live="polite"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="switch-strip">
+            <div class="switch" id="angle-switch" data-values="DEG,RAD" title="יחידות זווית">
+              <div class="switch-labels"><span>DEG</span><span>RAD</span></div>
+              <div class="switch-slot"><div class="switch-knob"></div></div>
+            </div>
+            <div class="switch wide" id="fix-switch" data-values="F,4,2,0" title="ספרות אחרי הנקודה (F = מלא)">
+              <div class="switch-labels"><span>F</span><span>4</span><span>2</span><span>0</span></div>
+              <div class="switch-slot"><div class="switch-knob"></div></div>
+            </div>
+            <div class="switch" id="note-switch" data-values="off,on" title="מחברת">
+              <div class="switch-labels"><span></span><span>NOTE</span></div>
+              <div class="switch-slot"><div class="switch-knob"></div></div>
+            </div>
+          </div>
+
+          <div class="keyboard" id="keyboard">
+            <div class="sci-bank" id="sci-bank" aria-label="מקשים מדעיים">
+              <button class="key k-sci" data-ins="sin(" title="סינוס">sin</button>
+              <button class="key k-sci" data-ins="cos(" title="קוסינוס">cos</button>
+              <button class="key k-sci" data-ins="tan(" title="טנגנס">tan</button>
+              <button class="key k-sci" data-ins="sin⁻¹(" title="ארקסינוס">sin<sup>-1</sup></button>
+              <button class="key k-sci" data-ins="cos⁻¹(" title="ארקקוסינוס">cos<sup>-1</sup></button>
+              <button class="key k-sci" data-ins="tan⁻¹(" title="ארקטנגנס">tan<sup>-1</sup></button>
+
+              <button class="key k-sci" data-ins="²" data-kind="post" title="בריבוע">x<sup>2</sup></button>
+              <button class="key k-sci" data-ins="^" data-kind="op" title="חזקה">x<sup>y</sup></button>
+              <button class="key k-sci" data-ins="√(" title="שורש">√x</button>
+              <button class="key k-sci" data-ins="root(" title="שורש n: root(x, n)"><sup>n</sup>√x</button>
+              <button class="key k-sci" data-ins="⁻¹" data-kind="post" title="הופכי">x<sup>-1</sup></button>
+              <button class="key k-sci" data-ins="!" data-kind="post" title="עצרת">n!</button>
+
+              <button class="key k-sci" data-ins="log(" title="לוג בבסיס 10">log</button>
+              <button class="key k-sci" data-ins="ln(" title="לוג טבעי">ln</button>
+              <button class="key k-sci" data-ins="10^(" title="10 בחזקת">10<sup>x</sup></button>
+              <button class="key k-sci" data-ins="e^(" title="e בחזקת">e<sup>x</sup></button>
+              <button class="key k-sci" data-ins="abs(" title="ערך מוחלט">|x|</button>
+              <button class="key k-sci" data-ins="ᴇ" data-kind="digit" title="כפול 10 בחזקת">×10<sup>n</sup></button>
+
+              <button class="key k-sci" data-ins="(">(</button>
+              <button class="key k-sci" data-ins=")">)</button>
+              <button class="key k-sci" data-ins="," title="מפריד בין ערכים">,</button>
+              <button class="key k-sci" data-ins="π" title="פאי">π</button>
+              <button class="key k-sci" data-ins="e" title="מספר אוילר">e</button>
+              <button class="key k-sci" data-ins="Ans" title="התוצאה האחרונה">Ans</button>
+
+              <button class="key k-sci k-var" data-ins="x" title="משתנה x">x</button>
+              <button class="key k-sci k-var" data-ins="y" title="משתנה y">y</button>
+              <button class="key k-sci" data-ins="=" data-kind="op" title="סימן שוויון: משוואה (x^2=2) או הגדרה (A=5)">=</button>
+              <button class="key k-sci" data-ins="d/dx(" title="נגזרת: d/dx(ביטוי, נקודה)">d/dx</button>
+              <button class="key k-sci" data-ins="∫(" title="אינטגרל: ∫(ביטוי, מ־, עד)">∫</button>
+              <button class="key k-sci" data-ins="Σ(" title="סכום: Σ(ביטוי, מ־, עד)">Σ</button>
+
+              <button class="key k-sci k-dark" data-cmd="left" title="סמן שמאלה">◂</button>
+              <button class="key k-sci k-dark" data-cmd="right" title="סמן ימינה">▸</button>
+              <button class="key k-sci k-dark" data-cmd="vars" title="משתנים">VAR</button>
+              <button class="key k-sci k-dark" data-cmd="formulas" title="נוסחאות">ƒ</button>
+              <button class="key k-sci" data-ins="solve(" title="פתרון משוואה: solve(x^2=2)">solve</button>
+              <button class="key k-sci" data-ins="lim(" title="גבול: lim(ביטוי, נקודה)">lim</button>
+            </div>
+
+            <div class="main-keys">
+              <button class="key k-light" data-cmd="print" style="grid-area:1/1" title="העתקה למחברת">
+                <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 17V6l4-3h6v14z"/><path d="M8 9h5M8 12h5M10 5.2V3"/></svg>
+              </button>
+              <button class="key k-light k-sci-toggle" data-cmd="sci" style="grid-area:2/1" title="מצב מדעי">SCI<i class="led"></i></button>
+              <button class="key k-light" data-cmd="back" style="grid-area:3/1" title="מחיקת תו (Backspace)">
+                <svg class="icon" viewBox="0 0 22 16" aria-hidden="true"><path d="M7 2h13v12H7L1 8z"/><path d="M11 5.5l5 5M16 5.5l-5 5"/></svg>
+              </button>
+              <button class="key k-light" data-cmd="clear" style="grid-area:4/1" title="CE מוחק את המספר האחרון, לחיצה נוספת מאפסת (Esc)">CE<span class="slash">/</span>C</button>
+
+              <button class="key k-num" data-ins="7" data-kind="digit" style="grid-area:1/3">7</button>
+              <button class="key k-num" data-ins="8" data-kind="digit" style="grid-area:1/4">8</button>
+              <button class="key k-num" data-ins="9" data-kind="digit" style="grid-area:1/5">9</button>
+              <button class="key k-num" data-ins="4" data-kind="digit" style="grid-area:2/3">4</button>
+              <button class="key k-num" data-ins="5" data-kind="digit" style="grid-area:2/4">5</button>
+              <button class="key k-num" data-ins="6" data-kind="digit" style="grid-area:2/5">6</button>
+              <button class="key k-num" data-ins="1" data-kind="digit" style="grid-area:3/3">1</button>
+              <button class="key k-num" data-ins="2" data-kind="digit" style="grid-area:3/4">2</button>
+              <button class="key k-num" data-ins="3" data-kind="digit" style="grid-area:3/5">3</button>
+              <button class="key k-num" data-ins="0" data-kind="digit" style="grid-area:4/3">0</button>
+              <button class="key k-num" data-ins="00" data-kind="digit" style="grid-area:4/4">00</button>
+              <button class="key k-num" data-ins="." data-kind="digit" style="grid-area:4/5">•</button>
+
+              <button class="key k-light" data-ins="−" data-kind="op" style="grid-area:1/7">−</button>
+              <button class="key k-light k-tall" data-ins="+" data-kind="op" style="grid-area:2/7/4/8">+</button>
+              <button class="key k-red" data-cmd="equals" style="grid-area:4/7" title="תוצאה (Enter)">=</button>
+
+              <button class="key k-light" data-ins="%" data-kind="post" style="grid-area:1/8">%</button>
+              <button class="key k-light" data-ins="÷" data-kind="op" style="grid-area:2/8">÷</button>
+              <button class="key k-light" data-ins="×" data-kind="op" style="grid-area:3/8">×</button>
+              <button class="key k-light" data-cmd="negate" style="grid-area:4/8" title="החלפת סימן">±</button>
+
+              <button class="key k-mem" data-cmd="mr" style="grid-area:1/9" title="שליפת הזיכרון">MR</button>
+              <button class="key k-mem" data-cmd="mc" style="grid-area:2/9" title="ניקוי הזיכרון">MC</button>
+              <button class="key k-mem" data-cmd="mminus" style="grid-area:3/9" title="הפחתה מהזיכרון">M−</button>
+              <button class="key k-mem" data-cmd="mplus" style="grid-area:4/9" title="הוספה לזיכרון">M+</button>
+            </div>
           </div>
         </div>
-        <div class="case-footer"><span class="tiny-star">✳</span><span>PRECISION IN EVERY PRESS</span><span class="footer-screws">⊙ &nbsp;&nbsp;&nbsp;&nbsp; ⊙</span></div>
+        <div class="case-lip" aria-hidden="true"></div>
+        <svg class="cord" aria-hidden="true" viewBox="0 0 220 80" preserveAspectRatio="none"><path d="M0 18 C 60 16, 110 22, 220 40"/></svg>
       </section>
 
-      <aside id="scientific-panel" class="science-panel" aria-label="פונקציות מדעיות" inert>
-        <div class="science-head"><span class="science-overline">EXTENSION MODULE / 02</span><h2>Scientific<span>+</span></h2><p>Extended functions for curious minds.</p></div>
-        <div class="science-row"><span>ANGLE MODE</span><button data-key="DEG" id="angle-toggle" class="angle-switch">DEG <span>↔</span> RAD</button></div>
-        <div class="science-divider"><span>TRIGONOMETRY</span></div>
-        <div class="science-grid">
-          <button data-key="sin">sin</button><button data-key="cos">cos</button><button data-key="tan">tan</button>
-          <button data-key="asin">sin⁻¹</button><button data-key="acos">cos⁻¹</button><button data-key="atan">tan⁻¹</button>
+      <aside class="notebook" id="notebook" hidden aria-label="מחברת">
+        <div class="nb-toolbar" dir="rtl">
+          <div class="nb-group">
+            <button type="button" class="nb-btn active" data-tool="select" title="בחירה והזזה">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2l9 6-4 1 2.5 4.5-1.8 1L6.2 10 3 13z"/></svg>
+            </button>
+            <button type="button" class="nb-btn" data-tool="text" title="הוספת טקסט: לחיצה על הדף">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10M8 3v10M6 13h4"/></svg>
+            </button>
+            <button type="button" class="nb-btn" data-tool="arrow" title="ציור חץ: גרירה על הדף, מפריט לפריט">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M7 3h6v6"/></svg>
+            </button>
+            <button type="button" class="nb-btn" id="nb-delete" title="מחיקת הפריט הנבחר (Delete)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.8 9.5h5.4l.8-9.5"/></svg>
+            </button>
+          </div>
+          <div class="nb-group">
+            <button type="button" class="nb-btn" id="nb-calc-prev" title="החישוב הקודם">‹</button>
+            <span class="nb-label" id="nb-calc-label">אין חישובים</span>
+            <button type="button" class="nb-btn" id="nb-calc-next" title="החישוב הבא">›</button>
+          </div>
+          <div class="nb-group">
+            <button type="button" class="nb-btn" id="nb-page-prev" title="הדף הקודם">‹</button>
+            <span class="nb-label" id="nb-page-label">דף 1</span>
+            <button type="button" class="nb-btn" id="nb-page-next" title="הדף הבא">›</button>
+            <button type="button" class="nb-btn" id="nb-page-add" title="דף חדש">+</button>
+          </div>
+          <button type="button" class="nb-btn nb-close" id="nb-close" title="סגירת המחברת">×</button>
         </div>
-        <div class="science-divider"><span>EXPONENTIAL &amp; MORE</span></div>
-        <div class="science-grid">
-          <button data-key="square">x²</button><button data-key="^">xʸ</button><button data-key="sqrt">√x</button>
-          <button data-key="log">log</button><button data-key="ln">ln</button><button data-key="inverse">1/x</button>
-          <button data-key="factorial">n!</button><button data-key="abs">|x|</button><button data-key="π">π</button>
-          <button data-key="e">e</button><button data-key="(">(</button><button data-key=")">)</button>
+        <div class="nb-sheet">
+          <div class="nb-rings" aria-hidden="true"></div>
+          <div class="nb-scroll" id="nb-scroll">
+            <div class="nb-page" id="nb-page">
+              <svg class="nb-arrows" id="nb-arrows"><defs><marker id="nb-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs></svg>
+            </div>
+          </div>
         </div>
-        <div class="science-note">Functions act on the current expression. Use <b>xʸ</b> and parentheses to build longer equations.</div>
       </aside>
     </div>
-    <footer class="bottom-bar"><span>TYPE WITH YOUR KEYBOARD · NUM PAD READY</span><button id="copy-button" type="button" title="העתק תוצאה">COPY RESULT ↗</button></footer>
-  </main>
+  </div>
   <script src="engine.js"></script>
+  <script src="formulas.js"></script>
+  <script src="notebook.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

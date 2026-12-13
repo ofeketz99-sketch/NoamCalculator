@@ -1,78 +1,728 @@
-const calc = new RetroCalc.Calculator();
-const stage = document.getElementById('stage');
-const sciencePanel = document.getElementById('scientific-panel');
-const display = document.getElementById('display');
-const expression = document.getElementById('expression');
-const angleIndicator = document.getElementById('angle-indicator');
-const angleToggle = document.getElementById('angle-toggle');
-const modeToggle = document.getElementById('science-toggle');
-const modeLabel = document.getElementById('mode-label');
+(function () {
+  'use strict';
+  const { Engine, Editor, formatNumber, CONSTANTS, CalcError } = Noam;
+  const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST } = NoamFormulas;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const segmentPaths = [
-  '7,3 31,3 27,7 11,7', '32,5 36,9 36,31 32,35 29,31 29,10',
-  '32,37 36,41 36,63 32,67 29,63 29,42', '7,65 31,65 27,69 11,69',
-  '4,37 8,41 8,63 4,67 1,63 1,42', '4,5 8,10 8,31 4,35 1,31 1,9',
-  '7,34 31,34 27,38 11,38'
-];
-const segmentMap = { '0':[0,1,2,3,4,5], '1':[1,2], '2':[0,1,6,4,3], '3':[0,1,6,2,3], '4':[5,6,1,2], '5':[0,5,6,2,3], '6':[0,5,6,4,2,3], '7':[0,1,2], '8':[0,1,2,3,4,5,6], '9':[0,1,2,3,5,6], '-':[6], 'E':[0,5,6,4,3], 'e':[0,5,6,4,3], 'r':[4,6], 'o':[6,4,2,3], ' ' :[] };
-function makeDigit(character) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 40 72');
-  svg.setAttribute('class', character === '.' ? 'led-decimal' : 'led-digit');
-  svg.setAttribute('aria-hidden', 'true');
-  if (character === '.') {
-    const circle = document.createElementNS(svg.namespaceURI, 'circle');
-    circle.setAttribute('cx', '19'); circle.setAttribute('cy', '65'); circle.setAttribute('r', '4'); circle.setAttribute('class', 'segment on'); svg.appendChild(circle);
-  } else {
-    for (let i = 0; i < 7; i++) {
-      const p = document.createElementNS(svg.namespaceURI, 'polygon');
-      p.setAttribute('points', segmentPaths[i]);
-      p.setAttribute('class', 'segment ' + ((segmentMap[character] || []).includes(i) ? 'on' : 'off'));
-      svg.appendChild(p);
+  const stage = $('stage'), machine = $('machine'), screen = $('screen'), panel = $('panel'), panelBody = $('panel-body');
+  const exprInput = $('expr'), exprLine = $('expr-line'), hint = $('hint'), digits = $('digits'), notebookEl = $('notebook');
+
+  const engine = new Engine();
+  const editor = new Editor(engine);
+  const STORE = 'noam.state.v2';
+  const ui = { sci: false, notes: false, panel: null, formula: null, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1 };
+
+  /* ---------- persistence ---------- */
+  function load() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE)); } catch { saved = null; }
+    if (!saved) { ['x', 'y', 'A', 'B'].forEach(n => engine.vars.set(n, 0)); return; }
+    engine.angle = saved.angle === 'RAD' ? 'RAD' : 'DEG';
+    engine.ans = Number(saved.ans) || 0;
+    editor.decimals = saved.decimals || 'F';
+    editor.memory = Number(saved.memory) || 0;
+    editor.history = Array.isArray(saved.history) ? saved.history : [];
+    (saved.vars || []).forEach(([k, v]) => engine.vars.set(k, Number(v)));
+    (saved.funcs || []).forEach(f => { try { engine.defineFunction(f.name, f.params, f.source); } catch { /* skip broken */ } });
+    ui.sci = !!saved.sci;
+    ui.notes = !!saved.notes;
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({
+        angle: engine.angle, ans: engine.ans, decimals: editor.decimals, memory: editor.memory,
+        history: editor.history.slice(0, 80), vars: [...engine.vars],
+        funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
+        sci: ui.sci, notes: ui.notes
+      }));
+    } catch { /* storage full or unavailable */ }
+  }
+
+  /* ---------- seven-segment readout ---------- */
+  const T = 3.3;
+  const H = (y, x1, x2) => `${x1},${y} ${x1 + T},${y - T} ${x2 - T},${y - T} ${x2},${y} ${x2 - T},${y + T} ${x1 + T},${y + T}`;
+  const V = (x, y1, y2) => `${x},${y1} ${x + T},${y1 + T} ${x + T},${y2 - T} ${x},${y2} ${x - T},${y2 - T} ${x - T},${y1 + T}`;
+  const SEGMENTS = [H(5, 7, 37), V(39, 7, 37), V(39, 39, 69), H(71, 7, 37), V(5, 39, 69), V(5, 7, 37), H(38, 7, 37)];
+  const GLYPHS = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg',
+    '-': 'g', E: 'adefg', r: 'eg', o: 'cdeg', ' ': '' };
+  function cellSVG(ch, mark) {
+    const lit = GLYPHS[ch] ?? '';
+    const segs = SEGMENTS.map((pts, i) => `<polygon class="seg ${lit.includes('abcdefg'[i]) ? 'on' : 'off'}" points="${pts}"/>`).join('');
+    let dot = `<circle class="seg ${mark ? 'on' : 'off'}" cx="49" cy="71" r="3.6"/>`;
+    if (mark === ',') dot += '<path class="seg on" d="M47.6 73.5 L51.2 73.5 L47 80 L45 80 Z"/>';
+    return `<svg class="cell" viewBox="0 0 56 76" aria-hidden="true"><g transform="translate(9.5 0) skewX(-7)">${segs}</g>${dot}</svg>`;
+  }
+  function groupThousands(s) {
+    const neg = s.startsWith('-');
+    const [int, frac] = s.replace('-', '').split('.');
+    return (neg ? '-' : '') + int.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (frac !== undefined ? '.' + frac : '');
+  }
+  function toCells(text) {
+    const cells = [];
+    for (const ch of text) {
+      if (ch === '.' || ch === ',') {
+        if (!cells.length || cells[cells.length - 1].mark) cells.push({ ch: ' ' });
+        cells[cells.length - 1].mark = ch;
+      } else cells.push({ ch: ch === '−' ? '-' : ch });
+    }
+    return cells;
+  }
+  function renderDigits(text) {
+    let [mant, exp] = text.split('ᴇ');
+    if (/^-?\d+(\.\d*)?$/.test(mant)) mant = groupThousands(mant);
+    const main = toCells(mant), small = exp ? toCells(exp) : [];
+    digits.innerHTML = main.map(c => cellSVG(c.ch, c.mark)).join('') +
+      (small.length ? `<span class="exp">${small.map(c => cellSVG(c.ch, c.mark)).join('')}</span>` : '');
+    const units = main.length + small.length * 0.46 + (small.length ? 0.2 : 0);
+    const width = digits.clientWidth || 480;
+    const h = Math.max(26, Math.min(62, width / Math.max(units, 1) / 0.75));
+    digits.style.setProperty('--h', h.toFixed(1) + 'px');
+    digits.setAttribute('aria-label', text.replace('ᴇ', 'E'));
+  }
+
+  /* ---------- hints shown under the expression ---------- */
+  const HINTS = {
+    sin: ['sin(θ)', 'סינוס'], cos: ['cos(θ)', 'קוסינוס'], tan: ['tan(θ)', 'טנגנס'],
+    asin: ['sin⁻¹(x)', 'מחזיר זווית'], acos: ['cos⁻¹(x)', 'מחזיר זווית'], atan: ['tan⁻¹(x)', 'מחזיר זווית'],
+    log: ['log(x)  log(x, b)', 'לוג בבסיס 10 או בבסיס b'], ln: ['ln(x)', 'לוג טבעי'], root: ['root(x, n)', 'שורש מסדר n'],
+    abs: ['abs(x)', 'ערך מוחלט'], round: ['round(x, n)', 'עיגול ל־n ספרות'],
+    'd/d': ['d/dx(f, a)', 'נגזרת של f לפי x בנקודה a'], 'd²/d': ['d²/dx²(f, a)', 'נגזרת שנייה בנקודה a'],
+    '∫': ['∫(f, a, b)', 'אינטגרל לפי x מ־a עד b, אפשר ∞'], 'Σ': ['Σ(f, a, b)', 'סכום לפי n מ־a עד b, אפשר ∞'],
+    'Π': ['Π(f, a, b)', 'מכפלה לפי n מ־a עד b'], lim: ['lim(f, a)', 'גבול כש־x שואף ל־a, אפשר ∞'],
+    solve: ['solve(x^3 = 2x + 1)', 'פתרון משוואה'], molar: ['molar("H2SO4")', 'מסה מולרית'],
+    nCr: ['nCr(n, r)', 'צירופים'], nPr: ['nPr(n, r)', 'תמורות'], mod: ['mod(a, b)', 'שארית'],
+    mean: ['mean(a, b, …)', 'ממוצע'], median: ['median(a, b, …)', 'חציון'], stdev: ['stdev(a, b, …)', 'סטיית תקן מדגמית'],
+    stdevp: ['stdevp(a, b, …)', 'סטיית תקן באוכלוסייה'], normcdf: ['normcdf(x, μ, σ)', 'הסתברות מצטברת'],
+    normpdf: ['normpdf(x, μ, σ)', 'צפיפות'], invnorm: ['invnorm(p, μ, σ)', 'אחוזון'], binompdf: ['binompdf(n, p, k)', 'בינומית'],
+    binomcdf: ['binomcdf(n, p, k)', 'בינומית מצטברת'], poissonpdf: ['poissonpdf(λ, k)', 'פואסון'],
+    npv: ['npv(r, c0, c1, …)', 'ערך נוכחי נקי'], irr: ['irr(c0, c1, …)', 'תשואה פנימית'], pmt: ['pmt(r, n, P)', 'תשלום תקופתי'],
+    gcd: ['gcd(a, b, …)', 'מחלק משותף מרבי'], lcm: ['lcm(a, b, …)', 'כפולה משותפת מזערית'], randint: ['randint(a, b)', 'שלם אקראי'],
+    atan2: ['atan2(y, x)', 'זווית של וקטור']
+  };
+  function openFunctionBefore(text) {
+    let depth = 0;
+    for (let i = text.length - 1; i >= 0; i--) {
+      if (text[i] === ')') depth++;
+      else if (text[i] === '(') {
+        if (depth === 0) {
+          const head = text.slice(0, i);
+          const m = /(d²?\/d[A-Za-z]²?|(?:sin|cos|tan)⁻¹|[A-Za-zα-ωΑ-Ω∫_][A-Za-z0-9α-ωΑ-Ω_₀-₉]*)$/.exec(head);
+          return m ? m[1] : null;
+        }
+        depth--;
+      }
+    }
+    return null;
+  }
+  function functionHint(name) {
+    if (!name) return null;
+    const key = /^d²\//.test(name) ? 'd²/d' : /^d\//.test(name) ? 'd/d' : name.replace(/^(sin|cos|tan)⁻¹$/, 'a$1');
+    if (engine.funcs.has(name)) return [`${name}(${engine.funcs.get(name).params.join(', ')})`, 'פונקציה שהגדרת'];
+    return HINTS[key] || null;
+  }
+  function equationHint(text) {
+    if (!text.includes('=') || editor.finished) return '';
+    try {
+      const node = engine.parse(editor.source(text));
+      if (node.type !== 'eq') return '';
+      if (node.left.type === 'var' && !engine.freeNames(node.right).has(node.left.name)) return `Enter ישמור את ${node.left.name}`;
+      if (node.left.type === 'call' && node.left.args.every(a => a.type === 'var') && !engine.fns[node.left.name]) return `Enter יגדיר את הפונקציה ${node.left.name}`;
+      return `Enter יפתור עבור ${engine.equationVariable(node)}`;
+    } catch { return ''; }
+  }
+  function renderHint() {
+    let text = '', error = false, template = null;
+    if (editor.error) { text = editor.error; error = true; }
+    else if (ui.flash && ui.flash.until > Date.now()) text = ui.flash.text;
+    else if (editor.message) text = editor.message;
+    else if (!editor.finished) {
+      text = equationHint(editor.text);
+      if (!text) {
+        const h = functionHint(openFunctionBefore(editor.text.slice(0, editor.selEnd)));
+        if (h) [template, text] = h;
+      }
+    }
+    hint.innerHTML = (template ? `<code dir="ltr">${esc(template)}</code>  ` : '') + esc(text);
+    hint.classList.toggle('error', error);
+  }
+  function flash(text) {
+    ui.flash = { text, until: Date.now() + 1800 };
+    renderHint();
+    setTimeout(renderHint, 1850);
+  }
+
+  /* ---------- main render ---------- */
+  function render() {
+    if (exprInput.value !== editor.text) exprInput.value = editor.text;
+    if (document.activeElement === exprInput) {
+      try { exprInput.setSelectionRange(editor.selStart, editor.selEnd); } catch { /* detached */ }
+    }
+    exprLine.classList.toggle('finished', editor.finished && !!editor.result);
+    renderDigits(editor.readout());
+    $('ann-mem').classList.toggle('on', editor.memory !== 0);
+    $('ann-angle').textContent = engine.angle;
+    $('ann-angle').classList.add('on');
+    $('ann-fix').textContent = editor.decimals === 'F' ? 'FIX' : `FIX ${editor.decimals}`;
+    $('ann-fix').classList.toggle('on', editor.decimals !== 'F');
+    $('ann-sci').classList.toggle('on', ui.sci);
+    renderSwitch($('angle-switch'), engine.angle);
+    renderSwitch($('fix-switch'), editor.decimals);
+    renderSwitch($('note-switch'), ui.notes ? 'on' : 'off');
+    renderHint();
+    renderTape();
+  }
+  function renderTape() {
+    const lines = editor.history.filter(h => h.result !== undefined).slice(0, 2).reverse().map(h => `${h.expr} = ${h.result}`);
+    $('tape-text').innerHTML = lines.map(esc).join('<br>');
+  }
+  const activeField = () => {
+    const a = document.activeElement;
+    return a && a.classList && a.classList.contains('screen-field') ? a : null;
+  };
+  function focusExpr() {
+    if (activeField() || notebook.isEditing()) return;
+    if (document.activeElement !== exprInput) exprInput.focus({ preventScroll: true });
+    try { exprInput.setSelectionRange(editor.selStart, editor.selEnd); } catch { /* ignore */ }
+  }
+  function syncCaret() {
+    if (document.activeElement === exprInput) editor.setCaret(exprInput.selectionStart, exprInput.selectionEnd);
+  }
+
+  /* ---------- keypad ---------- */
+  function insideCall(text) { return openFunctionBefore(text) !== null; }
+  function insert(ins, kind) {
+    syncCaret();
+    if (ins === ',' && !insideCall(editor.text.slice(0, editor.selEnd))) { ins = '.'; kind = 'digit'; }
+    editor.insert(ins, kind);
+  }
+  function equals() {
+    const run = editor.equals();
+    if (run) {
+      ui.historyIndex = -1;
+      if (ui.panel === 'vars' || ui.panel === 'history') renderPanel();
     }
   }
-  return svg;
-}
-function render() {
-  const value = calc.error ? 'Error' : calc.value;
-  expression.textContent = calc.error ? calc.error.toUpperCase() : (calc.finished ? calc.history : calc.expression);
-  angleIndicator.textContent = calc.angle;
-  angleToggle.classList.toggle('is-rad', calc.angle === 'RAD');
-  angleToggle.innerHTML = calc.angle === 'DEG' ? 'DEG <span>↔</span> RAD' : 'RAD <span>↔</span> DEG';
-  const textMode = value.length > 12 || /e[+-]?\d/i.test(value);
-  if (textMode) display.textContent = value;
-  else display.replaceChildren(...Array.from(value, makeDigit));
-  display.setAttribute('aria-label', value);
-  display.classList.toggle('text-mode', textMode);
-}
-function press(key, button) {
-  calc.press(key);
+  function command(cmd) {
+    syncCaret();
+    switch (cmd) {
+      case 'equals': equals(); break;
+      case 'clear': editor.clearEntry(); break;
+      case 'back': editor.backspace(); break;
+      case 'negate': editor.negate(); break;
+      case 'mplus': editor.memoryAdd(1); break;
+      case 'mminus': editor.memoryAdd(-1); break;
+      case 'mr': editor.memoryRecall(); break;
+      case 'mc': editor.memoryClear(); break;
+      case 'left': editor.moveCaret(-1); break;
+      case 'right': editor.moveCaret(1); break;
+      case 'sci': setSci(!ui.sci); break;
+      case 'print': printToNotebook(); break;
+      case 'vars': togglePanel('vars'); break;
+      case 'formulas': togglePanel('formulas'); break;
+    }
+  }
+  function fieldKey(field, ins, cmd) {
+    const s = field.selectionStart, e = field.selectionEnd;
+    if (field.readOnly) return;
+    if (ins !== undefined) field.setRangeText(ins === '.' ? '.' : ins, s, e, 'end');
+    else if (cmd === 'back') { if (s === e && s > 0) field.setRangeText('', s - 1, s, 'end'); else field.setRangeText('', s, e, 'end'); }
+    else if (cmd === 'clear') field.value = '';
+    else if (cmd === 'negate') field.setRangeText('−', s, e, 'end');
+    else if (cmd === 'left' || cmd === 'right') { const p = Math.max(0, Math.min(field.value.length, s + (cmd === 'left' ? -1 : 1))); field.setSelectionRange(p, p); return; }
+    else if (cmd === 'equals') { nextField(field); return; }
+    else return;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function nextField(field) {
+    const fields = [...panelBody.querySelectorAll('.screen-field:not([readonly])')];
+    const next = fields[fields.indexOf(field) + 1];
+    if (next) next.focus(); else { field.blur(); field.dispatchEvent(new Event('change', { bubbles: true })); focusExpr(); }
+  }
+  function pressFlash(btn) {
+    if (!btn) return;
+    btn.classList.add('pressed');
+    setTimeout(() => btn.classList.remove('pressed'), 110);
+  }
+  document.querySelectorAll('.key').forEach(btn => {
+    btn.addEventListener('mousedown', e => e.preventDefault());
+    btn.addEventListener('click', () => {
+      const { ins, kind = 'value', cmd } = btn.dataset;
+      const field = activeField();
+      if (field && cmd !== 'sci' && cmd !== 'print' && cmd !== 'vars' && cmd !== 'formulas') {
+        fieldKey(field, ins, cmd);
+        return;
+      }
+      if (ins !== undefined) insert(ins, kind);
+      else command(cmd);
+      save();
+      render();
+      focusExpr();
+    });
+  });
+
+  /* ---------- keyboard ---------- */
+  const keyButton = (ins, cmd) => document.querySelector(ins !== undefined ? `.key[data-ins="${CSS.escape(ins)}"]` : `.key[data-cmd="${cmd}"]`);
+  function keyAction(e, target) {
+    let ch = e.key;
+    if (/[֐-׿]/.test(ch) && /^Key[A-Z]$/.test(e.code)) ch = e.code[3].toLowerCase();
+    const run = (fn, btn) => () => { fn(); pressFlash(btn); };
+    switch (ch) {
+      case 'Enter': return run(equals, keyButton(undefined, 'equals'));
+      case 'Escape': return run(() => editor.clearAll(), keyButton(undefined, 'clear'));
+      case 'Backspace': return run(() => editor.backspace(), keyButton(undefined, 'back'));
+      case 'Delete': if (target === exprInput) return null; return run(() => editor.clearEntry(), keyButton(undefined, 'clear'));
+      case 'ArrowUp': case 'ArrowDown': return () => recallHistory(ch === 'ArrowUp' ? 1 : -1);
+    }
+    if (ch.length !== 1) return null;
+    if (/\d/.test(ch)) return run(() => insert(ch, 'digit'), keyButton(ch));
+    if (ch === '.') return run(() => insert('.', 'digit'), keyButton('.'));
+    if (ch === ',') return () => insert(',', 'value');
+    if (ch === '/' && /(^|[^A-Za-z])d²?$/.test(editor.text.slice(0, editor.selEnd)) && !editor.finished) return () => insert('/', 'value');
+    const ops = { '+': '+', '-': '−', '*': '×', '/': '÷', '^': '^' };
+    if (ops[ch]) return run(() => insert(ops[ch], 'op'), keyButton(ops[ch]));
+    if (ch === '=') {
+      return /[A-Za-zα-ωΑ-Ω]/.test(editor.text) && !editor.finished ? () => insert('=', 'op') : run(equals, keyButton(undefined, 'equals'));
+    }
+    if (ch === '%' || ch === '!') return run(() => insert(ch, 'post'), keyButton(ch));
+    if (ch === ' ') return () => {};
+    return () => insert(ch, 'value');
+  }
+  function recallHistory(step) {
+    const items = editor.history.filter(h => h.expr);
+    if (!items.length) return;
+    ui.historyIndex = Math.max(-1, Math.min(items.length - 1, ui.historyIndex + step));
+    if (ui.historyIndex < 0) { editor.clearAll(); return; }
+    editor.clearAll();
+    editor.setText(items[ui.historyIndex].expr);
+  }
+  document.addEventListener('keydown', e => {
+    if (notebook.handleKey(e)) return;
+    const t = e.target;
+    if (t.isContentEditable) return;
+    if (e.key === 'Escape' && ui.panel) { e.preventDefault(); closePanel(); return; }
+    if (t.classList && t.classList.contains('screen-field')) {
+      if (e.key === 'Enter') { e.preventDefault(); nextField(t); }
+      return;
+    }
+    if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && t !== exprInput) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key.toLowerCase() === 'c' && !(t === exprInput && exprInput.selectionStart !== exprInput.selectionEnd)) { e.preventDefault(); copyResult(); }
+      return;
+    }
+    if (e.altKey) return;
+    if (t === exprInput && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const action = keyAction(e, t);
+    if (!action) return;
+    e.preventDefault();
+    syncCaret();
+    action();
+    save();
+    render();
+    focusExpr();
+  });
+  /* Pasted or IME text: use the calculator's own operator signs. */
+  const normalize = s => s.replace(/\*/g, '×').replace(/\/(?!d[A-Za-z])/g, '÷').replace(/-/g, '−');
+  exprInput.addEventListener('input', () => {
+    const raw = exprInput.value, caret = exprInput.selectionStart;
+    const value = normalize(raw);
+    if (value !== raw) { exprInput.value = value; exprInput.setSelectionRange(caret, caret); }
+    editor.setText(value, exprInput.selectionStart, exprInput.selectionEnd);
+    render();
+  });
+  document.addEventListener('selectionchange', () => {
+    if (document.activeElement === exprInput) { editor.setCaret(exprInput.selectionStart, exprInput.selectionEnd); renderHint(); }
+  });
+  function copyResult() {
+    if (editor.error) return;
+    const text = formatNumber(editor.value(), editor.decimals);
+    if (window.desktop) window.desktop.copyResult(text);
+    else if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+    flash(`הועתק: ${text}`);
+  }
+
+  /* ---------- switches ---------- */
+  function renderSwitch(el, value) {
+    const values = el.dataset.values.split(',');
+    const idx = Math.max(0, values.indexOf(String(value)));
+    el.querySelector('.switch-knob').style.left = `calc(${idx / (values.length - 1)} * (100% - 15px))`;
+    el.querySelectorAll('.switch-labels span').forEach((s, i) => s.classList.toggle('on', i === idx));
+  }
+  function bindSwitch(el, get, set) {
+    const values = el.dataset.values.split(',');
+    el.addEventListener('mousedown', e => e.preventDefault());
+    el.addEventListener('click', e => {
+      const slot = el.querySelector('.switch-slot').getBoundingClientRect();
+      const cur = values.indexOf(String(get()));
+      let idx = Math.round((e.clientX - slot.left) / slot.width * (values.length - 1));
+      idx = Math.max(0, Math.min(values.length - 1, idx));
+      if (idx === cur) idx = (cur + 1) % values.length;
+      set(values[idx]);
+      save();
+      render();
+      if (ui.panel) renderPanel();
+    });
+  }
+  bindSwitch($('angle-switch'), () => engine.angle, v => { engine.angle = v; });
+  bindSwitch($('fix-switch'), () => editor.decimals, v => { editor.decimals = v; });
+  bindSwitch($('note-switch'), () => (ui.notes ? 'on' : 'off'), v => setNotes(v === 'on'));
+
+  /* ---------- modes and layout ---------- */
+  function setSci(on) {
+    ui.sci = on;
+    stage.classList.toggle('sci', on);
+    requestLayout();
+  }
+  function setNotes(on) {
+    ui.notes = on;
+    stage.classList.toggle('notes', on);
+    notebook.setOpen(on);
+    save();
+    renderSwitch($('note-switch'), on ? 'on' : 'off');
+    requestLayout();
+  }
+  function fit() {
+    const w = stage.offsetWidth, h = stage.offsetHeight;
+    const scale = Math.min(1, window.innerWidth / w, window.innerHeight / h);
+    stage.style.transform = scale < 0.999 ? `scale(${scale})` : '';
+  }
+  function requestLayout() {
+    requestAnimationFrame(() => {
+      notebookEl.style.height = Math.max(420, machine.offsetHeight - 30) + 'px';
+      if (window.desktop && window.desktop.fitWindow) window.desktop.fitWindow(stage.offsetWidth, stage.offsetHeight);
+      fit();
+      renderDigits(editor.readout());
+      if (notebook.isOpen()) notebook.render();
+    });
+  }
+  window.addEventListener('resize', fit);
+
+  /* ---------- notebook ---------- */
+  const notebook = createNotebook({
+    onToggle: open => setNotes(open),
+    onOpen: item => {
+      if (item.src) {
+        editor.clearAll();
+        editor.setText(item.src);
+        equals();
+        if (editor.error) { editor.clearAll(); editor.insert(formatNumber(item.value), 'value'); }
+      } else if (Number.isFinite(item.value)) {
+        editor.clearAll();
+        editor.insert(formatNumber(item.value), 'value');
+      }
+      save();
+      render();
+      focusExpr();
+    }
+  });
+  function printToNotebook() {
+    if (!editor.finished && editor.text.trim()) equals();
+    if (editor.error) return;
+    setNotes(true);
+    if (editor.finished && editor.result) {
+      notebook.addCalc({ expr: editor.text, src: editor.text, result: editor.result.text, value: editor.result.value });
+      flash('הועתק למחברת');
+    }
+  }
+  function noteFromPanel(entry) {
+    setNotes(true);
+    notebook.addCalc(entry);
+    flash('הועתק למחברת');
+  }
+
+  /* ---------- expanded display ---------- */
+  function togglePanel(tab) { if (ui.panel === tab) closePanel(); else openPanel(tab); }
+  function openPanel(tab) {
+    ui.panel = tab;
+    panel.hidden = false;
+    screen.classList.add('expanded');
+    renderPanel();
+    requestLayout();
+  }
+  function closePanel() {
+    ui.panel = null;
+    panel.hidden = true;
+    screen.classList.remove('expanded');
+    requestLayout();
+    focusExpr();
+  }
+  $('panel-close').addEventListener('click', closePanel);
+  panel.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => openPanel(b.dataset.tab)));
+  $('expand').addEventListener('click', e => { e.stopPropagation(); if (ui.panel) closePanel(); else openPanel('vars'); });
+  $('readout').addEventListener('click', e => {
+    if (ui.panel || e.target.closest('#expr-line')) return;
+    openPanel('vars');
+  });
+
+  function renderPanel() {
+    panel.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === ui.panel));
+    if (ui.panel === 'vars') renderVars();
+    else if (ui.panel === 'formulas') renderFormulas();
+    else if (ui.panel === 'history') renderHistory();
+  }
+  function parseField(raw) {
+    const t = String(raw).trim();
+    if (/^[−-]?(∞|inf(inity)?)$/i.test(t)) return /^[−-]/.test(t) ? -Infinity : Infinity;
+    return engine.evaluate(editor.source(t));
+  }
+  const fmt = v => formatNumber(v);
+
+  /* variables */
+  function renderVars() {
+    const vars = [...engine.vars].map(([name, value]) => `
+      <div class="var-row">
+        <div class="name">${esc(name)}</div>
+        <input class="screen-field" data-var="${esc(name)}" value="${esc(fmt(value))}" title="אפשר להזין מספר או ביטוי">
+        <div class="actions">
+          <button class="pbtn" data-act="use" data-name="${esc(name)}" title="הכנסת ${esc(name)} לשורת החישוב">הכנסה</button>
+          <button class="pbtn" data-act="store" data-name="${esc(name)}" title="שמירת התוצאה האחרונה ב־${esc(name)}">= ${esc(fmt(engine.ans))}</button>
+          <button class="pbtn" data-act="del" data-name="${esc(name)}" title="מחיקה">×</button>
+        </div>
+      </div>`).join('');
+    const funcs = [...engine.funcs].map(([name, f]) => `
+      <div class="var-row">
+        <div class="name">${esc(name)}(${esc(f.params.join(','))})</div>
+        <input class="screen-field" data-func="${esc(name)}" value="${esc(f.source)}">
+        <div class="actions">
+          <button class="pbtn" data-act="use" data-name="${esc(name)}(" title="הכנסה לשורת החישוב">הכנסה</button>
+          <button class="pbtn" data-act="delf" data-name="${esc(name)}" title="מחיקה">×</button>
+        </div>
+      </div>`).join('');
+    panelBody.innerHTML = `
+      ${vars || '<div class="muted">אין משתנים.</div>'}
+      ${funcs ? `<div class="section-title">פונקציות</div>${funcs}` : ''}
+      <div class="section-title">משתנה או פונקציה חדשים: שם, ואז ערך או ביטוי</div>
+      <div class="var-add">
+        <input class="screen-field" id="new-name" placeholder="t  /  f(x)" title="שם המשתנה או הפונקציה">
+        <input class="screen-field" id="new-value" placeholder="9.8  /  x^2+1" title="ערך, ביטוי או גוף הפונקציה">
+        <button class="pbtn primary" data-act="add">הוספה</button>
+      </div>
+      <div class="muted" style="margin-top:8px">אפשר גם בשורת החישוב: <span class="ltr">A=5</span> או <span class="ltr">f(x)=x^2</span> ואז Enter.</div>`;
+  }
+  function addVariable() {
+    const name = $('new-name').value.trim().replace(/\s/g, '');
+    const value = $('new-value').value.trim();
+    if (!name || !value) return;
+    try {
+      engine.run(`${name}=${editor.source(value)}`);
+      save();
+      renderVars();
+      render();
+    } catch (err) {
+      $('new-value').classList.add('bad');
+      flash(err.message);
+    }
+  }
+
+  /* formulas */
+  function formState(i) {
+    if (!ui.forms[i]) {
+      const f = FORMULAS[i];
+      const values = {};
+      if (f.type === 'compute') f.inputs.forEach(inp => { if (inp.default) values[inp.name] = inp.default; });
+      ui.forms[i] = { target: f.type === 'eq' ? Object.keys(f.vars)[0] : null, values };
+    }
+    return ui.forms[i];
+  }
+  const prettyEq = s => s.replace(/\^2(?![\d.])/g, '²').replace(/\^3(?![\d.])/g, '³').replace(/\*/g, '·').replace(/ - /g, ' − ');
+  function renderFormulas() {
+    if (ui.formula !== null) { renderFormulaForm(ui.formula); return; }
+    panelBody.innerHTML = `
+      <div class="f-search"><input class="screen-field" id="f-query" placeholder="חיפוש: אוהם, ריבית, אינטגרל, pH…" value="${esc(ui.formulaQuery)}"></div>
+      <div class="chips">${CATEGORIES.map(c => `<button data-cat="${c.id}" class="${c.id === ui.formulaCat && !ui.formulaQuery ? 'active' : ''}">${esc(c.name)}</button>`).join('')}</div>
+      <ul class="f-list" id="f-list"></ul>`;
+    renderFormulaList();
+  }
+  function renderFormulaList() {
+    const list = $('f-list');
+    if (!list) return;
+    const q = ui.formulaQuery.trim().toLowerCase();
+    let html = '';
+    if (!q && ui.formulaCat === 'const') {
+      html = CONSTANT_LIST.map(c => `<li><button data-insert="${esc(c.symbol)}"><span>${esc(c.label)}</span><span class="ltr">${esc(c.symbol)} = ${esc(fmt(c.value))} ${esc(c.unit || '')}</span></button></li>`).join('');
+    } else if (!q && ui.formulaCat === 'func') {
+      html = FUNCTION_LIST.map(f => `<li><button data-insert="${esc(f.insert)}"><span>${esc(f.label)}</span><span class="ltr">${esc(f.insert)}</span></button></li>`).join('');
+    } else {
+      const matches = FORMULAS.map((f, i) => ({ f, i })).filter(({ f }) => q
+        ? (f.name + ' ' + (f.eq || '') + ' ' + CATEGORIES.find(c => c.id === f.cat).name).toLowerCase().includes(q)
+        : f.cat === ui.formulaCat);
+      html = matches.map(({ f, i }) => `<li><button data-formula="${i}"><span>${esc(f.name)}</span><span class="ltr">${esc(f.eq ? prettyEq(f.eq) : '')}</span></button></li>`).join('');
+      if (q) {
+        html += CONSTANT_LIST.filter(c => (c.label + c.symbol).toLowerCase().includes(q))
+          .map(c => `<li><button data-insert="${esc(c.symbol)}"><span>${esc(c.label)}</span><span class="ltr">${esc(c.symbol)}</span></button></li>`).join('');
+      }
+      if (!html) html = '<li class="muted">לא נמצאו נוסחאות.</li>';
+    }
+    list.innerHTML = html;
+  }
+  function renderFormulaForm(i) {
+    const f = FORMULAS[i], st = formState(i);
+    const angleNote = (f.cat === 'calc' && engine.angle === 'DEG') ? 'מצב הזוויות הוא DEG. לחדו״א עם sin ו־cos עדיף RAD (מתג DEG/RAD).' : '';
+    let rows;
+    if (f.type === 'eq') {
+      rows = Object.entries(f.vars).map(([v, label]) => {
+        const isTarget = st.target === v;
+        return `<div class="f-row ${isTarget ? 'target' : ''}">
+          <input type="radio" name="f-target" value="${esc(v)}" ${isTarget ? 'checked' : ''} title="לחשב את ${esc(label)}">
+          <label>${esc(label)}</label>
+          <input class="screen-field" data-fvar="${esc(v)}" value="${isTarget ? '' : esc(st.values[v] ?? '')}" ${isTarget ? 'readonly placeholder="?"' : ''}>
+        </div>`;
+      }).join('');
+    } else {
+      rows = f.inputs.map(inp => `<div class="f-row">
+          <span></span><label>${esc(inp.label)}</label>
+          <input class="screen-field" data-fvar="${esc(inp.name)}" value="${esc(st.values[inp.name] ?? '')}" placeholder="${esc(inp.placeholder || (inp.optional ? 'לא חובה' : ''))}">
+        </div>`).join('');
+    }
+    panelBody.innerHTML = `
+      <div class="f-head"><button class="pbtn" data-act="back">‹ חזרה</button><h3>${esc(f.name)}</h3></div>
+      ${f.eq ? `<div class="f-eq">${esc(prettyEq(f.eq))}</div>` : ''}
+      ${f.type === 'eq' ? '<div class="muted">מסמנים מה לחשב וממלאים את השאר. אפשר להזין ביטויים ומשתנים.</div>' : ''}
+      ${f.note ? `<div class="muted">${esc(f.note)}</div>` : ''}
+      ${angleNote ? `<div class="muted">${esc(angleNote)}</div>` : ''}
+      <div style="margin-top:8px">${rows}</div>
+      <div class="f-results" id="f-results"></div>`;
+    computeFormula(i);
+  }
+  function computeFormula(i) {
+    const f = FORMULAS[i], st = formState(i), out = $('f-results');
+    if (!out) return;
+    const results = [];
+    try {
+      if (f.type === 'eq') {
+        f.node = f.node || engine.parse(f.eq);
+        const scope = new Map(Object.entries(CONSTANTS).map(([k, c]) => [k, c.value]));
+        for (const v of Object.keys(f.vars)) {
+          if (v === st.target) continue;
+          const raw = (st.values[v] ?? '').trim();
+          if (!raw) { out.innerHTML = '<div class="muted">ממתין לערכים…</div>'; return; }
+          scope.set(v, parseField(raw));
+        }
+        const value = f.node.left.type === 'var' && f.node.left.name === st.target
+          ? engine.evaluate(f.node.right, scope)
+          : engine.solveFor(f.node, st.target, scope).value;
+        results.push({ label: f.vars[st.target], name: st.target, value });
+        const targetField = panelBody.querySelector(`[data-fvar="${CSS.escape(st.target)}"]`);
+        if (targetField) targetField.value = fmt(value);
+      } else {
+        const vals = {};
+        for (const inp of f.inputs) {
+          const raw = (st.values[inp.name] ?? '').trim();
+          if (!raw) {
+            if (inp.optional) continue;
+            out.innerHTML = '<div class="muted">ממתין לערכים…</div>';
+            return;
+          }
+          vals[inp.name] = inp.type === 'expr' || inp.type === 'text' ? raw : parseField(raw);
+        }
+        results.push(...f.run(vals, engine));
+      }
+    } catch (err) {
+      out.innerHTML = `<div class="f-error">${esc(err instanceof CalcError ? err.message : 'ביטוי לא תקין')}</div>`;
+      return;
+    }
+    out.innerHTML = results.map((r, k) => `<div class="f-result">
+        <span>${esc(r.label)}</span>
+        <span class="val">${esc(r.text ?? fmt(r.value))}</span>
+        <span class="acts">
+          ${r.value !== undefined ? `<button class="pbtn" data-act="r-use" data-k="${k}" title="הכנסה לשורת החישוב">הכנסה</button>` : ''}
+          ${r.name ? `<button class="pbtn" data-act="r-store" data-k="${k}" title="שמירה כמשתנה ${esc(r.name)}">→ ${esc(r.name)}</button>` : ''}
+          <button class="pbtn" data-act="r-note" data-k="${k}" title="העתקה למחברת">מחברת</button>
+        </span>
+      </div>`).join('');
+    ui.lastResults = { i, results };
+  }
+  function formulaNote(k) {
+    const { i, results } = ui.lastResults;
+    const f = FORMULAS[i], st = formState(i), r = results[k];
+    const inputs = f.type === 'eq'
+      ? Object.keys(f.vars).filter(v => v !== st.target).map(v => `${v} = ${st.values[v]}`).join(',  ')
+      : f.inputs.filter(inp => st.values[inp.name]).map(inp => `${inp.name} = ${st.values[inp.name]}`).join(',  ');
+    noteFromPanel({ title: f.name, expr: inputs, result: `${r.name || r.label} = ${r.text ?? fmt(r.value)}`, value: r.value, src: r.expr || null });
+  }
+
+  /* history */
+  function renderHistory() {
+    const rows = editor.history.map((h, k) => `<div class="hist-row">
+        <button class="load" data-hist="${k}" title="פתיחה בשורת החישוב">
+          <div class="expr-txt">${esc(h.expr)}</div>
+          ${h.result !== undefined ? `<div class="res">= ${esc(h.result)}</div>` : ''}
+        </button>
+        ${h.result !== undefined ? `<button class="pbtn" data-act="h-note" data-k="${k}">מחברת</button>` : '<span></span>'}
+      </div>`).join('');
+    panelBody.innerHTML = rows
+      ? `<div style="display:flex;justify-content:flex-start;margin-bottom:6px"><button class="pbtn" data-act="h-clear">ניקוי היסטוריה</button></div>${rows}`
+      : '<div class="muted">אין עדיין חישובים.</div>';
+  }
+
+  /* panel events */
+  panelBody.addEventListener('mousedown', e => {
+    if (e.target.closest('button') && !e.target.closest('[data-formula],[data-cat],[data-act="back"]')) e.preventDefault();
+  });
+  panelBody.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (b.dataset.cat) { ui.formulaCat = b.dataset.cat; ui.formulaQuery = ''; renderFormulas(); return; }
+    if (b.dataset.formula !== undefined) { ui.formula = Number(b.dataset.formula); renderFormulas(); panelBody.scrollTop = 0; return; }
+    if (b.dataset.insert !== undefined) { editor.insert(b.dataset.insert, 'value'); render(); flash(`נוסף: ${b.dataset.insert}`); return; }
+    if (b.dataset.hist !== undefined) {
+      const h = editor.history[Number(b.dataset.hist)];
+      editor.clearAll(); editor.setText(h.expr);
+      closePanel(); render(); return;
+    }
+    switch (act) {
+      case 'back': ui.formula = null; renderFormulas(); break;
+      case 'use': editor.insert(b.dataset.name, 'value'); render(); flash(`נוסף: ${b.dataset.name}`); break;
+      case 'store': engine.vars.set(b.dataset.name, engine.ans); save(); renderVars(); flash(`${b.dataset.name} = ${fmt(engine.ans)}`); break;
+      case 'del': engine.vars.delete(b.dataset.name); save(); renderVars(); break;
+      case 'delf': engine.funcs.delete(b.dataset.name); save(); renderVars(); break;
+      case 'add': addVariable(); break;
+      case 'r-use': { const r = ui.lastResults.results[Number(b.dataset.k)]; editor.insert(formatNumber(r.value), 'value'); render(); flash('נוסף לשורת החישוב'); break; }
+      case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; engine.vars.set(r.name, r.value); save(); flash(`${r.name} = ${fmt(r.value)}`); break; }
+      case 'r-note': formulaNote(Number(b.dataset.k)); break;
+      case 'h-note': { const h = editor.history[Number(b.dataset.k)]; noteFromPanel({ expr: h.expr, src: h.expr, result: h.result, value: h.value }); break; }
+      case 'h-clear': editor.history = []; save(); renderHistory(); render(); break;
+    }
+  });
+  panelBody.addEventListener('input', e => {
+    const t = e.target;
+    t.classList.remove('bad');
+    if (t.id === 'f-query') { ui.formulaQuery = t.value; panelBody.querySelectorAll('.chips button').forEach(c => c.classList.toggle('active', !t.value && c.dataset.cat === ui.formulaCat)); renderFormulaList(); return; }
+    if (t.dataset.fvar !== undefined && ui.formula !== null) {
+      formState(ui.formula).values[t.dataset.fvar] = t.value;
+      computeFormula(ui.formula);
+    }
+  });
+  panelBody.addEventListener('change', e => {
+    const t = e.target;
+    if (t.name === 'f-target') {
+      const st = formState(ui.formula);
+      st.target = t.value;
+      renderFormulaForm(ui.formula);
+      return;
+    }
+    if (t.dataset.var !== undefined) {
+      try { engine.vars.set(t.dataset.var, parseField(t.value)); save(); t.value = fmt(engine.vars.get(t.dataset.var)); render(); }
+      catch (err) { t.classList.add('bad'); flash(err.message); }
+    }
+    if (t.dataset.func !== undefined) {
+      const f = engine.funcs.get(t.dataset.func);
+      try { engine.defineFunction(t.dataset.func, f.params, t.value); save(); }
+      catch (err) { t.classList.add('bad'); flash(err.message); }
+    }
+  });
+  panelBody.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.target.id === 'new-name' || e.target.id === 'new-value')) { e.preventDefault(); e.stopPropagation(); addVariable(); }
+  });
+
+  /* ---------- start ---------- */
+  load();
+  stage.classList.toggle('sci', ui.sci);
+  stage.classList.toggle('notes', ui.notes);
+  notebook.setOpen(ui.notes);
   render();
-  if (button) { button.classList.add('pressed'); setTimeout(() => button.classList.remove('pressed'), 100); }
-}
-document.querySelectorAll('[data-key]').forEach(button => button.addEventListener('click', () => press(button.dataset.key, button)));
-const keyMap = { '/':'÷', '*':'×', '-':'−', '+':'+', 'Enter':'=', '=':'=', 'Backspace':'BACK', 'Delete':'CE', 'Escape':'AC', ',':'.', '%':'%', '(':'(', ')':')', '^':'^' };
-document.addEventListener('keydown', event => {
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
-  const key = /^[0-9.]$/.test(event.key) ? event.key : keyMap[event.key];
-  if (!key) return;
-  event.preventDefault();
-  press(key, document.querySelector(`[data-key="${CSS.escape(key)}"]`));
-});
-modeToggle.addEventListener('click', () => {
-  const enabled = !stage.classList.contains('expanded');
-  stage.classList.toggle('expanded', enabled);
-  sciencePanel.inert = !enabled;
-  modeToggle.setAttribute('aria-expanded', String(enabled));
-  modeLabel.textContent = enabled ? 'STANDARD MODE' : 'SCIENTIFIC MODE';
-  window.desktop?.scientificMode(enabled);
-});
-document.getElementById('copy-button').addEventListener('click', event => {
-  const value = calc.value;
-  if (calc.error) return;
-  window.desktop?.copyResult(value);
-  const original = event.currentTarget.textContent;
-  event.currentTarget.textContent = 'COPIED ✓';
-  setTimeout(() => event.currentTarget.textContent = original, 1300);
-});
-render();
+  requestLayout();
+  focusExpr();
+  window.addEventListener('load', requestLayout);
+})();

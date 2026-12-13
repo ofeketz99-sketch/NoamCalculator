@@ -1,199 +1,1126 @@
-/* Pure calculator logic, shared by the app and its tests. */
+/* Noam calculation core: expression parser, evaluator, numeric calculus and the keypad editor.
+   No DOM access, so the same file runs in the app and in the Node tests. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.RetroCalc = api;
+  else root.Noam = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  const operators = '+−×÷^';
-  const asPlain = value => {
-    if (!Number.isFinite(value)) throw new Error('Math error');
-    if (Math.abs(value) < 1e-12) value = 0;
-    return String(Number(value.toPrecision(12)));
+  'use strict';
+
+  class CalcError extends Error {}
+  const fail = message => { throw new CalcError(message); };
+  const MSG = {
+    syntax: 'ביטוי לא תקין',
+    incomplete: 'הביטוי לא הושלם',
+    paren: 'סוגר מיותר',
+    div0: 'חלוקה באפס',
+    domain: 'מחוץ לתחום ההגדרה',
+    overflow: 'התוצאה גדולה מדי',
+    unknown: name => `לא מוגדר: ${name}`,
+    args: name => `מספר ערכים שגוי ב־${name}`,
+    noRoot: 'לא נמצא פתרון',
+    diverge: 'החישוב לא מתכנס',
+    limit: 'הגבול אינו קיים',
+    infinite: 'הגבול אינסופי',
+    reserved: name => `${name} הוא שם שמור`,
+    depth: 'רקורסיה עמוקה מדי',
+    integer: 'נדרש מספר שלם'
   };
-  function evaluate(input) {
-    const source = input.replace(/\s/g, '').replace(/−/g, '-').replace(/×/g, '*').replace(/÷/g, '/').replace(/π/g, 'p');
-    let i = 0;
-    const peek = () => source[i];
-    function number() {
-      if (peek() === 'p') { i++; return Math.PI; }
-      if (peek() === 'e') { i++; return Math.E; }
-      if (peek() === '(') {
-        i++;
-        const value = sum();
-        if (peek() !== ')') throw new Error('Missing parenthesis');
-        i++;
-        return value;
-      }
-      const match = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/i.exec(source.slice(i));
-      if (!match) throw new Error('Invalid expression');
-      i += match[0].length;
-      return Number(match[0]);
-    }
-    function power() {
-      let value = number();
-      if (peek() === '^') { i++; value = Math.pow(value, unary()); }
-      return value;
-    }
-    function unary() {
-      if (peek() === '-') { i++; return -unary(); }
-      if (peek() === '+') { i++; return unary(); }
-      return power();
-    }
-    function product() {
-      let value = unary();
-      while (peek() === '*' || peek() === '/') {
-        const op = source[i++], rhs = unary();
-        value = op === '*' ? value * rhs : value / rhs;
-      }
-      return value;
-    }
-    function sum() {
-      let value = product();
-      while (peek() === '+' || peek() === '-') {
-        const op = source[i++], rhs = product();
-        value = op === '+' ? value + rhs : value - rhs;
-      }
-      return value;
-    }
-    const result = sum();
-    if (i !== source.length) throw new Error('Invalid expression');
-    if (!Number.isFinite(result)) throw new Error('Math error');
-    return result;
+
+  /* ---------- constants ---------- */
+  const CONSTANTS = {
+    'π': { value: Math.PI, label: 'פאי' },
+    'e': { value: Math.E, label: 'בסיס הלוגריתם הטבעי' },
+    '∞': { value: Infinity, label: 'אינסוף (לגבולות, אינטגרלים וטורים)' },
+    'c₀': { value: 299792458, unit: 'm/s', label: 'מהירות האור בריק' },
+    'g₀': { value: 9.80665, unit: 'm/s²', label: 'תאוצת הנפילה החופשית' },
+    'G': { value: 6.6743e-11, unit: 'N·m²/kg²', label: 'קבוע הכבידה' },
+    'ℎ': { value: 6.62607015e-34, unit: 'J·s', label: 'קבוע פלאנק' },
+    'ℏ': { value: 1.054571817e-34, unit: 'J·s', label: 'קבוע פלאנק המצומצם' },
+    'k_B': { value: 1.380649e-23, unit: 'J/K', label: 'קבוע בולצמן' },
+    'N_A': { value: 6.02214076e23, unit: '1/mol', label: 'מספר אבוגדרו' },
+    'R_u': { value: 8.314462618, unit: 'J/(mol·K)', label: 'קבוע הגזים' },
+    'V_m': { value: 22.41396954, unit: 'L/mol', label: 'נפח מולרי בתנאים תקניים' },
+    'q_e': { value: 1.602176634e-19, unit: 'C', label: 'מטען היסודי' },
+    'm_e': { value: 9.1093837015e-31, unit: 'kg', label: 'מסת האלקטרון' },
+    'm_p': { value: 1.67262192369e-27, unit: 'kg', label: 'מסת הפרוטון' },
+    'm_n': { value: 1.67492749804e-27, unit: 'kg', label: 'מסת הנייטרון' },
+    'm_u': { value: 1.6605390666e-27, unit: 'kg', label: 'יחידת מסה אטומית' },
+    'ε₀': { value: 8.8541878128e-12, unit: 'F/m', label: 'מקדם הדיאלקטריות של הריק' },
+    'μ₀': { value: 1.25663706212e-6, unit: 'N/A²', label: 'מקדם הפרמאביליות של הריק' },
+    'k_e': { value: 8.9875517923e9, unit: 'N·m²/C²', label: 'קבוע קולון' },
+    'Faraday': { value: 96485.33212, unit: 'C/mol', label: 'קבוע פאראדיי' },
+    'σ_SB': { value: 5.670374419e-8, unit: 'W/(m²·K⁴)', label: 'קבוע סטפן־בולצמן' },
+    'atm': { value: 101325, unit: 'Pa', label: 'אטמוספירה אחת' }
+  };
+  const RESERVED = new Set(['π', 'e', '∞', 'Ans']);
+
+  /* ---------- special functions ---------- */
+  const LANCZOS = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
+    -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  function gamma(x) {
+    if (Number.isInteger(x) && x <= 0) fail(MSG.domain);
+    if (x < 0.5) return Math.PI / (Math.sin(Math.PI * x) * gamma(1 - x));
+    if (Number.isInteger(x) && x <= 171) return factorial(x - 1);
+    x -= 1;
+    let a = LANCZOS[0];
+    const t = x + 7.5;
+    for (let i = 1; i < 9; i++) a += LANCZOS[i] / (x + i);
+    return Math.sqrt(2 * Math.PI) * Math.pow(t, x + 0.5) * Math.exp(-t) * a;
   }
   function factorial(n) {
-    if (!Number.isInteger(n) || n < 0 || n > 170) throw new Error('Factorial requires 0–170');
-    let result = 1;
-    for (let j = 2; j <= n; j++) result *= j;
-    return result;
+    if (!Number.isInteger(n)) return gamma(n + 1);
+    if (n < 0) fail(MSG.domain);
+    if (n > 170) fail(MSG.overflow);
+    let r = 1;
+    for (let i = 2; i <= n; i++) r *= i;
+    return r;
   }
-  class Calculator {
-    constructor() { this.clear(); this.angle = 'DEG'; }
-    clear() { this.expression = '0'; this.history = ''; this.error = ''; this.finished = false; }
-    get value() {
-      if (this.error) return 'ERROR';
-      try { return asPlain(evaluate(this.expression)); }
-      catch {
-        const partial = this.expression.replace(/[+−×÷^.(]+$/, '');
-        try { return asPlain(evaluate(partial)); }
-        catch { return '0'; }
+  function erf(x) {
+    if (x < 0) return -erf(-x);
+    if (x < 3) {
+      let sum = x, term = x, n = 0;
+      while (Math.abs(term) > 1e-17 * Math.abs(sum)) {
+        n++;
+        term *= -x * x / n;
+        sum += term / (2 * n + 1);
+        if (n > 200) break;
+      }
+      return 2 / Math.sqrt(Math.PI) * sum;
+    }
+    return 1 - erfc(x);
+  }
+  function erfc(x) {
+    if (x < 3) return 1 - erf(x);
+    // continued fraction (modified Lentz)
+    const tiny = 1e-300;
+    let f = x, C = x, D = 0;
+    for (let n = 1; n < 300; n++) {
+      const an = n / 2;
+      D = x + an * D; D = D === 0 ? tiny : D; D = 1 / D;
+      C = x + an / C; C = C === 0 ? tiny : C;
+      const delta = C * D;
+      f *= delta;
+      if (Math.abs(delta - 1) < 1e-16) break;
+    }
+    return Math.exp(-x * x) / Math.sqrt(Math.PI) / f;
+  }
+  const normcdf = (x, mu = 0, sigma = 1) => {
+    if (sigma <= 0) fail(MSG.domain);
+    const z = (x - mu) / (sigma * Math.SQRT2);
+    return z < 0 ? 0.5 * erfc(-z) : 1 - 0.5 * erfc(z);
+  };
+  const normpdf = (x, mu = 0, sigma = 1) => {
+    if (sigma <= 0) fail(MSG.domain);
+    return Math.exp(-0.5 * ((x - mu) / sigma) ** 2) / (sigma * Math.sqrt(2 * Math.PI));
+  };
+  function invnorm(p, mu = 0, sigma = 1) {
+    if (!(p > 0 && p < 1) || sigma <= 0) fail(MSG.domain);
+    let lo = -40, hi = 40, z = 0;
+    for (let i = 0; i < 200; i++) {
+      const c = normcdf(z) - p;
+      if (Math.abs(c) < 1e-16) break;
+      if (c > 0) hi = z; else lo = z;
+      const step = c / normpdf(z);
+      let next = z - step;
+      if (!(next > lo && next < hi)) next = (lo + hi) / 2;
+      if (Math.abs(next - z) < 1e-15) { z = next; break; }
+      z = next;
+    }
+    return mu + sigma * z;
+  }
+  function combinations(n, r) {
+    if (!Number.isInteger(n) || !Number.isInteger(r)) fail(MSG.integer);
+    if (r < 0 || n < 0 || r > n) return 0;
+    r = Math.min(r, n - r);
+    let c = 1;
+    for (let i = 1; i <= r; i++) c = c * (n - r + i) / i;
+    return Math.round(c);
+  }
+  function permutations(n, r) {
+    if (!Number.isInteger(n) || !Number.isInteger(r)) fail(MSG.integer);
+    if (r < 0 || n < 0 || r > n) return 0;
+    let p = 1;
+    for (let i = 0; i < r; i++) p *= n - i;
+    return p;
+  }
+  const binompdf = (n, p, k) => combinations(n, k) * p ** k * (1 - p) ** (n - k);
+  const binomcdf = (n, p, k) => { let s = 0; for (let i = 0; i <= Math.floor(k); i++) s += binompdf(n, p, i); return Math.min(1, s); };
+  const poissonpdf = (l, k) => {
+    if (!Number.isInteger(k) || k < 0) fail(MSG.integer);
+    return Math.exp(-l + k * Math.log(l) - Math.log(factorial(k)));
+  };
+  const poissoncdf = (l, k) => { let s = 0; for (let i = 0; i <= Math.floor(k); i++) s += poissonpdf(l, i); return Math.min(1, s); };
+  const gcd2 = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; };
+  const needIntegers = list => { if (!list.every(Number.isInteger)) fail(MSG.integer); return list; };
+
+  /* ---------- statistics ---------- */
+  const sorted = xs => [...xs].sort((a, b) => a - b);
+  const mean = xs => { if (!xs.length) fail(MSG.args('mean')); return xs.reduce((a, b) => a + b, 0) / xs.length; };
+  function median(xs) {
+    if (!xs.length) fail(MSG.args('median'));
+    const s = sorted(xs), m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+  function quantile(xs, q) {
+    const s = sorted(xs);
+    const pos = (s.length - 1) * q, lo = Math.floor(pos);
+    return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (pos - lo);
+  }
+  function variance(xs, sample) {
+    if (xs.length < (sample ? 2 : 1)) fail(MSG.args(sample ? 'var' : 'varp'));
+    const m = mean(xs);
+    return xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - (sample ? 1 : 0));
+  }
+  function modes(xs) {
+    const counts = new Map();
+    xs.forEach(x => counts.set(x, (counts.get(x) || 0) + 1));
+    const top = Math.max(...counts.values());
+    return top === 1 ? [] : sorted([...counts].filter(([, c]) => c === top).map(([x]) => x));
+  }
+  function regression(xs, ys) {
+    if (xs.length !== ys.length || xs.length < 2) fail('נדרשות שתי רשימות באורך זהה');
+    const mx = mean(xs), my = mean(ys);
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i < xs.length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+    if (!sxx) fail(MSG.div0);
+    const slope = sxy / sxx;
+    return { slope, intercept: my - slope * mx, r: syy ? sxy / Math.sqrt(sxx * syy) : 1 };
+  }
+
+  /* ---------- finance ---------- */
+  function npv(rate, flows) { return flows.reduce((sum, cf, t) => sum + cf / (1 + rate) ** t, 0); }
+  function irr(flows) {
+    if (!flows.some(f => f > 0) || !flows.some(f => f < 0)) fail(MSG.noRoot);
+    return findRoot(r => npv(r, flows), 0.1, { min: -0.9999, max: 1e6 });
+  }
+
+  /* ---------- chemistry ---------- */
+  const ATOMIC_MASS = {
+    H: 1.008, He: 4.0026, Li: 6.94, Be: 9.0122, B: 10.81, C: 12.011, N: 14.007, O: 15.999, F: 18.998, Ne: 20.18,
+    Na: 22.99, Mg: 24.305, Al: 26.982, Si: 28.085, P: 30.974, S: 32.06, Cl: 35.45, Ar: 39.948, K: 39.098, Ca: 40.078,
+    Sc: 44.956, Ti: 47.867, V: 50.942, Cr: 51.996, Mn: 54.938, Fe: 55.845, Co: 58.933, Ni: 58.693, Cu: 63.546, Zn: 65.38,
+    Ga: 69.723, Ge: 72.63, As: 74.922, Se: 78.971, Br: 79.904, Kr: 83.798, Rb: 85.468, Sr: 87.62, Y: 88.906, Zr: 91.224,
+    Nb: 92.906, Mo: 95.95, Tc: 98, Ru: 101.07, Rh: 102.91, Pd: 106.42, Ag: 107.87, Cd: 112.41, In: 114.82, Sn: 118.71,
+    Sb: 121.76, Te: 127.6, I: 126.9, Xe: 131.29, Cs: 132.91, Ba: 137.33, La: 138.91, Ce: 140.12, Pr: 140.91, Nd: 144.24,
+    Pm: 145, Sm: 150.36, Eu: 151.96, Gd: 157.25, Tb: 158.93, Dy: 162.5, Ho: 164.93, Er: 167.26, Tm: 168.93, Yb: 173.05,
+    Lu: 174.97, Hf: 178.49, Ta: 180.95, W: 183.84, Re: 186.21, Os: 190.23, Ir: 192.22, Pt: 195.08, Au: 196.97, Hg: 200.59,
+    Tl: 204.38, Pb: 207.2, Bi: 208.98, Po: 209, At: 210, Rn: 222, Fr: 223, Ra: 226, Ac: 227, Th: 232.04, Pa: 231.04,
+    U: 238.03, Np: 237, Pu: 244
+  };
+  /* Parses formulas such as H2SO4, Ca(OH)2, CuSO4·5H2O and returns element counts. */
+  function parseChemical(formula) {
+    const text = String(formula).replace(/\s/g, '');
+    if (!text) fail('יש להזין נוסחה כימית');
+    const total = {};
+    text.split(/[·.*•]/).forEach(part => {
+      const lead = /^(\d+)/.exec(part);
+      const multiplier = lead ? Number(lead[1]) : 1;
+      let i = lead ? lead[1].length : 0;
+      const stack = [{}];
+      while (i < part.length) {
+        const ch = part[i];
+        if (ch === '(' || ch === '[') { stack.push({}); i++; continue; }
+        if (ch === ')' || ch === ']') {
+          if (stack.length < 2) fail('סוגריים לא מאוזנים בנוסחה');
+          i++;
+          const num = /^\d+/.exec(part.slice(i));
+          const n = num ? Number(num[0]) : 1;
+          if (num) i += num[0].length;
+          const group = stack.pop(), top = stack[stack.length - 1];
+          for (const el in group) top[el] = (top[el] || 0) + group[el] * n;
+          continue;
+        }
+        const m = /^([A-Z][a-z]?)(\d*)/.exec(part.slice(i));
+        if (!m || !(m[1] in ATOMIC_MASS)) fail(`יסוד לא מוכר: ${part.slice(i, i + 2)}`);
+        const top = stack[stack.length - 1];
+        top[m[1]] = (top[m[1]] || 0) + (m[2] ? Number(m[2]) : 1);
+        i += m[0].length;
+      }
+      if (stack.length !== 1) fail('סוגריים לא מאוזנים בנוסחה');
+      for (const el in stack[0]) total[el] = (total[el] || 0) + stack[0][el] * multiplier;
+    });
+    return total;
+  }
+  const molarMass = formula => Object.entries(parseChemical(formula)).reduce((s, [el, n]) => s + ATOMIC_MASS[el] * n, 0);
+
+  /* ---------- numeric methods ---------- */
+  const isNum = Number.isFinite;
+  const roundSig = (v, digits) => (v === 0 || !isNum(v)) ? v : Number(v.toPrecision(digits));
+
+  /* Richardson extrapolation over a shrinking step (Ridders' scheme). */
+  function extrapolate(estimate, h, ratio, growth) {
+    const N = 12, table = Array.from({ length: N }, () => []);
+    table[0][0] = estimate(h);
+    let best = table[0][0], err = Infinity;
+    for (let i = 1; i < N; i++) {
+      h /= ratio;
+      table[0][i] = estimate(h);
+      let fac = growth;
+      for (let j = 1; j <= i; j++) {
+        table[j][i] = (table[j - 1][i] * fac - table[j - 1][i - 1]) / (fac - 1);
+        fac *= growth;
+        const e = Math.max(Math.abs(table[j][i] - table[j - 1][i]), Math.abs(table[j][i] - table[j - 1][i - 1]));
+        if (e <= err) { err = e; best = table[j][i]; }
+      }
+      if (Math.abs(table[i][i] - table[i - 1][i - 1]) >= 2 * err) break;
+    }
+    return { value: best, error: err };
+  }
+  function safeStep(f, x, h) {
+    const ok = t => { try { return isNum(f(t)); } catch { return false; } };
+    while (h > 1e-9 * Math.max(1, Math.abs(x)) && !(ok(x + h) && ok(x - h))) h /= 10;
+    if (!(ok(x + h) && ok(x - h))) fail(MSG.domain);
+    return h;
+  }
+  function derivative(f, x) {
+    const h = safeStep(f, x, 0.1 * Math.max(1, Math.abs(x)));
+    return extrapolate(s => (f(x + s) - f(x - s)) / (2 * s), h, 1.4, 1.96).value;
+  }
+  function secondDerivative(f, x) {
+    const h = safeStep(f, x, 0.2 * Math.max(1, Math.abs(x)));
+    const fx = f(x);
+    return extrapolate(s => (f(x + s) - 2 * fx + f(x - s)) / (s * s), h, 1.4, 1.96).value;
+  }
+
+  const XGK = [0.991455371120812639, 0.949107912342758525, 0.864864423359769073, 0.741531185599394440,
+    0.586087235467691130, 0.405845151377397167, 0.207784955007898468, 0];
+  const WGK = [0.022935322010529225, 0.063092092629978553, 0.104790010322250184, 0.140653259715525919,
+    0.169004726639267903, 0.190350578064785410, 0.204432940075298892, 0.209482141084727828];
+  const WG = [0.129484966168869693, 0.279705391489276668, 0.381830050505118945, 0.417959183673469388];
+  function kronrod(f, a, b) {
+    const c = (a + b) / 2, h = (b - a) / 2, fc = f(c);
+    let k = fc * WGK[7], g = fc * WG[3];
+    for (let j = 0; j < 7; j++) {
+      const s = f(c - h * XGK[j]) + f(c + h * XGK[j]);
+      k += WGK[j] * s;
+      if (j % 2 === 1) g += WG[(j - 1) / 2] * s;
+    }
+    return { value: k * h, error: Math.abs((k - g) * h) };
+  }
+  function integrate(f, a, b) {
+    if (a === b) return 0;
+    if (a > b) return -integrate(f, b, a);
+    let g = f;
+    if (a === -Infinity && b === Infinity) { g = t => { const d = 1 - t * t; return f(t / d) * (1 + t * t) / (d * d); }; a = -1; b = 1; }
+    else if (b === Infinity) { const a0 = a; g = t => f(a0 + t / (1 - t)) / ((1 - t) * (1 - t)); a = 0; b = 1; }
+    else if (a === -Infinity) { const b0 = b; g = t => f(b0 - (1 - t) / t) / (t * t); a = 0; b = 1; }
+    let calls = 0;
+    const checked = x => {
+      if (++calls > 400000) fail(MSG.diverge);
+      const v = g(x);
+      if (!isNum(v)) fail(Number.isNaN(v) ? MSG.domain : MSG.diverge);
+      return v;
+    };
+    const first = kronrod(checked, a, b);
+    const tol = 1e-12 * Math.max(1, Math.abs(first.value));
+    const parts = [{ a, b, ...first }];
+    let total = first.value, error = first.error;
+    while (error > tol && parts.length < 4000) {
+      parts.sort((p, q) => q.error - p.error);
+      const worst = parts.shift();
+      const m = (worst.a + worst.b) / 2;
+      const left = kronrod(checked, worst.a, m), right = kronrod(checked, m, worst.b);
+      parts.push({ a: worst.a, b: m, ...left }, { a: m, b: worst.b, ...right });
+      total = parts.reduce((s, p) => s + p.value, 0);
+      error = parts.reduce((s, p) => s + p.error, 0);
+      if (worst.b - worst.a < 1e-13 * Math.max(1, Math.abs(m))) break;
+    }
+    if (error > 1e-6 * Math.max(1, Math.abs(total))) fail(MSG.diverge);
+    return total;
+  }
+  function series(f, from, to, multiply) {
+    if (!Number.isInteger(from) || (to !== Infinity && !Number.isInteger(to))) fail(MSG.integer);
+    if (to - from > 1e6 && to !== Infinity) fail(MSG.diverge);
+    let acc = multiply ? 1 : 0;
+    if (to !== Infinity) { for (let n = from; n <= to; n++) acc = multiply ? acc * f(n) : acc + f(n); return acc; }
+    if (multiply) fail(MSG.diverge);
+    const N = 2000, sums = [];
+    let quiet = 0, n = from;
+    for (; n < from + N; n++) {
+      const t = f(n);
+      acc += t;
+      sums.push(acc);
+      quiet = Math.abs(t) <= 1e-17 * Math.abs(acc) ? quiet + 1 : 0;
+      if (quiet >= 8) return acc;
+    }
+    const terms = [f(n - 3), f(n - 2), f(n - 1)];
+    if (terms[0] * terms[1] < 0 && terms[1] * terms[2] < 0) {
+      // alternating: repeated averaging of the last partial sums
+      let row = sums.slice(-30);
+      while (row.length > 1) row = row.slice(1).map((s, i) => (s + row[i]) / 2);
+      return row[0];
+    }
+    // monotone tail: Euler–Maclaurin estimate
+    const tail = integrate(f, n, Infinity) + f(n) / 2 - derivative(f, n) / 12;
+    if (!isNum(tail)) fail(MSG.diverge);
+    return acc + tail;
+  }
+  function limit(f, a) {
+    if (a === Infinity || a === -Infinity) {
+      const s = a > 0 ? 1 : -1;
+      return limitSided(u => f(s / u), 0, true);
+    }
+    return limitSided(f, a);
+  }
+  function limitSided(f, a, onlySide) {
+    const side = dir => {
+      try {
+        const values = [];
+        for (let k = 1; k <= 7; k++) values.push(f(a + dir * 10 ** -k));
+        if (values.slice(-3).every(v => Math.abs(v) > 1e4) && values.slice(-3).every((v, i, arr) => i === 0 || Math.abs(v) > Math.abs(arr[i - 1]))) {
+          return { infinite: Math.sign(values[values.length - 1]) };
+        }
+        const r = extrapolate(h => { const v = f(a + dir * h); if (!isNum(v)) throw 0; return v; }, 0.05, 2, 2);
+        return { value: r.value, error: r.error };
+      } catch { return null; }
+    };
+    const right = side(1), left = onlySide ? right : side(-1);
+    const sides = [right, left].filter(Boolean);
+    if (!sides.length) fail(MSG.limit);
+    if (sides.some(s => s.infinite)) {
+      if (sides.every(s => s.infinite === sides[0].infinite)) fail(MSG.infinite);
+      fail(MSG.limit);
+    }
+    const [p, q] = [right || left, left || right];
+    if (Math.abs(p.value - q.value) > 1e-6 * Math.max(1, Math.abs(p.value))) fail(MSG.limit);
+    return roundSig((p.value + q.value) / 2, 10);
+  }
+  /* Root finding: scans for sign changes and refines with bisection, falling back to Newton's method. */
+  function findRoot(g, guess = 1, range = {}) {
+    const val = x => { try { const v = g(x); return isNum(v) ? v : NaN; } catch { return NaN; } };
+    const lo = range.min ?? -Infinity, hi = range.max ?? Infinity;
+    const inRange = x => x >= lo && x <= hi;
+    const g0 = val(guess);
+    if (g0 === 0) return guess;
+    const pts = new Set([guess, 0]);
+    for (let k = -40; k <= 48; k++) {
+      const s = 10 ** (k / 4);
+      [s, -s, guess + s, guess - s].forEach(x => pts.add(x));
+    }
+    const xs = [...pts].filter(inRange).sort((a, b) => a - b);
+    const ys = xs.map(val);
+    const roots = [];
+    for (let i = 0; i < xs.length; i++) {
+      if (ys[i] === 0) roots.push(xs[i]);
+      if (i && isNum(ys[i]) && isNum(ys[i - 1]) && ys[i] * ys[i - 1] < 0) {
+        let a = xs[i - 1], b = xs[i], fa = ys[i - 1];
+        for (let it = 0; it < 200; it++) {
+          const m = (a + b) / 2, fm = val(m);
+          if (!isNum(fm)) break;
+          if (fm === 0 || b - a <= 2e-16 * Math.max(1, Math.abs(m))) { a = b = m; break; }
+          if (fa * fm < 0) b = m; else { a = m; fa = fm; }
+        }
+        const r = (a + b) / 2, scale = Math.max(1e-9, Math.abs(ys[i - 1]), Math.abs(ys[i]));
+        if (Math.abs(val(r)) <= 1e-7 * scale) roots.push(r);
       }
     }
-    current() {
-      const match = /(?:^|[+−×÷^(])(-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|π|e)$/i.exec(this.expression);
-      return match ? match[1] : this.expression;
-    }
-    digit(d) {
-      if (this.error) this.clear();
-      if (this.finished) { this.expression = '0'; this.finished = false; this.history = ''; }
-      const last = this.expression.at(-1);
-      if (last === ')' || last === 'π' || last === 'e') this.expression += '×';
-      const current = this.current();
-      if (d === '.') {
-        if (/^\d*\.?\d+$/.test(current) && current.includes('.')) return;
-        if (operators.includes(this.expression.at(-1)) || this.expression.at(-1) === '(') this.expression += '0';
-        this.expression += '.';
-      } else if (this.expression === '0') this.expression = d;
-      else if (current === '0' && /[+−×÷^(]0$/.test(this.expression)) this.expression = this.expression.slice(0, -1) + d;
-      else this.expression += d;
-    }
-    operator(op) {
-      if (this.error) return;
-      this.finished = false;
-      const last = this.expression.at(-1);
-      if (operators.includes(last)) this.expression = this.expression.slice(0, -1) + op;
-      else if (last !== '(' && last !== '.') this.expression += op;
-    }
-    paren(mark) {
-      if (this.error) this.clear();
-      if (this.finished && mark === '(') { this.expression = '0'; this.finished = false; }
-      const last = this.expression.at(-1);
-      if (mark === '(') {
-        if (this.expression === '0') this.expression = '(';
-        else this.expression += /[\dπe)]/.test(last) ? '×(' : '(';
-      } else {
-        const opens = (this.expression.match(/\(/g) || []).length;
-        const closes = (this.expression.match(/\)/g) || []).length;
-        if (opens > closes && !operators.includes(last) && last !== '(') this.expression += ')';
+    if (!roots.length) {
+      // Newton from the guess and from the sample with the smallest |g|
+      const starts = [guess, 1, 0.5];
+      let best = 0;
+      ys.forEach((y, i) => { if (isNum(y) && (!isNum(ys[best]) || Math.abs(y) < Math.abs(ys[best]))) best = i; });
+      if (xs.length) starts.push(xs[best]);
+      for (const start of starts) {
+        let x = start;
+        for (let it = 0; it < 100 && isNum(x); it++) {
+          const fx = val(x);
+          if (Math.abs(fx) < 1e-14) break;
+          const h = 1e-7 * Math.max(1, Math.abs(x));
+          const d = (val(x + h) - val(x - h)) / (2 * h);
+          if (!isNum(d) || d === 0) { x = NaN; break; }
+          x -= fx / d;
+        }
+        if (isNum(x) && inRange(x) && Math.abs(val(x)) < 1e-9) { roots.push(x); break; }
       }
     }
-    constant(name) {
-      if (this.error) this.clear();
-      if (this.finished || this.expression === '0') { this.expression = name; this.finished = false; }
-      else this.expression += /[\dπe)]/.test(this.expression.at(-1)) ? '×' + name : name;
+    if (!roots.length) fail(MSG.noRoot);
+    const positive = roots.filter(r => r >= 0);
+    const pool = range.preferGuess || !positive.length ? roots : positive;
+    pool.sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess));
+    return roundSig(pool[0], 13);
+  }
+
+  /* ---------- tokenizer ---------- */
+  const INVERSE_NAMES = { sin: 'asin', cos: 'acos', tan: 'atan', sinh: 'asinh', cosh: 'acosh', tanh: 'atanh' };
+  const ID_BODY = /^[A-Za-zα-ωΑ-Ωϑϕℎℏ_][A-Za-z0-9α-ωΑ-Ωϑϕℎℏ_₀-₉]*/;
+  function tokenize(src, isWord) {
+    const tokens = [];
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (/\s/.test(ch)) { i++; continue; }
+      const rest = src.slice(i);
+      let m;
+      if ((m = /^(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ[+\-−]?\d+|e[\-−]?\d+(?![A-Za-z(]))?/.exec(rest))) {
+        tokens.push({ t: 'num', v: Number(m[0].replace('ᴇ', 'e').replace('−', '-')) });
+        i += m[0].length; continue;
+      }
+      if ((m = /^d(²?)\/d([A-Za-z])\1(?=\s*\()/.exec(rest))) {
+        tokens.push({ t: 'id', v: m[1] ? 'd²/d' : 'd/d', bound: m[2] }); i += m[0].length; continue;
+      }
+      if ((m = /^"([^"]*)"?/.exec(rest))) { tokens.push({ t: 'str', v: m[1] }); i += m[0].length; continue; }
+      if (rest.startsWith('⁻¹')) { tokens.push({ t: 'post', v: '⁻¹' }); i += 2; continue; }
+      if (ch === '∫' || ch === '∞') { tokens.push({ t: 'id', v: ch }); i++; continue; }
+      if ((m = ID_BODY.exec(rest))) {
+        let name = m[0];
+        i += name.length;
+        if (INVERSE_NAMES[name] && src.startsWith('⁻¹', i)) { name = INVERSE_NAMES[name]; i += 2; }
+        if (name === 'pi') name = 'π';
+        // "sinx" → sin x, "lnx" → ln x when the whole word is not a known name
+        if (!isWord(name) && !/^[A-Z]/.test(name)) {
+          const prefix = ['asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sin', 'cos', 'tan', 'log', 'ln', 'sqrt', 'exp', 'abs']
+            .find(f => name.startsWith(f) && name.length > f.length);
+          if (prefix) {
+            tokens.push({ t: 'id', v: prefix });
+            i -= name.length - prefix.length;
+            continue;
+          }
+        }
+        tokens.push({ t: 'id', v: name });
+        continue;
+      }
+      if (rest.startsWith('**')) { tokens.push({ t: 'op', v: '^' }); i += 2; continue; }
+      const OPS = { '+': '+', '-': '-', '−': '-', '–': '-', '*': '*', '×': '*', '·': '*', '/': '/', '÷': '/', '^': '^', '(': '(', ')': ')', ',': ',', ';': ',', '=': '=', '√': '√', '∛': '∛' };
+      if (ch in OPS) { tokens.push({ t: 'op', v: OPS[ch] }); i++; continue; }
+      if ('!²³%°'.includes(ch)) { tokens.push({ t: 'post', v: ch }); i++; continue; }
+      fail(`${MSG.syntax}: ${ch}`);
+    }
+    return tokens;
+  }
+
+  /* ---------- parser ---------- */
+  function parse(src, isWord = () => false) {
+    const tokens = tokenize(src, isWord);
+    if (!tokens.length) fail(MSG.incomplete);
+    let p = 0;
+    const peek = () => tokens[p];
+    const isOp = v => peek() && peek().t === 'op' && peek().v === v;
+    const startsOperand = tok => tok && (tok.t === 'num' || tok.t === 'id' || tok.t === 'str' ||
+      (tok.t === 'op' && (tok.v === '(' || tok.v === '√' || tok.v === '∛')));
+    const close = () => { if (isOp(')')) p++; else if (peek()) fail(MSG.syntax); };
+
+    function equation() {
+      const left = expr();
+      if (isOp('=')) { p++; return { type: 'eq', left, right: expr() }; }
+      return left;
+    }
+    function expr() {
+      let node = term();
+      while (isOp('+') || isOp('-')) {
+        const op = tokens[p++].v;
+        const right = term();
+        node = right.type === 'pct' ? { type: 'pctadd', op, left: node, pct: right.arg } : { type: 'bin', op, left: node, right };
+      }
+      return node;
+    }
+    function term() {
+      let node = unary();
+      for (;;) {
+        if (isOp('*') || isOp('/')) { const op = tokens[p++].v; node = { type: 'bin', op, left: node, right: unary() }; }
+        else if (startsOperand(peek())) node = { type: 'bin', op: '*', left: node, right: power(), implicit: true };
+        else return node;
+      }
+    }
+    function unary() {
+      if (isOp('-')) { p++; return { type: 'neg', arg: unary() }; }
+      if (isOp('+')) { p++; return unary(); }
+      return power();
+    }
+    function power() {
+      const base = postfix();
+      if (isOp('^')) { p++; return { type: 'bin', op: '^', left: base, right: unary() }; }
+      return base;
+    }
+    function postfix() {
+      let node = primary();
+      while (peek() && peek().t === 'post') {
+        const v = tokens[p++].v;
+        node = v === '%' ? { type: 'pct', arg: node } : { type: 'post', op: v, arg: node };
+      }
+      return node;
+    }
+    function primary() {
+      const tok = peek();
+      if (!tok) fail(MSG.incomplete);
+      if (tok.t === 'num') { p++; return { type: 'num', v: tok.v }; }
+      if (tok.t === 'str') { p++; return { type: 'str', v: tok.v }; }
+      if (tok.t === 'op' && tok.v === '(') {
+        p++;
+        if (isOp(')')) fail(MSG.incomplete);
+        const inner = expr();
+        close();
+        return { type: 'group', arg: inner };
+      }
+      if (tok.t === 'op' && (tok.v === '√' || tok.v === '∛')) {
+        p++;
+        const name = tok.v === '√' ? 'sqrt' : 'cbrt';
+        return { type: 'call', name, args: [isOp('(') ? primary() : postfix()] };
+      }
+      if (tok.t === 'id') {
+        p++;
+        if (isOp('(')) {
+          p++;
+          const args = [];
+          if (!isOp(')') && peek()) {
+            args.push(equation());
+            while (isOp(',')) { p++; args.push(equation()); }
+          }
+          close();
+          return { type: 'call', name: tok.v, bound: tok.bound, args };
+        }
+        if (UNARY_PREFIX.has(tok.v) && startsOperand(peek())) return { type: 'call', name: tok.v, args: [postfix()] };
+        return { type: 'var', name: tok.v };
+      }
+      if (tok.t === 'op' && tok.v === ')') fail(MSG.paren);
+      fail(MSG.syntax);
+    }
+    const tree = equation();
+    if (p < tokens.length) fail(isOp(')') ? MSG.paren : MSG.syntax);
+    return tree;
+  }
+  const UNARY_PREFIX = new Set(['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'ln', 'log', 'sqrt', 'exp', 'abs']);
+
+  /* ---------- built-in functions ---------- */
+  const DEG = Math.PI / 180;
+    function builtins(engine) {
+    const toRad = x => engine.angle === 'DEG' ? x * DEG : x;
+    const fromRad = x => Number((engine.angle === 'DEG' ? x / DEG : x).toPrecision(15));
+    const cleanTrig = (v, x) => (Math.abs(v) < 1e-14 && Math.abs(x) > 1e-6) ? 0 : Number(v.toPrecision(15));
+    const quarter = x => { const r = ((x % 360) + 360) % 360; return r % 90 === 0 ? r / 90 : -1; };
+    const sin = x => {
+      if (engine.angle === 'DEG' && quarter(x) >= 0) return [0, 1, 0, -1][quarter(x)];
+      return cleanTrig(Math.sin(toRad(x)), x);
+    };
+    const cos = x => {
+      if (engine.angle === 'DEG' && quarter(x) >= 0) return [1, 0, -1, 0][quarter(x)];
+      return cleanTrig(Math.cos(toRad(x)), x);
+    };
+    const tan = x => {
+      const q = engine.angle === 'DEG' ? quarter(x) : -1;
+      if (q === 0 || q === 2) return 0;
+      if (q === 1 || q === 3) fail(MSG.domain);
+      return cleanTrig(Math.tan(toRad(x)), x);
+    };
+    const recip = fn => x => { const v = fn(x); if (v === 0) fail(MSG.domain); return 1 / v; };
+    const inRange = (fn, a, b) => x => { if (x < a || x > b) fail(MSG.domain); return fn(x); };
+    const positive = fn => x => { if (x <= 0) fail(MSG.domain); return fn(x); };
+    const list = fn => (...xs) => fn(xs);
+    return {
+      sin: [sin, 1], cos: [cos, 1], tan: [tan, 1],
+      asin: [inRange(x => fromRad(Math.asin(x)), -1, 1), 1], acos: [inRange(x => fromRad(Math.acos(x)), -1, 1), 1],
+      atan: [x => fromRad(Math.atan(x)), 1], atan2: [(y, x) => fromRad(Math.atan2(y, x)), 2],
+      sec: [recip(cos), 1], csc: [recip(sin), 1], cot: [recip(tan), 1],
+      sinh: [Math.sinh, 1], cosh: [Math.cosh, 1], tanh: [Math.tanh, 1],
+      asinh: [Math.asinh, 1], acosh: [inRange(Math.acosh, 1, Infinity), 1], atanh: [inRange(Math.atanh, -1, 1), 1],
+      ln: [positive(Math.log), 1], log2: [positive(Math.log2), 1],
+      log: [(x, b) => {
+        if (x <= 0 || (b !== undefined && (b <= 0 || b === 1))) fail(MSG.domain);
+        return b === undefined ? Math.log10(x) : Math.log(x) / Math.log(b);
+      }, 1, 2],
+      exp: [Math.exp, 1],
+      sqrt: [x => { if (x < 0) fail(MSG.domain); return Math.sqrt(x); }, 1],
+      cbrt: [Math.cbrt, 1],
+      root: [(x, n) => {
+        if (n === 0) fail(MSG.domain);
+        if (x < 0) { if (Number.isInteger(n) && n % 2) return -Math.pow(-x, 1 / n); fail(MSG.domain); }
+        return Math.pow(x, 1 / n);
+      }, 2],
+      abs: [Math.abs, 1], sign: [Math.sign, 1], floor: [Math.floor, 1], ceil: [Math.ceil, 1],
+      round: [(x, n = 0) => { const f = 10 ** n; return Math.round(x * f) / f; }, 1, 2],
+      int: [Math.trunc, 1], frac: [x => x - Math.trunc(x), 1],
+      mod: [(a, b) => { if (b === 0) fail(MSG.div0); return ((a % b) + b) % b; }, 2],
+      gcd: [list(xs => needIntegers(xs).reduce(gcd2)), 1, Infinity],
+      lcm: [list(xs => needIntegers(xs).reduce((a, b) => Math.abs(a * b) / gcd2(a, b))), 1, Infinity],
+      fact: [factorial, 1], gamma: [gamma, 1],
+      nCr: [combinations, 2], nPr: [permutations, 2],
+      min: [list(xs => Math.min(...xs)), 1, Infinity], max: [list(xs => Math.max(...xs)), 1, Infinity],
+      sum: [list(xs => xs.reduce((a, b) => a + b, 0)), 1, Infinity],
+      mean: [list(mean), 1, Infinity], median: [list(median), 1, Infinity],
+      var: [list(xs => variance(xs, true)), 2, Infinity], varp: [list(xs => variance(xs, false)), 1, Infinity],
+      stdev: [list(xs => Math.sqrt(variance(xs, true))), 2, Infinity], stdevp: [list(xs => Math.sqrt(variance(xs, false))), 1, Infinity],
+      hypot: [Math.hypot, 1, Infinity],
+      normpdf: [normpdf, 1, 3], normcdf: [normcdf, 1, 3], invnorm: [invnorm, 1, 3],
+      binompdf: [binompdf, 3], binomcdf: [binomcdf, 3],
+      poissonpdf: [poissonpdf, 2], poissoncdf: [poissoncdf, 2],
+      erf: [erf, 1],
+      deg: [x => x / DEG, 1], rad: [x => x * DEG, 1],
+      rand: [() => Math.random(), 0], randint: [(a, b) => a + Math.floor(Math.random() * (b - a + 1)), 2],
+      npv: [(rate, ...flows) => npv(rate, flows), 2, Infinity],
+      irr: [list(irr), 2, Infinity],
+      pmt: [(rate, n, pv, fv = 0) => rate === 0 ? -(pv + fv) / n : -(rate * (pv * (1 + rate) ** n + fv)) / ((1 + rate) ** n - 1), 3, 4],
+      fv: [(rate, n, pmt, pv = 0) => rate === 0 ? -(pv + pmt * n) : -(pv * (1 + rate) ** n + pmt * ((1 + rate) ** n - 1) / rate), 3, 4],
+      pv: [(rate, n, pmt, fv = 0) => rate === 0 ? -(fv + pmt * n) : -(fv + pmt * ((1 + rate) ** n - 1) / rate) / (1 + rate) ** n, 3, 4]
+    };
+  }
+  const LAZY = new Set(['d/d', 'd²/d', 'diff', '∫', 'integral', 'Σ', 'Π', 'lim', 'solve', 'molar']);
+  const BOUND_PREFERENCE = ['x', 't', 'n', 'k', 'i', 'u', 'θ', 'y', 'z'];
+
+  /* ---------- engine ---------- */
+  class Engine {
+    constructor() {
+      this.vars = new Map();
+      this.funcs = new Map();
+      this.angle = 'DEG';
+      this.ans = 0;
+      this.fns = builtins(this);
+      this.depth = 0;
+    }
+    isFunctionName(name) { return name in this.fns || LAZY.has(name) || this.funcs.has(name); }
+    isKnownName(name, scope) {
+      return (scope && scope.has(name)) || name === 'Ans' || this.vars.has(name) || name in CONSTANTS;
+    }
+    splitName(name, scope) {
+      // "xy" → x·y, "πr" → π·r: greedy split into known names, longest first
+      const memo = new Map();
+      const walk = start => {
+        if (start === name.length) return [];
+        if (memo.has(start)) return memo.get(start);
+        let found = null;
+        for (let end = name.length; end > start && !found; end--) {
+          const part = name.slice(start, end);
+          if (this.isKnownName(part, scope)) { const tail = walk(end); if (tail) found = [part, ...tail]; }
+        }
+        memo.set(start, found);
+        return found;
+      };
+      return walk(0);
+    }
+    lookup(name, scope) {
+      if (scope && scope.has(name)) return scope.get(name);
+      if (name === 'Ans') return this.ans;
+      if (this.vars.has(name)) return this.vars.get(name);
+      if (name in CONSTANTS) return CONSTANTS[name].value;
+      const parts = name.length > 1 && this.splitName(name, scope);
+      if (parts) return parts.reduce((acc, part) => acc * this.lookup(part, scope), 1);
+      fail(MSG.unknown(name));
+    }
+    parse(src) { return parse(src, name => this.isFunctionName(name) || this.isKnownName(name)); }
+    evaluate(src, scope) {
+      const node = typeof src === 'string' ? this.parse(src) : src;
+      if (node.type === 'eq') fail('סימן = מתאים רק למשוואה או להגדרה');
+      return this.check(this.ev(node, scope));
+    }
+    check(v) {
+      if (Number.isNaN(v)) fail(MSG.domain);
+      if (!isNum(v)) fail(MSG.overflow);
+      return v;
+    }
+    ev(node, scope) {
+      switch (node.type) {
+        case 'num': return node.v;
+        case 'str': fail('טקסט מתאים רק לנוסחה כימית: molar("H2O")');
+        case 'group': return this.ev(node.arg, scope);
+        case 'var': return this.lookup(node.name, scope);
+        case 'neg': return -this.ev(node.arg, scope);
+        case 'pct': return this.ev(node.arg, scope) / 100;
+        case 'pctadd': {
+          const base = this.ev(node.left, scope), part = base * this.ev(node.pct, scope) / 100;
+          return node.op === '+' ? base + part : base - part;
+        }
+        case 'post': {
+          const x = this.ev(node.arg, scope);
+          if (node.op === '!') return factorial(x);
+          if (node.op === '²') return x * x;
+          if (node.op === '³') return x * x * x;
+          if (node.op === '⁻¹') { if (x === 0) fail(MSG.div0); return 1 / x; }
+          if (node.op === '°') return this.angle === 'DEG' ? x : x * DEG;
+          break;
+        }
+        case 'bin': {
+          const a = this.ev(node.left, scope), b = this.ev(node.right, scope);
+          let r;
+          switch (node.op) {
+            case '+': r = a + b; break;
+            case '-': r = a - b; break;
+            case '*': r = a * b; break;
+            case '/': if (b === 0) fail(MSG.div0); r = a / b; break;
+            case '^':
+              if (a === 0 && b < 0) fail(MSG.div0);
+              if (a < 0 && !Number.isInteger(b)) {
+                const inv = 1 / b;
+                if (Number.isInteger(Math.round(inv)) && Math.abs(inv - Math.round(inv)) < 1e-12 && Math.round(inv) % 2) { r = -Math.pow(-a, b); break; }
+                fail(MSG.domain);
+              }
+              r = Math.pow(a, b); break;
+          }
+          if ((node.op === '+' || node.op === '-') && r !== 0 && Math.abs(r) < 1e-14 * Math.max(Math.abs(a), Math.abs(b))) r = 0;
+          if (Number.isNaN(r)) fail(MSG.domain);
+          return r;
+        }
+        case 'call': return this.call(node, scope);
+        case 'eq': fail('סימן = מתאים רק למשוואה או להגדרה');
+      }
+      fail(MSG.syntax);
+    }
+    call(node, scope) {
+      const { name, args } = node;
+      if (LAZY.has(name)) return this.lazy(node, scope);
+      const user = this.funcs.get(name);
+      if (user && !(scope && scope.has(name))) {
+        if (args.length !== user.params.length) fail(MSG.args(name));
+        if (++this.depth > 200) { this.depth = 0; fail(MSG.depth); }
+        try {
+          const inner = new Map(scope || []);
+          user.params.forEach((param, i) => inner.set(param, this.ev(args[i], scope)));
+          return this.ev(user.body, inner);
+        } finally { this.depth--; }
+      }
+      const builtin = this.fns[name];
+      if (builtin && !(scope && scope.has(name)) && !this.vars.has(name)) {
+        const [fn, min, max = min] = builtin;
+        if (args.length < min || args.length > max) fail(MSG.args(name));
+        return fn(...args.map(a => this.ev(a, scope)));
+      }
+      // a variable followed by parentheses multiplies: x(2+1)
+      if (args.length === 1 && (this.isKnownName(name, scope) || this.splitName(name, scope))) {
+        return this.lookup(name, scope) * this.ev(args[0], scope);
+      }
+      fail(MSG.unknown(name));
+    }
+    freeNames(node, out = new Set()) {
+      if (!node || typeof node !== 'object') return out;
+      if (node.type === 'var') {
+        if (!(node.name in CONSTANTS) && node.name !== 'Ans') {
+          out.add(node.name);
+          if (node.name.length > 1) [...node.name].forEach(ch => out.add(ch));
+        }
+      }
+      for (const key of ['left', 'right', 'arg', 'pct']) if (node[key]) this.freeNames(node[key], out);
+      if (node.args) node.args.forEach(a => this.freeNames(a, out));
+      return out;
+    }
+    boundVariable(node, scope, prefer) {
+      const names = this.freeNames(node);
+      if (prefer && names.has(prefer)) return prefer;
+      const pick = BOUND_PREFERENCE.find(n => names.has(n));
+      if (pick) return pick;
+      const unknown = [...names].filter(n => !this.isKnownName(n, scope));
+      if (unknown.length) return unknown[0];
+      return names.size ? [...names][0] : 'x';
+    }
+    fnOf(body, variable, scope) {
+      return t => {
+        const inner = new Map(scope || []);
+        inner.set(variable, t);
+        return this.check(this.ev(body, inner));
+      };
+    }
+    /* Calls whose first argument is an expression in a bound variable. */
+    lazy(node, scope) {
+      const { name, args } = node;
+      const val = a => this.ev(a, scope);
+      const explicitVar = (count) => args.length === count && args[1].type === 'var';
+      switch (name) {
+        case 'molar':
+          if (args.length !== 1 || args[0].type !== 'str') fail('כתבו נוסחה במירכאות: molar("H2O")');
+          return molarMass(args[0].v);
+        case 'd/d': case 'd²/d': case 'diff': {
+          let body = args[0], v = node.bound, at;
+          if (name === 'diff') {
+            if (args.length !== 3 || args[1].type !== 'var') fail('diff(ביטוי, משתנה, נקודה)');
+            v = args[1].name; at = args[2];
+          } else {
+            if (args.length < 1 || args.length > 2) fail(MSG.args(`${name}${v}`));
+            at = args[1];
+          }
+          const x = at ? val(at) : this.lookup(v, scope);
+          const f = this.fnOf(body, v, scope);
+          return roundSig(name === 'd²/d' ? secondDerivative(f, x) : derivative(f, x), 10);
+        }
+        case '∫': case 'integral': {
+          if (args.length !== 3 && !explicitVar(4)) fail('∫(ביטוי, מ־, עד)');
+          const v = args.length === 4 ? args[1].name : this.boundVariable(args[0], scope);
+          const [a, b] = args.length === 4 ? [val(args[2]), val(args[3])] : [val(args[1]), val(args[2])];
+          return roundSig(integrate(this.fnOf(args[0], v, scope), a, b), 11);
+        }
+        case 'Σ': case 'Π': {
+          if (args.length !== 3 && !explicitVar(4)) fail(`${name}(ביטוי, מ־, עד)`);
+          const v = args.length === 4 ? args[1].name : this.boundVariable(args[0], scope, 'n');
+          const [a, b] = args.length === 4 ? [val(args[2]), val(args[3])] : [val(args[1]), val(args[2])];
+          return roundSig(series(this.fnOf(args[0], v, scope), a, b, name === 'Π'), 13);
+        }
+        case 'lim': {
+          if (args.length !== 2 && !explicitVar(3)) fail('lim(ביטוי, נקודה)');
+          const v = args.length === 3 ? args[1].name : this.boundVariable(args[0], scope);
+          return limit(this.fnOf(args[0], v, scope), val(args[args.length - 1]));
+        }
+        case 'solve': {
+          if (!args.length || args.length > 3) fail('solve(משוואה)');
+          const eq = args[0];
+          let v, guess;
+          const rest = args.slice(1);
+          if (rest[0] && rest[0].type === 'var' && this.freeNames(eq).has(rest[0].name)) { v = rest.shift().name; }
+          v = v || this.equationVariable(eq, scope);
+          if (rest[0]) guess = val(rest[0]);
+          return this.solveFor(eq, v, scope, guess).value;
+        }
+      }
+      fail(MSG.syntax);
+    }
+    equationVariable(eq, scope) {
+      const names = this.freeNames(eq);
+      const unknown = [...names].filter(n => !this.isKnownName(n, scope) && !(n.length > 1 && this.splitName(n, scope)));
+      if (unknown.length === 1) return unknown[0];
+      return this.boundVariable(eq, scope);
+    }
+    solveFor(eq, v, scope, guess) {
+      const residual = eq.type === 'eq'
+        ? { type: 'bin', op: '-', left: eq.left, right: eq.right }
+        : eq;
+      const g = this.fnOf(residual, v, scope);
+      let start = guess;
+      if (start === undefined) start = (scope && scope.has(v)) ? scope.get(v) : this.vars.has(v) ? this.vars.get(v) : 1;
+      if (!isNum(start)) start = 1;
+      const value = findRoot(g, start, { preferGuess: guess !== undefined });
+      return { name: v, value };
+    }
+    /* Runs a line from the calculator: value, assignment (A=5), definition (f(x)=x²) or equation (x²=2). */
+    run(src) {
+      const node = this.parse(src);
+      if (node.type !== 'eq') return { kind: 'value', value: this.evaluate(node) };
+      const { left, right } = node;
+      if (left.type === 'var' && !this.freeNames(right).has(left.name)) {
+        if (RESERVED.has(left.name)) fail(MSG.reserved(left.name));
+        if (left.name in this.fns || LAZY.has(left.name)) fail(MSG.reserved(left.name));
+        const value = this.evaluate(right);
+        this.vars.set(left.name, value);
+        return { kind: 'assign', name: left.name, value };
+      }
+      if (left.type === 'call' && !(left.name in this.fns) && !LAZY.has(left.name) && left.args.length &&
+          left.args.every(a => a.type === 'var')) {
+        const params = left.args.map(a => a.name);
+        const body = src.slice(src.indexOf('=') + 1).trim();
+        this.funcs.set(left.name, { params, body: right, source: body });
+        this.vars.delete(left.name);
+        return { kind: 'define', name: left.name, params, source: body, value: null };
+      }
+      const v = this.equationVariable(node);
+      const result = this.solveFor(node, v);
+      this.vars.set(result.name, result.value);
+      return { kind: 'solve', name: result.name, value: result.value };
+    }
+    defineFunction(name, params, source) {
+      return this.run(`${name}(${params.join(',')})=${source}`);
+    }
+  }
+
+  /* ---------- number formatting ---------- */
+  function formatNumber(v, decimals = 'F') {
+    if (Number.isNaN(v)) return 'Error';
+    if (!isNum(v)) return v > 0 ? '∞' : '-∞';
+    if (v === 0) return '0';
+    const exp = Math.floor(Math.log10(Math.abs(v)));
+    const fixed = decimals !== 'F';
+    if (exp >= 15 || (!fixed && exp < -9)) {
+      const digits = fixed ? Number(decimals) : 11;
+      let [m, e] = v.toExponential(digits).split('e');
+      if (!fixed) m = m.replace(/\.?0+$/, '');
+      return `${m}ᴇ${Number(e)}`;
+    }
+    if (fixed) {
+      const s = v.toFixed(Number(decimals));
+      return /^-0(\.0*)?$/.test(s) ? s.slice(1) : s;
+    }
+    const rounded = Number(v.toPrecision(12));
+    const places = Math.min(20, Math.max(0, 11 - exp));
+    let s = rounded.toFixed(places);
+    if (s.includes('.')) s = s.replace(/\.?0+$/, '');
+    return s === '-0' ? '0' : s;
+  }
+
+  /* ---------- keypad editor ---------- */
+  const OPERATOR_CHARS = '+−×÷^';
+  const NUMBER_TAIL = /(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ[−-]?\d*)?$/;
+  class Editor {
+    constructor(engine = new Engine()) {
+      this.engine = engine;
+      this.memory = 0;
+      this.history = [];
+      this.decimals = 'F';
+      this.clearAll();
+    }
+    clearAll() {
+      this.text = ''; this.selStart = 0; this.selEnd = 0;
+      this.finished = false; this.result = null; this.seed = null;
+      this.error = ''; this.message = ''; this.shown = 0;
+    }
+    get caret() { return this.selEnd; }
+    setText(text, selStart = text.length, selEnd = selStart) {
+      if (text !== this.text) { this.finished = false; this.error = ''; this.message = ''; }
+      this.text = text; this.selStart = selStart; this.selEnd = selEnd;
+    }
+    setCaret(start, end = start) { this.selStart = start; this.selEnd = end; }
+    replaceSelection(str) {
+      const a = Math.min(this.selStart, this.selEnd), b = Math.max(this.selStart, this.selEnd);
+      this.text = this.text.slice(0, a) + str + this.text.slice(b);
+      this.selStart = this.selEnd = a + str.length;
+    }
+    startFrom(str) { this.text = ''; this.selStart = this.selEnd = 0; this.replaceSelection(str); }
+    /* kind: digit | op | post | func | value */
+    insert(str, kind = 'value') {
+      this.error = ''; this.message = '';
+      if (this.finished) {
+        this.finished = false;
+        if ((kind === 'op' || kind === 'post') && this.result) {
+          this.seed = { text: this.result.text, value: this.result.value };
+          this.startFrom(this.result.text + str);
+        } else this.startFrom(str === '.' ? '0.' : str);
+        return;
+      }
+      const before = this.text.slice(0, Math.min(this.selStart, this.selEnd));
+      const prev = before.slice(-1);
+      if (kind === 'digit') {
+        if (str === '.') {
+          const tail = /(?:\d+(?:\.\d*)?|\.\d+)$/.exec(before);
+          if (tail && tail[0].includes('.')) return;
+          if (!tail) str = '0.';
+        }
+        if (str === 'ᴇ' && !/\d$/.test(before)) str = '1ᴇ';
+      }
+      if (kind === 'op') {
+        if (!before && this.selStart === this.selEnd && str !== '−') {
+          if (this.result) { this.seed = { text: this.result.text, value: this.result.value }; this.startFrom(this.result.text + str); return; }
+          str = '0' + str;
+        }
+        const negativeStart = str === '−' && (prev === '' || '×÷^(,='.includes(prev));
+        if (OPERATOR_CHARS.includes(prev) && !negativeStart && this.selStart === this.selEnd) {
+          this.selStart = before.length - 1;
+        }
+      }
+      this.replaceSelection(str);
     }
     backspace() {
-      if (this.error || this.finished) { this.clear(); return; }
-      this.expression = this.expression.slice(0, -1) || '0';
+      this.error = ''; this.message = '';
+      if (this.finished) {
+        this.finished = false;
+        if (this.result) this.startFrom(this.result.text);
+        this.seed = this.result ? { text: this.result.text, value: this.result.value } : null;
+      }
+      if (this.selStart !== this.selEnd) { this.replaceSelection(''); return; }
+      const before = this.text.slice(0, this.selEnd);
+      const token = /(?:(?:sin|cos|tan)h?⁻¹\(|d²?\/d[A-Za-z]²?\(|[A-Za-z_₀-₉]{2,}\(|[A-Za-z]\(|⁻¹|Ans|[√∛∫Σ]\()$/.exec(before);
+      const len = token ? token[0].length : [...before].slice(-1).join('').length;
+      if (!len) return;
+      this.text = before.slice(0, -len) + this.text.slice(this.selEnd);
+      this.selStart = this.selEnd = before.length - len;
     }
     clearEntry() {
-      if (this.error) { this.clear(); return; }
-      const match = /(-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|π|e)$/i.exec(this.expression);
-      if (match) this.expression = this.expression.slice(0, -match[0].length) + '0';
-      else this.expression = '0';
-      this.finished = false;
-    }
-    percent() {
-      try {
-        const match = /(-?(?:\d+(?:\.\d*)?|\.\d+))$/.exec(this.expression);
-        if (!match) return;
-        const before = this.expression.slice(0, -match[0].length);
-        const preceding = before.at(-1);
-        let amount = Number(match[0]) / 100;
-        if (preceding === '+' || preceding === '−') amount *= evaluate(before.slice(0, -1));
-        this.expression = before + '(' + asPlain(amount) + ')';
-      } catch (e) { this.error = e.message; }
+      if (this.finished || !this.text || this.error) { this.clearAll(); return; }
+      const before = this.text.slice(0, this.selEnd);
+      const tail = NUMBER_TAIL.exec(before);
+      if (tail && this.selEnd === this.text.length && tail[0].length < this.text.length) {
+        this.text = before.slice(0, -tail[0].length);
+        this.selStart = this.selEnd = this.text.length;
+      } else this.clearAll();
+      this.message = '';
     }
     negate() {
-      if (this.error) return;
-      const match = /(-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)$/.exec(this.expression);
-      if (!match) { this.apply('negate'); return; }
-      const n = match[0];
-      this.expression = this.expression.slice(0, -n.length) + (n.startsWith('-') ? n.slice(1) : '(-' + n + ')');
+      this.error = '';
+      if (this.finished && this.result) { this.setResult(-this.result.value); return; }
+      const end = this.selEnd;
+      const before = this.text.slice(0, end), after = this.text.slice(end);
+      const tail = NUMBER_TAIL.exec(before);
+      if (!tail) {
+        if (!this.text) return;
+        this.text = /^−\(.*\)$/.test(this.text) ? this.text.slice(2, -1) : `−(${this.text})`;
+        this.selStart = this.selEnd = this.text.length;
+        return;
+      }
+      const num = tail[0], head = before.slice(0, -num.length);
+      if (head.endsWith('(−') && after.startsWith(')')) {
+        this.text = head.slice(0, -2) + num + after.slice(1);
+        this.selStart = this.selEnd = head.length - 2 + num.length;
+      } else if (head === '−') {
+        this.text = num + after; this.selStart = this.selEnd = num.length;
+      } else if (head === '') {
+        this.text = '−' + num + after; this.selStart = this.selEnd = num.length + 1;
+      } else {
+        this.text = head + '(−' + num + ')' + after; this.selStart = this.selEnd = head.length + num.length + 3;
+      }
     }
-    apply(fn) {
-      try {
-        const n = evaluate(this.expression);
-        const rad = this.angle === 'DEG' ? n * Math.PI / 180 : n;
-        const ops = {
-          sin: () => Math.sin(rad), cos: () => Math.cos(rad), tan: () => Math.tan(rad),
-          asin: () => (this.angle === 'DEG' ? 180 / Math.PI : 1) * Math.asin(n),
-          acos: () => (this.angle === 'DEG' ? 180 / Math.PI : 1) * Math.acos(n),
-          atan: () => (this.angle === 'DEG' ? 180 / Math.PI : 1) * Math.atan(n),
-          sqrt: () => Math.sqrt(n), square: () => n * n, inverse: () => 1 / n,
-          log: () => Math.log10(n), ln: () => Math.log(n), abs: () => Math.abs(n),
-          factorial: () => factorial(n), negate: () => -n
-        };
-        if (!ops[fn]) return;
-        const next = asPlain(ops[fn]());
-        this.history = `${fn}(${this.expression})`;
-        this.expression = next;
-        this.finished = true;
-        this.error = '';
-      } catch (e) { this.error = e.message; }
+    moveCaret(delta) {
+      const pos = Math.max(0, Math.min(this.text.length, this.selEnd + delta));
+      this.finished = false;
+      this.selStart = this.selEnd = pos;
+    }
+    source(text = this.text) {
+      let src = text;
+      if (this.seed && src.startsWith(this.seed.text) && this.seed.value === this.engine.ans) src = 'Ans' + src.slice(this.seed.text.length);
+      src = src.replace(/[+−×÷^,=ᴇ]+$/, '');
+      const opens = (src.match(/\(/g) || []).length - (src.match(/\)/g) || []).length;
+      return src + ')'.repeat(Math.max(0, opens));
+    }
+    setResult(value) {
+      this.result = { value, text: formatNumber(value, 'F') };
+      this.engine.ans = value;
+      this.finished = true;
+      this.shown = value;
     }
     equals() {
+      if (!this.text.trim()) return null;
+      if (this.finished) return null;
       try {
-        const result = asPlain(evaluate(this.expression));
-        this.history = this.expression + ' =';
-        this.expression = result;
-        this.finished = true;
-        this.error = '';
-      } catch (e) { this.error = e.message; }
+        const expr = this.text;
+        const run = this.engine.run(this.source());
+        if (run.kind === 'define') {
+          this.message = `${run.name}(${run.params.join(',')}) הוגדרה`;
+          this.history.unshift({ expr, kind: run.kind, name: run.name });
+          this.finished = true;
+          this.result = null;
+          return run;
+        }
+        const opens = (this.text.match(/\(/g) || []).length - (this.text.match(/\)/g) || []).length;
+        if (opens > 0) { this.text += ')'.repeat(opens); this.selStart = this.selEnd = this.text.length; }
+        this.setResult(run.value);
+        if (run.kind === 'assign' || run.kind === 'solve') this.message = `${run.name} = ${formatNumber(run.value)}`;
+        this.history.unshift({ expr, value: run.value, result: this.result.text, kind: run.kind, name: run.name });
+        if (this.history.length > 200) this.history.length = 200;
+        this.seed = null;
+        return run;
+      } catch (e) {
+        if (!(e instanceof CalcError)) throw e;
+        this.error = e.message;
+        return null;
+      }
     }
-    press(key) {
-      if (/^[0-9.]$/.test(key)) this.digit(key);
-      else if (operators.includes(key)) this.operator(key);
-      else if (key === '=') this.equals();
-      else if (key === 'AC') this.clear();
-      else if (key === 'CE') this.clearEntry();
-      else if (key === 'BACK') this.backspace();
-      else if (key === '%') this.percent();
-      else if (key === '±') this.negate();
-      else if (key === '(' || key === ')') this.paren(key);
-      else if (key === 'π' || key === 'e') this.constant(key);
-      else if (key === 'DEG') this.angle = this.angle === 'DEG' ? 'RAD' : 'DEG';
-      else this.apply(key);
+    preview() {
+      if (!this.text.trim() || /[∫Σ]|solve|lim|=/.test(this.text)) return null;
+      try { return this.engine.evaluate(this.source()); }
+      catch { return null; }
     }
+    value() {
+      if (this.finished && this.result) return this.result.value;
+      const p = this.preview();
+      return p === null ? (this.result ? this.result.value : 0) : p;
+    }
+    /* What the large readout shows: the number being typed, else the running value. */
+    readout() {
+      if (this.error) return 'Error';
+      if (this.finished && this.result) return formatNumber(this.result.value, this.decimals);
+      if (!this.text) return '0';
+      const tail = /(?:^|[+−×÷(])(−?(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ−?\d*)?)$/.exec(this.text);
+      if (tail && !/[A-Za-zπ√∛!²³⁻%]/.test(this.text) && this.selEnd === this.text.length) return tail[1].replace('−', '-');
+      const p = this.preview();
+      if (p !== null) this.shown = p;
+      return formatNumber(this.shown, this.decimals);
+    }
+    memoryAdd(sign) {
+      if (!this.finished) this.equals();
+      if (this.error) return;
+      this.memory += sign * this.value();
+    }
+    memoryRecall() { this.insert(formatNumber(this.memory), 'value'); }
+    memoryClear() { this.memory = 0; }
   }
-  return { Calculator, evaluate, factorial };
+
+  return {
+    Engine, Editor, CalcError, CONSTANTS, MSG,
+    parse, formatNumber, molarMass, parseChemical, ATOMIC_MASS,
+    stats: { mean, median, quantile, variance, modes, regression, sorted },
+    dist: { normcdf, normpdf, invnorm, binompdf, binomcdf, poissonpdf, poissoncdf, combinations, permutations },
+    finance: { npv, irr },
+    numeric: { derivative, secondDerivative, integrate, findRoot, limit, series },
+    gamma, factorial
+  };
 });
