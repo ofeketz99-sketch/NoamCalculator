@@ -1,0 +1,22 @@
+$ErrorActionPreference = 'Stop'
+$project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$runtime = Join-Path $project 'node_modules\electron\dist'
+if (-not (Test-Path (Join-Path $runtime 'electron.exe'))) {
+    throw 'Electron is missing. Run npm ci first.'
+}
+$dist = Join-Path $project 'dist'
+$portable = Join-Path $dist 'Noam'
+New-Item -ItemType Directory -Path $dist -Force | Out-Null
+if (Test-Path $portable) { Remove-Item -LiteralPath $portable -Recurse -Force }
+Copy-Item -LiteralPath $runtime -Destination $portable -Recurse -Force
+$app = Join-Path $portable 'resources\app'
+New-Item -ItemType Directory -Path $app -Force | Out-Null
+$files = @('package.json','main.js','preload.js','index.html','style.css','engine.js','app.js','icon.png','icon.svg')
+foreach ($file in $files) { Copy-Item -LiteralPath (Join-Path $project $file) -Destination $app -Force }
+Copy-Item -LiteralPath (Join-Path $project 'README.md') -Destination $portable -Force
+Remove-Item -LiteralPath (Join-Path $portable 'resources\default_app.asar') -Force -ErrorAction SilentlyContinue
+Rename-Item -LiteralPath (Join-Path $portable 'electron.exe') -NewName 'Noam.exe'
+$archive = Join-Path $dist 'Noam-Windows.zip'
+if (Test-Path $archive) { Remove-Item -LiteralPath $archive -Force }
+Compress-Archive -LiteralPath $portable -DestinationPath $archive -CompressionLevel Optimal
+Write-Output $archive

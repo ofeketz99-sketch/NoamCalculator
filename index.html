@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="he" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Noam · Calculator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="stage" id="stage">
+    <header class="masthead">
+      <div class="identity"><span class="identity-mark">A<span>·</span>78</span><span class="identity-rule"></span><span class="identity-caption">DESK INSTRUMENTS<br>EST. 1978</span></div>
+      <div class="masthead-right"><span class="edition">MODEL 01 / CALCULATOR</span><button id="science-toggle" class="mode-switch" type="button" aria-expanded="false" aria-controls="scientific-panel"><span class="switch-led"></span><span id="mode-label">SCIENTIFIC MODE</span><span class="switch-arrow">↗</span></button></div>
+    </header>
+
+    <div class="machine-wrap">
+      <section class="machine" aria-label="מחשבון וינטג׳">
+        <div class="printer" aria-hidden="true"><div class="paper-roll"></div><div class="paper-tray"><div class="paper-sheet"><span>Noam</span></div></div></div>
+        <div class="case-top"><div class="series">Noam</div><div class="series-side">ELECTRONIC DESK CALCULATOR</div></div>
+        <div class="screen-bezel"><div class="screen">
+          <div class="screen-top"><span class="screen-label">CALC / 001</span><span id="angle-indicator">DEG</span><span class="screen-dot"></span></div>
+          <div id="expression" class="screen-expression" aria-live="polite">READY</div>
+          <div id="display" class="screen-digits" role="status" aria-live="polite" aria-label="0"></div>
+          <div class="screen-bottom"><span>8 DIGIT MEMORY</span><span>◀ RETRO COMPUTING ▶</span></div>
+        </div></div>
+        <div class="plate"><span>NO. 078–001</span><span>MADE FOR THINKING</span></div>
+        <div class="control-strip" aria-label="פעולות נוספות">
+          <button data-key="CE" class="control-key" title="נקה ערך נוכחי">CE <small>ENTRY</small></button>
+          <button data-key="BACK" class="control-key" title="מחק ספרה אחרונה">⌫ <small>DELETE</small></button>
+          <button data-key="%" class="control-key" title="אחוז">% <small>PERCENT</small></button>
+          <button data-key="±" class="control-key" title="החלף סימן">± <small>SIGN</small></button>
+        </div>
+        <div class="keys-area">
+          <div class="keypad" aria-label="לוח מקשים כמו Num Pad">
+            <button data-key="AC" class="key key-utility" style="grid-area:1/1" title="נקה הכל">AC</button>
+            <button data-key="÷" class="key key-operator" style="grid-area:1/2">÷</button>
+            <button data-key="×" class="key key-operator" style="grid-area:1/3">×</button>
+            <button data-key="−" class="key key-operator" style="grid-area:1/4">−</button>
+            <button data-key="7" class="key key-number" style="grid-area:2/1">7</button>
+            <button data-key="8" class="key key-number" style="grid-area:2/2">8</button>
+            <button data-key="9" class="key key-number" style="grid-area:2/3">9</button>
+            <button data-key="+" class="key key-operator key-tall" style="grid-area:2/4/4/5">+</button>
+            <button data-key="4" class="key key-number" style="grid-area:3/1">4</button>
+            <button data-key="5" class="key key-number" style="grid-area:3/2">5</button>
+            <button data-key="6" class="key key-number" style="grid-area:3/3">6</button>
+            <button data-key="1" class="key key-number" style="grid-area:4/1">1</button>
+            <button data-key="2" class="key key-number" style="grid-area:4/2">2</button>
+            <button data-key="3" class="key key-number" style="grid-area:4/3">3</button>
+            <button data-key="=" class="key key-equals key-tall" style="grid-area:4/4/6/5" title="תוצאה / Enter">=</button>
+            <button data-key="0" class="key key-number key-wide" style="grid-area:5/1/6/3">0</button>
+            <button data-key="." class="key key-number" style="grid-area:5/3">.</button>
+          </div>
+        </div>
+        <div class="case-footer"><span class="tiny-star">✳</span><span>PRECISION IN EVERY PRESS</span><span class="footer-screws">⊙ &nbsp;&nbsp;&nbsp;&nbsp; ⊙</span></div>
+      </section>
+
+      <aside id="scientific-panel" class="science-panel" aria-label="פונקציות מדעיות" inert>
+        <div class="science-head"><span class="science-overline">EXTENSION MODULE / 02</span><h2>Scientific<span>+</span></h2><p>Extended functions for curious minds.</p></div>
+        <div class="science-row"><span>ANGLE MODE</span><button data-key="DEG" id="angle-toggle" class="angle-switch">DEG <span>↔</span> RAD</button></div>
+        <div class="science-divider"><span>TRIGONOMETRY</span></div>
+        <div class="science-grid">
+          <button data-key="sin">sin</button><button data-key="cos">cos</button><button data-key="tan">tan</button>
+          <button data-key="asin">sin⁻¹</button><button data-key="acos">cos⁻¹</button><button data-key="atan">tan⁻¹</button>
+        </div>
+        <div class="science-divider"><span>EXPONENTIAL &amp; MORE</span></div>
+        <div class="science-grid">
+          <button data-key="square">x²</button><button data-key="^">xʸ</button><button data-key="sqrt">√x</button>
+          <button data-key="log">log</button><button data-key="ln">ln</button><button data-key="inverse">1/x</button>
+          <button data-key="factorial">n!</button><button data-key="abs">|x|</button><button data-key="π">π</button>
+          <button data-key="e">e</button><button data-key="(">(</button><button data-key=")">)</button>
+        </div>
+        <div class="science-note">Functions act on the current expression. Use <b>xʸ</b> and parentheses to build longer equations.</div>
+      </aside>
+    </div>
+    <footer class="bottom-bar"><span>TYPE WITH YOUR KEYBOARD · NUM PAD READY</span><button id="copy-button" type="button" title="העתק תוצאה">COPY RESULT ↗</button></footer>
+  </main>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
