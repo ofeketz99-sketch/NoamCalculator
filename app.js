@@ -8,11 +8,12 @@
   const stage = $('stage'), machine = $('machine'), screen = $('screen'), panel = $('panel'), panelBody = $('panel-body');
   const exprInput = $('expr'), exprLine = $('expr-line'), hint = $('hint'), digits = $('digits'), notebookEl = $('notebook');
 
+  const formulaBook = $('formula-book'), bookDetail = $('book-detail'), tapeButton = $('printed-tape');
   const engine = new Engine();
   const editor = new Editor(engine);
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
-  const ui = { sci: false, notes: false, skin: 'ivory', panel: null, formula: null, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1 };
+  const ui = { sci: false, notes: false, book: false, skin: 'ivory', panel: null, formula: null, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1 };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -178,6 +179,7 @@
   function renderTape() {
     const lines = editor.history.filter(h => h.result !== undefined).slice(0, 2).reverse().map(h => `${h.expr} = ${h.result}`);
     $('tape-text').innerHTML = lines.map(esc).join('<br>');
+    tapeButton.disabled = lines.length === 0;
   }
   const activeField = () => {
     const a = document.activeElement;
@@ -222,7 +224,7 @@
       case 'sci': setSci(!ui.sci); break;
       case 'print': printToNotebook(); break;
       case 'vars': togglePanel('vars'); break;
-      case 'formulas': togglePanel('formulas'); break;
+      case 'formulas': setBook(!ui.book); break;
     }
   }
   function fieldKey(field, ins, cmd) {
@@ -238,7 +240,8 @@
     field.dispatchEvent(new Event('input', { bubbles: true }));
   }
   function nextField(field) {
-    const fields = [...panelBody.querySelectorAll('.screen-field:not([readonly])')];
+    const surface = field.closest('#formula-book') ? bookDetail : panelBody;
+    const fields = [...surface.querySelectorAll('.screen-field:not([readonly])')];
     const next = fields[fields.indexOf(field) + 1];
     if (next) next.focus(); else { field.blur(); field.dispatchEvent(new Event('change', { bubbles: true })); focusExpr(); }
   }
@@ -303,6 +306,8 @@
     if (notebook.handleKey(e)) return;
     const t = e.target;
     if (t.isContentEditable) return;
+    if (e.key === 'Escape' && ui.book && (formulaBook.contains(t) || !ui.panel)) { e.preventDefault(); setBook(false); return; }
+    if ((t === tapeButton || formulaBook.contains(t) || t.dataset?.cmd === 'formulas') && (t.tagName === 'BUTTON' || t.type === 'radio') && ['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     if (e.key === 'Escape' && ui.panel) { e.preventDefault(); closePanel(); return; }
     if (t.classList && t.classList.contains('screen-field')) {
       if (e.key === 'Enter') { e.preventDefault(); nextField(t); }
@@ -364,6 +369,7 @@
       save();
       render();
       if (ui.panel) renderPanel();
+      if (ui.book && ui.formula !== null) computeFormula(ui.formula);
     });
   }
   bindSwitch($('angle-switch'), () => engine.angle, v => { engine.angle = v; });
@@ -503,7 +509,7 @@
     const pad = parseFloat(stageStyle.paddingTop) + parseFloat(stageStyle.paddingBottom);
     return {
       width: stage.offsetWidth,
-      height: Math.ceil(Math.max(machineHeight, sciHeight, notebookEl.hidden ? 0 : noteHeight + 30) + pad),
+      height: Math.ceil(Math.max(machineHeight, sciHeight, notebookEl.hidden ? 0 : noteHeight + 30, formulaBook.hidden ? 0 : formulaBook.offsetHeight + 20) + pad),
       anchorX: machine.offsetLeft + machine.offsetWidth / 2,
       anchorY: machine.offsetTop
     };
@@ -610,6 +616,48 @@
     }
   }
 
+  /* ---------- reference book ---------- */
+  let bookMotion = null, bookLeafMotion = null;
+  function setBook(on) {
+    if (ui.book === on) return;
+    ui.book = on;
+    stage.classList.toggle('book', on);
+    document.querySelectorAll('[data-cmd="formulas"]').forEach(b => b.setAttribute('aria-pressed', String(on)));
+    const wasHidden = formulaBook.hidden;
+    const current = bookMotion ? getComputedStyle(formulaBook).transform : null;
+    if (bookMotion) { bookMotion.cancel(); bookMotion = null; }
+    if (on) {
+      formulaBook.hidden = false;
+      formulaBook.inert = false;
+      renderFormulas();
+      if (wasHidden) applyLayout();
+    } else {
+      formulaBook.inert = true;
+      if (formulaBook.contains(document.activeElement)) { document.activeElement.blur(); focusExpr(); }
+    }
+    const finish = () => { if (!on) { formulaBook.hidden = true; applyLayout(); } };
+    if (calm.matches) { finish(); return; }
+    const scale = view?.scale || 1;
+    const travel = Math.ceil(Math.max(formulaBook.offsetWidth + 45, (window.innerWidth / scale) - formulaBook.offsetLeft + 45));
+    const outside = 'translate3d(' + travel + 'px,0,0) rotate(2deg)';
+    const resting = 'translate3d(0,0,0) rotate(0deg)';
+    const from = current && current !== 'none' ? current : (on ? outside : resting);
+    const frames = on ? [{ transform: from }, { transform: 'translate3d(-7px,0,0) rotate(-.45deg)', offset: .78 }, { transform: resting }] : [{ transform: from }, { transform: outside }];
+    const animation = formulaBook.animate(frames, { duration: on ? 540 : 340, easing: on ? 'cubic-bezier(.22,.68,.32,1)' : 'cubic-bezier(.4,0,.75,1)', fill: 'both' });
+    bookMotion = animation;
+    if (on && wasHidden) turnBookPage(true);
+    animation.finished.then(() => { if (bookMotion !== animation) return; bookMotion = null; finish(); animation.cancel(); }, () => {});
+  }
+  function turnBookPage(opening = false) {
+    if (calm.matches) return;
+    bookLeafMotion?.cancel();
+    bookLeafMotion = bookDetail.animate([
+      { transform: 'perspective(900px) rotateY(' + (opening ? '-14' : '-8') + 'deg)', opacity: .65 },
+      { transform: 'perspective(900px) rotateY(0deg)', opacity: 1 }
+    ], { duration: opening ? 380 : 230, delay: opening ? 190 : 0, easing: 'cubic-bezier(.2,.65,.3,1)', fill: 'backwards' });
+  }
+  $('book-close').addEventListener('click', () => setBook(false));
+
   /* ---------- notebook ---------- */
   const notebook = createNotebook({
     onToggle: open => setNotes(open),
@@ -637,6 +685,12 @@
       flash('הועתק למחברת');
     }
   }
+  tapeButton.addEventListener('click', () => {
+    const last = editor.history.find(h => h.result !== undefined);
+    if (!last) return;
+    noteFromPanel({ expr: last.expr, src: last.expr, result: last.result, value: last.value });
+    tapeButton.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-3px)' }, { transform: 'translateY(0)' }], { duration: calm.matches ? 0 : 220 });
+  });
   function noteFromPanel(entry) {
     setNotes(true);
     notebook.addCalc(entry);
@@ -711,7 +765,6 @@
   function renderPanel() {
     panel.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === ui.panel));
     if (ui.panel === 'vars') renderVars();
-    else if (ui.panel === 'formulas') renderFormulas();
     else if (ui.panel === 'history') renderHistory();
   }
   function parseField(raw) {
@@ -780,12 +833,14 @@
   }
   const prettyEq = s => s.replace(/\^2(?![\d.])/g, '²').replace(/\^3(?![\d.])/g, '³').replace(/\*/g, '·').replace(/ - /g, ' − ');
   function renderFormulas() {
-    if (ui.formula !== null) { renderFormulaForm(ui.formula); return; }
-    panelBody.innerHTML = `
-      <div class="f-search"><input class="screen-field" id="f-query" placeholder="חיפוש: אוהם, ריבית, אינטגרל, pH…" value="${esc(ui.formulaQuery)}"></div>
-      <div class="chips">${CATEGORIES.map(c => `<button data-cat="${c.id}" class="${c.id === ui.formulaCat && !ui.formulaQuery ? 'active' : ''}">${esc(c.name)}</button>`).join('')}</div>
-      <ul class="f-list" id="f-list"></ul>`;
+    $('f-query').value = ui.formulaQuery;
+    $('book-tabs').innerHTML = CATEGORIES.map((c, i) => `<button type="button" style="--tab-index:${i}" data-cat="${c.id}" class="${c.id === ui.formulaCat && !ui.formulaQuery ? 'active' : ''}">${esc(c.name)}</button>`).join('');
     renderFormulaList();
+    if (ui.formula !== null) renderFormulaForm(ui.formula);
+    else {
+      $('book-chapter').textContent = CATEGORIES.find(c => c.id === ui.formulaCat).name;
+      bookDetail.innerHTML = '<div class="book-intro"><div class="book-monogram" dir="ltr">ƒ(x)</div><h2>ספר הנוסחאות</h2><p>בחר נוסחה מהאינדקס כדי לפתוח את עמוד החישוב שלה.</p><p>אפשר גם לבחור קבוע או פונקציה ולהכניס אותם ישירות למחשבון.</p></div>';
+    }
   }
   function renderFormulaList() {
     const list = $('f-list');
@@ -800,10 +855,11 @@
       const matches = FORMULAS.map((f, i) => ({ f, i })).filter(({ f }) => q
         ? (f.name + ' ' + (f.eq || '') + ' ' + CATEGORIES.find(c => c.id === f.cat).name).toLowerCase().includes(q)
         : f.cat === ui.formulaCat);
-      html = matches.map(({ f, i }) => `<li><button data-formula="${i}"><span>${esc(f.name)}</span><span class="ltr">${esc(f.eq ? prettyEq(f.eq) : '')}</span></button></li>`).join('');
+      html = matches.map(({ f, i }) => `<li><button data-formula="${i}" class="${ui.formula === i ? 'selected' : ''}" aria-pressed="${ui.formula === i}"><span>${esc(f.name)}</span><span class="ltr">${esc(f.eq ? prettyEq(f.eq) : '')}</span></button></li>`).join('');
       if (q) {
         html += CONSTANT_LIST.filter(c => (c.label + c.symbol).toLowerCase().includes(q))
           .map(c => `<li><button data-insert="${esc(c.symbol)}"><span>${esc(c.label)}</span><span class="ltr">${esc(c.symbol)}</span></button></li>`).join('');
+        html += FUNCTION_LIST.filter(f => (f.label + ' ' + f.insert).toLowerCase().includes(q)).map(f => `<li><button data-insert="${esc(f.insert)}"><span>${esc(f.label)}</span><span class="ltr">${esc(f.insert)}</span></button></li>`).join('');
       }
       if (!html) html = '<li class="muted">לא נמצאו נוסחאות.</li>';
     }
@@ -828,8 +884,9 @@
           <input class="screen-field" data-fvar="${esc(inp.name)}" value="${esc(st.values[inp.name] ?? '')}" placeholder="${esc(inp.placeholder || (inp.optional ? 'לא חובה' : ''))}">
         </div>`).join('');
     }
-    panelBody.innerHTML = `
-      <div class="f-head"><button class="pbtn" data-act="back">‹ חזרה</button><h3>${esc(f.name)}</h3></div>
+    $('book-chapter').textContent = CATEGORIES.find(c => c.id === f.cat).name;
+    bookDetail.innerHTML = `
+      <div class="f-head"><h3>${esc(f.name)}</h3></div>
       ${f.eq ? `<div class="f-eq">${esc(prettyEq(f.eq))}</div>` : ''}
       ${f.type === 'eq' ? '<div class="muted">מסמנים מה לחשב וממלאים את השאר. אפשר להזין ביטויים ומשתנים.</div>' : ''}
       ${f.note ? `<div class="muted">${esc(f.note)}</div>` : ''}
@@ -841,6 +898,9 @@
   function computeFormula(i) {
     const f = FORMULAS[i], st = formState(i), out = $('f-results');
     if (!out) return;
+    ui.lastResults = null;
+    const oldTarget = bookDetail.querySelector('.f-row.target .screen-field');
+    if (oldTarget) oldTarget.value = '';
     const results = [];
     try {
       if (f.type === 'eq') {
@@ -856,7 +916,7 @@
           ? engine.evaluate(f.node.right, scope)
           : engine.solveFor(f.node, st.target, scope).value;
         results.push({ label: f.vars[st.target], name: st.target, value });
-        const targetField = panelBody.querySelector(`[data-fvar="${CSS.escape(st.target)}"]`);
+        const targetField = bookDetail.querySelector(`[data-fvar="${CSS.escape(st.target)}"]`);
         if (targetField) targetField.value = fmt(value);
       } else {
         const vals = {};
@@ -910,16 +970,16 @@
   }
 
   /* panel events */
-  panelBody.addEventListener('mousedown', e => {
+  for (const surface of [panelBody, formulaBook]) surface.addEventListener('mousedown', e => {
     if (e.target.closest('button') && !e.target.closest('[data-formula],[data-cat],[data-act="back"]')) e.preventDefault();
   });
-  panelBody.addEventListener('click', e => {
+  for (const surface of [panelBody, formulaBook]) surface.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
     const act = b.dataset.act;
-    if (b.dataset.cat) { ui.formulaCat = b.dataset.cat; ui.formulaQuery = ''; renderFormulas(); return; }
-    if (b.dataset.formula !== undefined) { ui.formula = Number(b.dataset.formula); renderFormulas(); panelBody.scrollTop = 0; return; }
-    if (b.dataset.insert !== undefined) { editor.insert(b.dataset.insert, 'value'); render(); flash(`נוסף: ${b.dataset.insert}`); return; }
+    if (b.dataset.cat) { ui.formulaCat = b.dataset.cat; ui.formulaQuery = ''; ui.formula = null; renderFormulas(); $('f-list').scrollTop = 0; turnBookPage(); return; }
+    if (b.dataset.formula !== undefined) { ui.formula = Number(b.dataset.formula); renderFormulaList(); renderFormulaForm(ui.formula); bookDetail.scrollTop = 0; turnBookPage(); return; }
+    if (b.dataset.insert !== undefined) { editor.insert(b.dataset.insert, 'value'); render(); flash(`נוסף: ${b.dataset.insert}`); focusExpr(); return; }
     if (b.dataset.hist !== undefined) {
       const h = editor.history[Number(b.dataset.hist)];
       editor.clearAll(); editor.setText(h.expr);
@@ -932,25 +992,25 @@
       case 'del': engine.vars.delete(b.dataset.name); save(); renderVars(); break;
       case 'delf': engine.funcs.delete(b.dataset.name); save(); renderVars(); break;
       case 'add': addVariable(); break;
-      case 'r-use': { const r = ui.lastResults.results[Number(b.dataset.k)]; editor.insert(formatNumber(r.value), 'value'); render(); flash('נוסף לשורת החישוב'); break; }
+      case 'r-use': { const r = ui.lastResults.results[Number(b.dataset.k)]; editor.insert(formatNumber(r.value), 'value'); render(); flash('נוסף לשורת החישוב'); if (activeField()) activeField().blur(); focusExpr(); break; }
       case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; engine.vars.set(r.name, r.value); save(); flash(`${r.name} = ${fmt(r.value)}`); break; }
       case 'r-note': formulaNote(Number(b.dataset.k)); break;
       case 'h-note': { const h = editor.history[Number(b.dataset.k)]; noteFromPanel({ expr: h.expr, src: h.expr, result: h.result, value: h.value }); break; }
       case 'h-clear': editor.history = []; save(); renderHistory(); render(); break;
     }
   });
-  panelBody.addEventListener('input', e => {
+  for (const surface of [panelBody, formulaBook]) surface.addEventListener('input', e => {
     const t = e.target;
     t.classList.remove('bad');
-    if (t.id === 'f-query') { ui.formulaQuery = t.value; panelBody.querySelectorAll('.chips button').forEach(c => c.classList.toggle('active', !t.value && c.dataset.cat === ui.formulaCat)); renderFormulaList(); return; }
+    if (t.id === 'f-query') { ui.formulaQuery = t.value; formulaBook.querySelectorAll('.chips button').forEach(c => c.classList.toggle('active', !t.value && c.dataset.cat === ui.formulaCat)); renderFormulaList(); return; }
     if (t.dataset.fvar !== undefined && ui.formula !== null) {
       formState(ui.formula).values[t.dataset.fvar] = t.value;
       computeFormula(ui.formula);
     }
   });
-  panelBody.addEventListener('change', e => {
+  for (const surface of [panelBody, formulaBook]) surface.addEventListener('change', e => {
     const t = e.target;
-    if (t.name === 'f-target') {
+    if (t.name === 'f-target' && ui.formula !== null) {
       const st = formState(ui.formula);
       st.target = t.value;
       renderFormulaForm(ui.formula);
