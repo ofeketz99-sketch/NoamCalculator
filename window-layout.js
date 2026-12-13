@@ -14,12 +14,16 @@ function planWindow({ before, content, area, minSize, layout }) {
   const cw = Math.max(1, width - frameW), ch = Math.max(1, height - frameH);
   const actualScale = Math.min(1, cw / layout.width, ch / layout.height);
   const nextAnchor = (cw - layout.width * actualScale) / 2 + layout.anchorX * actualScale;
+  const nextAnchorY = (ch - layout.height * actualScale) / 2 + (layout.anchorY || 0) * actualScale;
   const x = Number.isFinite(layout.previousAnchorX)
     ? before.x + layout.previousAnchorX - nextAnchor
     : before.x + (before.width - width) / 2;
+  const y = Number.isFinite(layout.previousAnchorY)
+    ? before.y + layout.previousAnchorY - nextAnchorY
+    : before.y;
   return {
     x: Math.round(clamp(x, area.x, area.x + area.width - width)),
-    y: Math.round(clamp(before.y, area.y, area.y + area.height - height)),
+    y: Math.round(clamp(y, area.y, area.y + area.height - height)),
     width, height
   };
 }

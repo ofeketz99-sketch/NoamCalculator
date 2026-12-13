@@ -37,3 +37,13 @@ test('startup centers on the original window and stays inside the work area', ()
   assert.equal(actual.x, 350);
   assert.equal(actual.y, 100);
 });
+
+
+test('vertical expansion preserves the content anchor unless it reaches the work-area edge', () => {
+  const actual = plan({ ...base, height: 900, anchorY: 18, previousAnchorY: 18 });
+  assert.equal(actual.y, 100);
+  assert.equal(actual.height, 940);
+  const limited = plan({ ...base, height: 1000, anchorY: 18, previousAnchorY: 18 });
+  assert.equal(limited.y, 0);
+  assert.equal(limited.height, 1040);
+});

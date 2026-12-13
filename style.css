@@ -240,13 +240,13 @@ button:focus-visible { outline: 2px solid #d9902f; outline-offset: 2px; }
 .seg.on { fill: var(--vfd); filter: var(--seg-shadow); }
 
 /* expanded display panel: everything drawn by the same dot-matrix tube */
-.panel { position: relative; z-index: 1; display: flex; flex-direction: column; height: 340px; padding: 10px 14px 8px; font-size: 15px; }
+.panel { position: relative; z-index: 1; display: flex; flex-direction: column; height: 340px; padding: 10px 14px 8px; font-size: 15px; overflow: hidden; }
 .panel button, .panel input { font-family: var(--dots); }
 .panel-tabs { display: flex; gap: 6px; flex-direction: row-reverse; align-items: center; }
 .panel-tabs button { padding: 4px 12px 3px; border: 1px solid var(--vfd-line); border-radius: 0; background: transparent; color: var(--vfd-soft); font-size: 15px; }
 .panel-tabs button.active { color: var(--vfd-ink); background: var(--vfd); border-color: var(--vfd); box-shadow: 0 0 8px var(--vfd-line); }
 .panel-tabs .panel-close { margin-right: auto; width: 30px; padding: 2px 0; font-size: 18px; line-height: 1; }
-.panel-body { flex: 1; overflow-y: auto; margin-top: 10px; padding-left: 4px; color: var(--vfd); font-size: 15px; line-height: 1.45; }
+.panel-body { flex: 1; min-height: 0; overflow-y: auto; margin-top: 10px; padding-left: 4px; color: var(--vfd); font-size: 15px; line-height: 1.45; }
 .panel-body::-webkit-scrollbar { width: 6px; }
 .panel-body::-webkit-scrollbar-thumb { background: var(--vfd-line); }
 .panel-body h3 { margin: 4px 0 8px; font-size: 18px; font-weight: normal; text-shadow: var(--vfd-shadow); }

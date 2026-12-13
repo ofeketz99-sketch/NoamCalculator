@@ -40,14 +40,9 @@ fs.mkdirSync(app, { recursive: true });
 for (const f of fs.readdirSync(path.join(root, 'launcher'))) fs.copyFileSync(path.join(root, 'launcher', f), path.join(app, f));
 fs.writeFileSync(path.join(app, 'project.txt'), root, 'utf8');
 
-/* The shortcut needs an .ico; an ICO file may hold a PNG image as it is. */
-const png = fs.readFileSync(path.join(root, 'icon.png'));
-const ico = Buffer.alloc(22);
-ico.writeUInt16LE(0, 0); ico.writeUInt16LE(1, 2); ico.writeUInt16LE(1, 4);
-ico.writeUInt8(png.readUInt32BE(16) % 256, 6); ico.writeUInt8(png.readUInt32BE(20) % 256, 7); ico.writeUInt8(0, 8); ico.writeUInt8(0, 9); // 0 = 256 px
-ico.writeUInt16LE(1, 10); ico.writeUInt16LE(32, 12); ico.writeUInt32LE(png.length, 14); ico.writeUInt32LE(22, 18);
+/* Use the real multi-resolution ICO, not a 512px PNG in a one-entry ICO. */
 const icon = path.join(target, 'Noam.ico');
-fs.writeFileSync(icon, Buffer.concat([ico, png]));
+fs.copyFileSync(path.join(root, 'icon.ico'), icon);
 
 /* Desktop shortcut, at the real desktop path (also when it lives in OneDrive). */
 const ps = script => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' }).trim();

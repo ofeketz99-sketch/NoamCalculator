@@ -384,9 +384,10 @@
   function moveUnit(el, side, opening, done = () => {}) {
     const active = motions.get(el);
     const computed = active ? getComputedStyle(el) : null;
-    const dir = side === 'left' ? -1 : 1;
+    // Both units emerge from behind the main housing rather than from the window edge.
+    const dir = side === 'left' ? 1 : -1;
     const rest = { transform: 'translateX(0px)', opacity: 1 };
-    const away = { transform: `translateX(${dir * 64}px)`, opacity: 0 };
+    const away = { transform: `translateX(${dir * Math.min(el.offsetWidth * .72, 280)}px)`, opacity: 0 };
     const from = computed ? { transform: computed.transform, opacity: computed.opacity } : (opening ? away : rest);
     if (active) active.cancel();
     motions.delete(el);
@@ -397,8 +398,8 @@
       return;
     }
     const animation = el.animate([from, opening ? rest : away], {
-      duration: opening ? 320 : 240,
-      easing: opening ? 'cubic-bezier(.2,.8,.25,1)' : 'cubic-bezier(.4,0,.65,1)',
+      duration: opening ? 340 : 260,
+      easing: 'cubic-bezier(.22,.75,.22,1)',
       fill: 'both'
     });
     motions.set(el, animation);
@@ -412,53 +413,62 @@
     }, () => {});
   }
 
-  // A native resize is a single bounds change. The renderer positions itself using
-  // the returned content dimensions rather than the old innerWidth/innerHeight.
-  // This avoids the one-frame shrink and subsequent snap when a panel appears.
-  let view = null, preferredScale = 1, pendingFit = null, layoutFrame = 0;
+  // One native bounds change per logical transition, never one IPC per animation frame.
+  // Keep the target geometry stable while an internal panel is animating.
+  let view = null, preferredScale = 1, pendingFit = null, layoutFrame = 0, resizeFrame = 0;
+  let layoutSize = null, fitGeneration = 0, panelMotion = null;
+  const PANEL_HEIGHT = 340;
+
+  function measureLayout() {
+    const currentPanelHeight = panel.hidden ? 0 : panel.offsetHeight;
+    const targetPanelHeight = panel.hidden ? 0 : PANEL_HEIGHT;
+    const machineHeight = machine.offsetHeight + targetPanelHeight - currentPanelHeight;
+    const noteHeight = Math.max(420, machineHeight - 30);
+    notebookEl.style.height = noteHeight + 'px';
+    const sciHeight = sciModule.offsetHeight;
+    const stageStyle = getComputedStyle(stage);
+    const pad = parseFloat(stageStyle.paddingTop) + parseFloat(stageStyle.paddingBottom);
+    return {
+      width: stage.offsetWidth,
+      height: Math.ceil(Math.max(machineHeight, sciHeight, notebookEl.hidden ? 0 : noteHeight + 30) + pad),
+      anchorX: machine.offsetLeft + machine.offsetWidth / 2,
+      anchorY: machine.offsetTop
+    };
+  }
 
   function fit(width = window.innerWidth, height = window.innerHeight) {
-    const w = stage.offsetWidth, h = stage.offsetHeight;
+    const { width: w, height: h, anchorX, anchorY } = layoutSize || measureLayout();
     if (!w || !h || width <= 0 || height <= 0) return;
     const scale = Math.min(1, width / w, height / h);
     const left = Math.max(0, (width - w * scale) / 2);
     const top = Math.max(0, (height - h * scale) / 2);
-    stage.style.left = left + 'px';
-    stage.style.top = top + 'px';
-    stage.style.transform = scale < 0.99999 ? `scale(${scale})` : '';
-    view = { scale, anchorX: left + (machine.offsetLeft + machine.offsetWidth / 2) * scale };
+    stage.style.transform = `translate3d(${left}px,${top}px,0) scale(${scale})`;
+    view = { scale, anchorX: left + anchorX * scale, anchorY: top + anchorY * scale };
   }
 
   function applyLayout() {
     if (layoutFrame) { cancelAnimationFrame(layoutFrame); layoutFrame = 0; }
-    const previousAnchorX = view?.anchorX ?? null;
-    notebookEl.style.height = Math.max(420, machine.offsetHeight - 30) + 'px';
-    const naturalWidth = stage.offsetWidth, naturalHeight = stage.offsetHeight;
+    const previousAnchorX = view?.anchorX ?? null, previousAnchorY = view?.anchorY ?? null;
+    layoutSize = measureLayout();
+    const generation = ++fitGeneration;
     let size = null;
     if (window.desktop?.fitWindow) {
       try {
         size = window.desktop.fitWindow({
-          width: naturalWidth,
-          height: naturalHeight,
-          anchorX: machine.offsetLeft + machine.offsetWidth / 2,
-          previousAnchorX,
-          preferredScale
+          ...layoutSize, previousAnchorX, previousAnchorY, preferredScale
         });
-      } catch { /* The browser fallback still fits the current viewport. */ }
+      } catch { /* Browser fallback uses the current viewport. */ }
     }
     if (size && Number.isFinite(size.width) && Number.isFinite(size.height)) {
-      const target = { width: size.width, height: size.height };
-      pendingFit = Math.abs(window.innerWidth - target.width) > 1 || Math.abs(window.innerHeight - target.height) > 1 ? target : null;
-      fit(target.width, target.height);
-      if (pendingFit) {
-        // Recover if the OS declines or coalesces a resize. Stale timers cannot
-        // overwrite a newer panel transition.
-        setTimeout(() => {
-          if (pendingFit !== target) return;
-          pendingFit = null;
-          fit();
-        }, 250);
-      }
+      pendingFit = { width: size.width, height: size.height, generation };
+      fit(size.width, size.height);
+      // Native resize events may arrive in several batches on Windows. They
+      // are never interpreted as a manual change in user scale during this fit.
+      setTimeout(() => {
+        if (pendingFit?.generation !== generation) return;
+        pendingFit = null;
+        fit();
+      }, 320);
     } else {
       pendingFit = null;
       fit();
@@ -472,15 +482,19 @@
   }
 
   window.addEventListener('resize', () => {
-    if (pendingFit) {
-      if (Math.abs(window.innerWidth - pendingFit.width) > 1 || Math.abs(window.innerHeight - pendingFit.height) > 1) return;
-      pendingFit = null;
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      if (pendingFit) {
+        if (Math.abs(window.innerWidth - pendingFit.width) <= 1 &&
+            Math.abs(window.innerHeight - pendingFit.height) <= 1) fit();
+        return;
+      }
       fit();
-      return;
-    }
-    fit();
-    // Only user/OS resizing should change the preferred calculator scale.
-    if (view) preferredScale = view.scale;
+      // Only a genuine user/OS resize changes the preference; constrained
+      // automatic fits on small screens do not permanently shrink the app.
+      if (view && window.desktop) preferredScale = view.scale;
+    });
   });
 
   function setSci(on) {
@@ -558,18 +572,59 @@
 
   /* ---------- expanded display ---------- */
   function togglePanel(tab) { if (ui.panel === tab) closePanel(); else openPanel(tab); }
+  function animatePanel(opening) {
+    const closed = { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 };
+    const expanded = { height: PANEL_HEIGHT + 'px', paddingTop: '10px', paddingBottom: '8px', opacity: 1 };
+    let from = opening ? closed : expanded;
+    if (panelMotion) {
+      const current = getComputedStyle(panel);
+      from = { height: current.height, paddingTop: current.paddingTop, paddingBottom: current.paddingBottom, opacity: current.opacity };
+      panelMotion.cancel();
+      panelMotion = null;
+    }
+    if (opening) {
+      const wasHidden = panel.hidden;
+      panel.hidden = false;
+      panel.inert = false;
+      screen.classList.add('expanded');
+      if (wasHidden) applyLayout();
+    } else panel.inert = true;
+    const finish = () => {
+      if (!opening) {
+        panel.hidden = true;
+        screen.classList.remove('expanded');
+        applyLayout();
+      }
+      if (opening && notebook.isOpen()) notebook.resize();
+    };
+    if (calm.matches) { finish(); return; }
+    const motion = panel.animate([from, opening ? expanded : closed], {
+      duration: opening ? 300 : 240, easing: 'cubic-bezier(.22,.75,.22,1)', fill: 'both'
+    });
+    panelMotion = motion;
+    motion.finished.then(() => {
+      if (panelMotion !== motion) return;
+      panelMotion = null;
+      // Keep the closed frame until its DOM slot has been removed.
+      finish();
+      motion.cancel();
+    }, () => {});
+  }
   function openPanel(tab) {
+    const needsOpening = panel.hidden || !ui.panel;
     ui.panel = tab;
-    panel.hidden = false;
-    screen.classList.add('expanded');
     renderPanel();
-    requestLayout();
+    if (needsOpening) animatePanel(true);
+    else if (!calm.matches) {
+      panelBody.getAnimations().forEach(m => m.cancel());
+      panelBody.animate([{ opacity: .45, transform: 'translateY(3px)' }, { opacity: 1, transform: 'translateY(0)' }],
+        { duration: 160, easing: 'ease-out' });
+    }
   }
   function closePanel() {
+    if (!ui.panel) return;
     ui.panel = null;
-    panel.hidden = true;
-    screen.classList.remove('expanded');
-    requestLayout();
+    animatePanel(false);
     focusExpr();
   }
   $('panel-close').addEventListener('click', closePanel);

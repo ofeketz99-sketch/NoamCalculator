@@ -1,9 +1,31 @@
-const { app, BrowserWindow, Menu, clipboard, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, ipcMain, screen, shell } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { planWindow } = require('./window-layout');
 const version = require('./package.json').version;
 const updater = require('./portable-updater');
 const isPortable = updater.portable(__dirname, process.resourcesPath, process.execPath);
+
+// Keep the vendor-signed executable unchanged (Windows Smart App Control).
+// Register a branded Start menu entry and a stable AppUserModelID instead.
+const APP_ID = 'Noam.Calculator';
+if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
+function registerWindowsIcon() {
+  if (process.platform !== 'win32' || !isPortable) return;
+  try {
+    const dir = path.join(app.getPath('appData'), 'Noam');
+    fs.mkdirSync(dir, { recursive: true });
+    const ico = path.join(dir, 'Noam.ico');
+    fs.copyFileSync(path.join(__dirname, 'icon.ico'), ico);
+    const programs = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+    fs.mkdirSync(programs, { recursive: true });
+    const shortcut = path.join(programs, 'Noam.lnk');
+    shell.writeShortcutLink(shortcut, 'create', {
+      target: process.execPath, cwd: path.dirname(process.execPath),
+      description: 'Noam calculator', icon: ico, iconIndex: 0, appUserModelId: APP_ID
+    });
+  } catch (error) { console.warn('Could not register Noam shortcut:', error); }
+}
 
 function createWindow() {
   const window = new BrowserWindow({
@@ -14,7 +36,7 @@ function createWindow() {
     minWidth: 420,
     minHeight: 480,
     backgroundColor: '#e6e2db',
-    icon: path.join(__dirname, 'icon.png'),
+    icon: path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     title: 'Noam',
     autoHideMenuBar: true,
     webPreferences: {
@@ -62,6 +84,7 @@ async function start() {
     const win = BrowserWindow.getAllWindows()[0];
     if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
   });
+  registerWindowsIcon();
   createWindow();
   if (isPortable) updater.startBackgroundUpdate(version);
 }
