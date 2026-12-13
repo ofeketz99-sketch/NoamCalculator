@@ -307,7 +307,7 @@
     const t = e.target;
     if (t.isContentEditable) return;
     if (e.key === 'Escape' && ui.book && (formulaBook.contains(t) || !ui.panel)) { e.preventDefault(); setBook(false); return; }
-    if ((t === tapeButton || formulaBook.contains(t) || t.dataset?.cmd === 'formulas') && (t.tagName === 'BUTTON' || t.type === 'radio') && ['Enter', ' '].includes(e.key)) return;
+    if ((t === tapeButton || formulaBook.contains(t) || t.dataset?.cmd === 'formulas') && (t.tagName === 'BUTTON' || t.type === 'radio') && ['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     if (e.key === 'Escape' && ui.panel) { e.preventDefault(); closePanel(); return; }
     if (t.classList && t.classList.contains('screen-field')) {
       if (e.key === 'Enter') { e.preventDefault(); nextField(t); }
@@ -859,6 +859,7 @@
       if (q) {
         html += CONSTANT_LIST.filter(c => (c.label + c.symbol).toLowerCase().includes(q))
           .map(c => `<li><button data-insert="${esc(c.symbol)}"><span>${esc(c.label)}</span><span class="ltr">${esc(c.symbol)}</span></button></li>`).join('');
+        html += FUNCTION_LIST.filter(f => (f.label + ' ' + f.insert).toLowerCase().includes(q)).map(f => `<li><button data-insert="${esc(f.insert)}"><span>${esc(f.label)}</span><span class="ltr">${esc(f.insert)}</span></button></li>`).join('');
       }
       if (!html) html = '<li class="muted">לא נמצאו נוסחאות.</li>';
     }
