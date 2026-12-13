@@ -5,6 +5,7 @@
   "description": "A retro 3D desktop calculator with an expandable scientific panel",
   "main": "main.js",
   "scripts": {
+    "postinstall": "install-electron",
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "package:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1"
