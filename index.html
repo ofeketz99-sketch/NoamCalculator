@@ -53,7 +53,7 @@
             <button class="key k-sci k-dark" data-cmd="left" title="סמן שמאלה">◂</button>
             <button class="key k-sci k-dark" data-cmd="right" title="סמן ימינה">▸</button>
             <button class="key k-sci k-dark" data-cmd="vars" title="משתנים">VAR</button>
-            <button class="key k-sci k-dark" data-cmd="formulas" title="נוסחאות">ƒ</button>
+            <button class="key k-sci k-dark" data-cmd="formulas" aria-pressed="false" title="ספר נוסחאות">ƒ</button>
             <button class="key k-sci" data-ins="solve(" title="פתרון משוואה: solve(x^2=2)">solve</button>
             <button class="key k-sci" data-ins="lim(" title="גבול: lim(ביטוי, נקודה)">lim</button>
           </div>
@@ -62,12 +62,12 @@
       </section>
 
       <section class="machine" id="machine" aria-label="Noam">
-        <div class="printer" aria-hidden="true">
+        <div class="printer">
           <div class="roll-arm left"></div>
           <div class="roll-arm right"></div>
           <div class="roll"></div>
           <div class="tape-house"></div>
-          <div class="tape"><div class="tape-text" id="tape-text"></div></div>
+          <button type="button" class="tape" id="printed-tape" aria-label="העתקת החישוב האחרון מהנייר למחברת" title="לחיצה על הנייר מעתיקה את החישוב האחרון למחברת"><span class="tape-text" id="tape-text"></span></button>
           <div class="tape-guard"></div>
         </div>
         <div class="compartment" aria-hidden="true"><span class="badge">Noam</span></div>
@@ -78,7 +78,6 @@
               <div class="panel" id="panel" hidden>
                 <div class="panel-tabs" role="tablist">
                   <button type="button" role="tab" data-tab="vars">משתנים</button>
-                  <button type="button" role="tab" data-tab="formulas">נוסחאות</button>
                   <button type="button" role="tab" data-tab="history">היסטוריה</button>
                   <button type="button" class="panel-close" id="panel-close" title="הקטנת הצג (Esc)">×</button>
                 </div>
@@ -120,6 +119,7 @@
               <div class="switch-labels"><span></span><span>NOTE</span></div>
               <div class="switch-slot"><div class="switch-knob"></div></div>
             </div>
+            <button type="button" class="key k-light form-toggle" data-cmd="formulas" aria-pressed="false" title="פתיחת ספר הנוסחאות">FORM</button>
           </div>
 
           <div class="keyboard" id="keyboard">
@@ -202,6 +202,25 @@
             <div class="nb-page" id="nb-page">
               <svg class="nb-arrows" id="nb-arrows"><defs><marker id="nb-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs></svg>
             </div>
+          </div>
+        </div>
+      </aside>
+      <aside class="formula-book" id="formula-book" hidden aria-label="ספר נוסחאות">
+        <div class="book-cover">
+          <header class="book-mast"><span class="book-imprint">NOAM · REFERENCE</span><span dir="rtl">ספר נוסחאות</span><button type="button" class="book-close" id="book-close" aria-label="סגירת ספר הנוסחאות">×</button></header>
+          <nav class="book-tabs chips" id="book-tabs" dir="rtl" aria-label="תחומי נוסחאות"></nav>
+          <div class="book-spread">
+            <section class="book-page book-index" dir="rtl">
+              <div class="book-kicker">אינדקס</div>
+              <div class="f-search"><input type="search" id="f-query" placeholder="חיפוש נוסחה או קבוע…" aria-label="חיפוש נוסחאות" autocomplete="off"></div>
+              <ul class="f-list" id="f-list"></ul>
+              <footer class="book-folio"><span>01</span><span>INDEX</span></footer>
+            </section>
+            <section class="book-page book-detail" dir="rtl">
+              <div class="book-kicker" id="book-chapter">נוסחה</div>
+              <div class="book-detail-body" id="book-detail"></div>
+              <footer class="book-folio"><span>02</span><span>REFERENCE</span></footer>
+            </section>
           </div>
         </div>
       </aside>
