@@ -20,6 +20,7 @@ Copy-Item -LiteralPath (Join-Path $project 'README.md') -Destination $portable -
 Copy-Item -LiteralPath (Join-Path $project 'icon.ico') -Destination (Join-Path $portable 'Noam.ico') -Force
 Remove-Item -LiteralPath (Join-Path $portable 'resources\default_app.asar') -Force -ErrorAction SilentlyContinue
 Rename-Item -LiteralPath (Join-Path $portable 'electron.exe') -NewName 'Noam.exe'
+Copy-Item -LiteralPath (Join-Path $project 'scripts\Create Noam shortcut.cmd') -Destination $portable -Force
 $archive = Join-Path $dist 'Noam-Windows.zip'
 if (Test-Path $archive) { Remove-Item -LiteralPath $archive -Force }
 Compress-Archive -LiteralPath $portable -DestinationPath $archive -CompressionLevel Optimal

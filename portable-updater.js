@@ -217,7 +217,7 @@ function launchCached(current) {
     try {
       child = spawn(path.join(dir, 'Noam.exe'), [], {
         detached: true, stdio: 'ignore', windowsHide: true, cwd: dir,
-        env: { ...process.env, NOAM_UPDATE_PROBE: token }
+        env: { ...process.env, NOAM_UPDATE_PROBE: token, NOAM_LAUNCHER_PATH: process.env.NOAM_LAUNCHER_PATH || process.execPath }
       });
       child.once('error', () => finish(false));
       child.once('exit', () => finish(fs.existsSync(probe)));

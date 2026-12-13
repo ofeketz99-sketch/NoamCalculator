@@ -984,6 +984,7 @@
   render();
   applyLayout();
   focusExpr();
+  window.desktop?.ready?.();
   window.addEventListener('load', requestLayout);
   if (document.fonts) document.fonts.ready.then(requestLayout);
 })();

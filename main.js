@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, ipcMain, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, ipcMain, screen, shell, nativeImage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { planWindow } = require('./window-layout');
@@ -9,9 +9,27 @@ const isPortable = updater.portable(__dirname, process.resourcesPath, process.ex
 // Keep the vendor-signed executable unchanged (Windows Smart App Control).
 // Register a branded Start menu entry and a stable AppUserModelID instead.
 const APP_ID = 'Noam.Calculator';
-if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
+let mainWindow = null;
+let rendererReady = false;
+const smokeFile = process.env.NOAM_SMOKE_FILE;
+const startupLog = message => {
+  try {
+    const dir = path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'Noam');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'startup.log'), new Date().toISOString() + ' v' + version + ' ' + message + '\n');
+  } catch {}
+};
+function reportStartupError(error) {
+  const message = String(error?.stack || error);
+  startupLog(message);
+  if (smokeFile) { app.exit(1); return; }
+  dialog.showErrorBox('Noam — startup error', message.slice(0, 1600) + '\n\nSee Noam/startup.log in LocalAppData.');
+}
+if (process.platform === 'win32') {
+  try { app.setAppUserModelId(APP_ID); } catch (error) { startupLog('App ID: ' + error.message); }
+}
 function registerWindowsIcon() {
-  if (process.platform !== 'win32' || !isPortable) return;
+  if (process.platform !== 'win32' || !isPortable || smokeFile) return;
   try {
     const dir = path.join(app.getPath('appData'), 'Noam');
     fs.mkdirSync(dir, { recursive: true });
@@ -19,16 +37,21 @@ function registerWindowsIcon() {
     fs.copyFileSync(path.join(__dirname, 'icon.ico'), ico);
     const programs = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
     fs.mkdirSync(programs, { recursive: true });
-    const shortcut = path.join(programs, 'Noam.lnk');
-    shell.writeShortcutLink(shortcut, 'create', {
-      target: process.execPath, cwd: path.dirname(process.execPath),
-      description: 'Noam calculator', icon: ico, iconIndex: 0, appUserModelId: APP_ID
-    });
+    const original = process.env.NOAM_LAUNCHER_PATH;
+    const target = original && path.isAbsolute(original) && path.basename(original).toLowerCase() === 'noam.exe' && fs.existsSync(original)
+      ? original : process.execPath;
+    const options = { target, cwd: path.dirname(target), description: 'Noam calculator',
+      icon: ico, iconIndex: 0, appUserModelId: APP_ID };
+    for (const shortcut of [path.join(programs, 'Noam.lnk'), path.join(app.getPath('desktop'), 'Noam.lnk')]) {
+      if (!shell.writeShortcutLink(shortcut, 'create', options)) startupLog('Shortcut could not be written: ' + shortcut);
+    }
   } catch (error) { console.warn('Could not register Noam shortcut:', error); }
 }
 
 function createWindow() {
-  const window = new BrowserWindow({
+  rendererReady = false;
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
+  const window = mainWindow = new BrowserWindow({
     width: 700,
     height: 740,
     useContentSize: true,
@@ -36,7 +59,7 @@ function createWindow() {
     minWidth: 420,
     minHeight: 480,
     backgroundColor: '#e6e2db',
-    icon: path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    ...(icon.isEmpty() ? {} : { icon }),
     title: 'Noam',
     autoHideMenuBar: true,
     webPreferences: {
@@ -46,8 +69,22 @@ function createWindow() {
     }
   });
   Menu.setApplicationMenu(null);
-  window.once('ready-to-show', () => { window.show(); if (isPortable) updater.acknowledgeLaunch(); });
-  window.loadFile(path.join(__dirname, 'index.html'));
+  const show = () => {
+    if (!window.isDestroyed() && !window.isVisible()) { window.show(); startupLog('Window shown'); }
+  };
+  // Do not rely on ready-to-show alone: it may not fire on a failed first paint.
+  window.once('ready-to-show', show);
+  window.webContents.once('did-finish-load', show);
+  const watchdog = setTimeout(show, 2500);
+  window.once('closed', () => { clearTimeout(watchdog); if (mainWindow === window) mainWindow = null; });
+  window.webContents.on('render-process-gone', (_event, details) => {
+    if (!window.isDestroyed()) { show(); reportStartupError('Renderer stopped: ' + details.reason); }
+  });
+  window.webContents.on('preload-error', (_event, _path, error) => reportStartupError(error));
+  window.webContents.on('console-message', (_event, details) => {
+    if (details && typeof details === 'object' && details.level === 'error') startupLog('Renderer: ' + details.message);
+  });
+  window.loadFile(path.join(__dirname, 'index.html')).catch(reportStartupError);
 }
 
 /* Apply a complete native rectangle once, keeping the calculator itself anchored
@@ -74,20 +111,37 @@ ipcMain.on('fit-window', (event, layout) => {
     console.warn('Could not fit Noam window:', error);
   }
 });
+ipcMain.on('renderer-ready', async event => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window || window !== mainWindow || rendererReady) return;
+  rendererReady = true;
+  try {
+    if (!window.isVisible()) window.show();
+    startupLog('Renderer initialized successfully');
+    if (isPortable) updater.acknowledgeLaunch();
+    if (smokeFile) {
+      const state = await window.webContents.executeJavaScript(
+        '({ ready: !!document.getElementById("expr") && !!document.getElementById("machine") && document.getElementById("stage").offsetWidth > 0, title: document.title })');
+      if (!state.ready || !window.isVisible() || nativeImage.createFromPath(path.join(__dirname, 'icon.png')).isEmpty()) throw Error('Smoke test: incomplete window or missing icon');
+      fs.writeFileSync(smokeFile, JSON.stringify({ ...state, version, visible: true }));
+      app.quit();
+    }
+  } catch (error) { reportStartupError(error); }
+});
 ipcMain.on('get-app-version', event => { event.returnValue = version; });
 ipcMain.on('copy-result', (_event, value) => clipboard.writeText(String(value)));
 
 async function start() {
-  if (isPortable && await updater.launchCached(version)) { app.quit(); return; }
-  if (isPortable && !app.requestSingleInstanceLock()) { updater.acknowledgeLaunch(); app.quit(); return; }
+  startupLog('Starting');
+  if (isPortable && !smokeFile && await updater.launchCached(version)) { app.quit(); return; }
+  if (isPortable && !smokeFile && !app.requestSingleInstanceLock()) { startupLog('Another instance owns the application lock'); app.quit(); return; }
   if (isPortable) app.on('second-instance', () => {
     const win = BrowserWindow.getAllWindows()[0];
     if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
   });
-  registerWindowsIcon();
   createWindow();
-  if (isPortable) updater.startBackgroundUpdate(version);
+  if (isPortable && !smokeFile) { registerWindowsIcon(); updater.startBackgroundUpdate(version); }
 }
-app.whenReady().then(start).catch(err => { console.error(err); app.quit(); });
+app.whenReady().then(start).catch(err => { reportStartupError(err); app.quit(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

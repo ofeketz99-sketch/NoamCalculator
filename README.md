@@ -6,10 +6,11 @@
 
 ## הורדה ועדכונים אוטומטיים (Windows)
 
-מורידים פעם אחת את [Noam-Windows.zip](https://github.com/ofeketz99-sketch/NoamCalculator/releases/latest/download/Noam-Windows.zip) דרך HUB, מחלצים את כל התיקייה ומפעילים את `Noam.exe`. החל מגרסה 1.2.0 לא צריך Git, Node.js או הרשאות מנהל. אפשר להמשיך להשתמש באותו קיצור דרך.
+מורידים פעם אחת את [Noam-Windows.zip](https://github.com/ofeketz99-sketch/NoamCalculator/releases/latest/download/Noam-Windows.zip) דרך HUB, מחלצים את כל התיקייה ומפעילים את `Noam.exe`. החל מגרסה 1.2.0 לא צריך Git, Node.js או הרשאות מנהל. אפשר להמשיך להשתמש באותו קיצור דרך. בגרסה 1.2.4 נוצר קיצור דרך ממותג בשם Noam בשולחן העבודה ובתפריט התחל; אפשר גם להריץ את `Create Noam shortcut.cmd` מהתיקייה שחולצה. קובץ ה־EXE עצמו שומר על האייקון המקורי של Electron כדי לשמור על החתימה.
 
 - **עדכון אוטומטי:** בכל פתיחה נבדקת המהדורה הרשמית האחרונה. העדכון יורד ברקע (גם אם סוגרים את המחשבון), נבדק באמצעות SHA-256 ומוכן להפעלה הבאה. ההפעלה הבאה משתמשת אוטומטית בגרסה החדשה, בלי לעצור עבודה באמצע.
 - **שמירה על הנתונים:** המחברת, ההיסטוריה וההגדרות נשארות בפרופיל Electron הקיים. קובצי הגרסאות נשמרים בנפרד ב־`%LOCALAPPDATA%\Noam\portable-updates\versions`. המקור לא נדרס, ואם גרסה חדשה אינה מצליחה להיפתח חוזרים למקור. בלי רשת נפתחת הגרסה הזמינה.
+- **יומן פתיחה:** `%LOCALAPPDATA%\\Noam\\startup.log`.
 - **יומן:** `%LOCALAPPDATA%\Noam\portable-updates\update.log`. אפשר לכבות את העדכונים באמצעות `NOAM_AUTO_UPDATE=0`.
 - **פרסום:** מעלים גרסה חדשה ב־package.json וב־package-lock.json. GitHub מפרסם ZIP חדש לאחר בדיקות ובנייה מוצלחות. HUB תמיד מקשר למהדורה האחרונה.
 - **Smart App Control:** הקובץ Noam.exe הוא עותק לא משונה של Electron, ללא שינוי בינארי או עקיפה של הגדרות האבטחה של Windows. המדיניות המקומית עדיין יכולה למנוע הפעלת תוכנה.
