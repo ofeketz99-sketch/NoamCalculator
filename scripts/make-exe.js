@@ -44,7 +44,7 @@ fs.writeFileSync(path.join(app, 'project.txt'), root, 'utf8');
 const png = fs.readFileSync(path.join(root, 'icon.png'));
 const ico = Buffer.alloc(22);
 ico.writeUInt16LE(0, 0); ico.writeUInt16LE(1, 2); ico.writeUInt16LE(1, 4);
-ico.writeUInt8(0, 6); ico.writeUInt8(0, 7); ico.writeUInt8(0, 8); ico.writeUInt8(0, 9); // 0 = 256 px
+ico.writeUInt8(png.readUInt32BE(16) % 256, 6); ico.writeUInt8(png.readUInt32BE(20) % 256, 7); ico.writeUInt8(0, 8); ico.writeUInt8(0, 9); // 0 = 256 px
 ico.writeUInt16LE(1, 10); ico.writeUInt16LE(32, 12); ico.writeUInt32LE(png.length, 14); ico.writeUInt32LE(22, 18);
 const icon = path.join(target, 'Noam.ico');
 fs.writeFileSync(icon, Buffer.concat([ico, png]));
