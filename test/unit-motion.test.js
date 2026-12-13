@@ -3,37 +3,67 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
-const source = app.slice(app.indexOf('  // Slide in from the OUTSIDE edge'), app.indexOf('  // One native bounds change'));
-// Exercise the renderer's production animation with a minimal Web Animations stub.
-function setup(source) {
-  let captured, x = 0;
-  const motions = new Map(), calm = { matches: false };
-  const getComputedStyle = () => ({ transform: 'matrix(1,0,0,1,' + x + ',0)' });
-  class Matrix { constructor(s) { this.m41 = Number(s.split(',')[4]); } }
-  const move = new Function('motions', 'calm', 'getComputedStyle', 'DOMMatrixReadOnly',
-    source + 'return moveUnit;')(motions, calm, getComputedStyle, Matrix);
-  const el = { offsetWidth: 400, animate(frames, options) {
-    captured = { frames, options };
-    return { cancel() {}, finished: new Promise(() => {}) };
-  } };
-  return { move, el, calm, current: v => { x = v; }, frames: () => captured.frames };
+const source = app.slice(app.indexOf('  // Physical docking:'), app.indexOf('  // One native bounds change'));
+function setup() {
+  const motions = new Map(), calm = { matches: false }, stage = { offsetWidth: 1100 };
+  const view = { scale: 1 }, pendingFit = { width: 1100 }, window = { innerWidth: 700 };
+  let x = 0, angle = 0;
+  const all = [];
+  const animate = (frames, options) => {
+    const motion = { currentTime: 0, cancelled: false, cancel() { this.cancelled = true; }, finished: new Promise(() => {}) };
+    all.push({ frames, options, motion });
+    return motion;
+  };
+  const machine = { offsetLeft: 420, offsetWidth: 600, animate };
+  const getComputedStyle = () => ({ transform: 'matrix' });
+  class Matrix { constructor() { this.m41 = x; this.m11 = Math.cos(angle); this.m12 = Math.sin(angle); } }
+  const api = new Function('motions','calm','stage','view','pendingFit','window','machine','getComputedStyle','DOMMatrixReadOnly',
+    source + 'return {moveUnit,dockingProfile};')(motions,calm,stage,view,pendingFit,window,machine,getComputedStyle,Matrix);
+  return { ...api, all, calm, current: (v,a=0) => { x=v; angle=a; },
+    left: { offsetLeft: 30, offsetWidth: 376, animate },
+    right: { offsetLeft: 1056, offsetWidth: 500, animate } };
 }
-
-test('scientific module slides from left, makes contact and rebounds', () => {
-  const s = setup(source); s.move(s.el, 'left', true);
-  assert.deepEqual(s.frames().map(f => f.transform), ['translate3d(-448px,0,0)', 'translate3d(16px,0,0)', 'translate3d(-5px,0,0)', 'translate3d(0px,0,0)']);
+test('physical docking enters from outside, hits the gap, recoils twice and settles', () => {
+  for (const side of ['left','right']) {
+    const s = setup(), dir = side === 'left' ? -1 : 1;
+    const p = s.dockingProfile(side, 500, dir*500, dir, 14, true);
+    assert.equal(p.frames.length, 7);
+    const xs = p.frames.map(f => Number(f.transform.match(/translate3d\(([-.\d]+)/)[1]));
+    assert.equal(xs[0],dir*500);
+    assert.equal(xs[2],-dir*14);
+    assert.ok(xs[3]*dir < -14 && xs[4]*dir > 0 && xs[5]*dir < 0);
+    assert.equal(xs[6],0);
+    assert.equal(p.frames[2].offset,p.hit);
+  }
 });
-test('notebook slides from right, makes contact and rebounds', () => {
-  const s = setup(source); s.move(s.el, 'right', true);
-  assert.deepEqual(s.frames().map(f => f.transform), ['translate3d(448px,0,0)', 'translate3d(-28px,0,0)', 'translate3d(5px,0,0)', 'translate3d(0px,0,0)']);
+test('both sides transfer momentum to the main housing at the collision', () => {
+  for (const side of ['left','right']) {
+    const s=setup();
+    s.moveUnit(s[side],side,true);
+    const [unit,body]=s.all;
+    assert.ok(unit.frames[0].transform.includes('rotate('));
+    assert.equal(body.options.delay,unit.options.duration*.62);
+    assert.equal(body.options.composite,'add');
+    assert.equal(body.options.fill,'none');
+    assert.ok(body.frames[1].transform.includes(side === 'left' ? '8.000px' : '-5.000px'));
+  }
 });
-test('reversing an active slide continues from its current transform', () => {
-  const s = setup(source); s.move(s.el, 'right', true); s.current(125); s.move(s.el, 'right', false);
-  assert.equal(s.frames()[0].transform, 'matrix(1,0,0,1,125,0)');
-  assert.equal(s.frames()[1].transform, 'translate3d(448px,0,0)');
+test('reverse before collision starts from live position and cancels the pending kick', () => {
+  const s=setup(); s.moveUnit(s.right,'right',true); s.current(125,.01);
+  s.moveUnit(s.right,'right',false);
+  assert.equal(s.all[0].motion.cancelled,true);
+  assert.equal(s.all[1].motion.cancelled,true);
+  assert.match(s.all[2].frames[0].transform,/125\.000px/);
+  assert.equal(s.all.length,3);
 });
-test('reduced motion immediately enables the opened unit', () => {
-  const s = setup(source); s.calm.matches = true; let done = false;
-  s.move(s.el, 'right', true, () => { done = true; });
-  assert.equal(done, true); assert.equal(s.el.inert, false);
+test('reverse after collision lets the body recoil finish', () => {
+  const s=setup(); s.moveUnit(s.left,'left',true);
+  s.all[1].motion.currentTime=s.all[1].options.delay+10;
+  s.current(-4); s.moveUnit(s.left,'left',false);
+  assert.equal(s.all[1].motion.cancelled,false);
+});
+test('reduced motion skips both the slide and collision', () => {
+  const s=setup(); s.calm.matches=true; let done=false;
+  s.moveUnit(s.left,'left',true,()=>{done=true});
+  assert.equal(done,true); assert.equal(s.left.inert,false); assert.equal(s.all.length,0);
 });

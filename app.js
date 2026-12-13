@@ -380,43 +380,103 @@
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const motions = new Map();
 
-  // Slide in from the OUTSIDE edge, make contact, recoil slightly and settle.
-  // A reversal starts at the exact current transform (never at the edge again).
+  // Physical docking: a heavy calculator attachment and a lighter notebook
+  // have distinct inertia. Both enter from the outside and transfer momentum
+  // to the main housing before settling. No fades or scaling.
+  const impacts = new Map();
+  function dockingPose(x, angle = 0) {
+    return 'translate3d(' + x.toFixed(3) + 'px,0,0) rotate(' + angle.toFixed(3) + 'deg)';
+  }
+  function dockingProfile(side, travel, x, angle, gap, opening) {
+    const dir = side === 'left' ? -1 : 1;
+    const paper = side === 'right';
+    const tilt = paper ? 1.8 : .42;
+    const push = paper ? 5 : 8;
+    const contact = Math.max(0, gap) + push;
+    const frame = (x, angle, offset, easing) => ({ transform: dockingPose(x, angle), offset, easing });
+    const distance = Math.min(1, Math.abs(x) / travel);
+    if (!opening) {
+      const duration = Math.round(180 + 210 * Math.min(1, Math.abs(dir * travel - x) / travel));
+      return { duration, hit: null, frames: [
+        frame(x, angle, 0, 'cubic-bezier(.23,.1,.55,.95)'),
+        frame(dir * travel, dir * tilt, 1, 'linear')
+      ] };
+    }
+    // An interruption close to the docking point should settle without
+    // replaying the collision or suddenly jumping away from the housing.
+    if (x * dir <= 10) return { duration: 220, hit: null, frames: [
+      frame(x, angle, 0, 'cubic-bezier(.18,.72,.23,1)'),
+      frame(0, 0, 1, 'linear')
+    ] };
+    const duration = Math.round((paper ? 350 : 370) + 310 * distance);
+    const hit = .62;
+    return { duration, hit, push, dir, frames: [
+      frame(x, angle, 0, 'cubic-bezier(.2,.04,.72,.58)'),
+      frame(dir * Math.min(Math.abs(x) * .23, 78), dir * tilt * .28, .45, 'cubic-bezier(.24,.34,.78,.86)'),
+      frame(-dir * Math.max(0, gap), 0, hit, 'cubic-bezier(.1,.55,.35,1)'),
+      frame(-dir * contact, -dir * tilt * .2, .68, 'cubic-bezier(.12,.65,.28,1)'),
+      frame(dir * (paper ? 13 : 10), dir * tilt * .32, .81, 'cubic-bezier(.35,0,.65,1)'),
+      frame(-dir * 2.5, -dir * tilt * .10, .91, 'cubic-bezier(.16,.7,.3,1)'),
+      frame(0, 0, 1, 'linear')
+    ] };
+  }
+
   function moveUnit(el, side, opening, done = () => {}) {
     const active = motions.get(el);
     const dir = side === 'left' ? -1 : 1;
-    const travel = el.offsetWidth + 48;
-    const translate = x => 'translate3d(' + x + 'px,0,0)';
-    const rest = translate(0);
-    const away = translate(dir * travel);
-    const current = active ? getComputedStyle(el).transform : (opening ? away : rest);
-    const currentX = active ? (current === 'none' ? 0 : new DOMMatrixReadOnly(current).m41) : (opening ? dir * travel : 0);
+    const paper = side === 'right';
+    const scale = view?.scale || 1;
+    const viewportWidth = pendingFit?.width || window.innerWidth;
+    // Use the final viewport, not the previous native window's dimensions.
+    // This also places the unit genuinely outside an oversized/maximized window.
+    const stageLeft = Math.max(0, (viewportWidth - stage.offsetWidth * scale) / 2);
+    const travel = Math.ceil(Math.max(el.offsetWidth + 48, paper
+      ? (viewportWidth - stageLeft) / scale - el.offsetLeft + 28
+      : stageLeft / scale + el.offsetLeft + el.offsetWidth + 28));
+    const current = active ? getComputedStyle(el).transform : null;
+    const matrix = current && current !== 'none' ? new DOMMatrixReadOnly(current) : null;
+    const x = active ? (matrix?.m41 || 0) : (opening ? dir * travel : 0);
+    const angle = active ? (matrix ? Math.atan2(matrix.m12, matrix.m11) * 180 / Math.PI : 0)
+      : opening ? dir * (paper ? 1.8 : .42) : 0;
     if (active) active.cancel();
     motions.delete(el);
+
+    // If a reversal happens before impact, cancel the pending housing kick.
+    // A collision that has already happened is allowed to dissipate naturally.
+    const previousHit = impacts.get(el);
+    if (previousHit && (previousHit.motion.currentTime ?? 0) < previousHit.delay) {
+      previousHit.motion.cancel();
+      impacts.delete(el);
+    }
     el.inert = true;
     if (calm.matches) {
       el.inert = !opening;
       done();
       return;
     }
-    // Briefly touch the housing, then restore the original docking spacing.
-    const impact = side === 'left' ? 16 : 28;
-    const ratio = Math.min(1, Math.abs(currentX) / travel);
-    const contact = opening && currentX * dir > 8;
-    const frames = contact ? [
-      { transform: current, offset: 0, easing: 'cubic-bezier(.32,.04,.64,.95)' },
-      { transform: translate(-dir * impact), offset: .76, easing: 'cubic-bezier(.16,.7,.35,1)' },
-      { transform: translate(dir * 5), offset: .91, easing: 'ease-out' },
-      { transform: rest, offset: 1 }
-    ] : [
-      { transform: current, offset: 0, easing: opening ? 'ease-out' : 'cubic-bezier(.35,0,.7,1)' },
-      { transform: opening ? rest : away, offset: 1 }
-    ];
-    const duration = opening
-      ? (contact ? Math.round(250 + 270 * ratio) : 150)
-      : Math.round(140 + 180 * Math.min(1, Math.abs(dir * travel - currentX) / travel));
-    const animation = el.animate(frames, { duration, fill: 'both' });
+
+    // The paper rings protrude 10px past the left edge of the notebook.
+    const gap = paper ? el.offsetLeft - machine.offsetLeft - machine.offsetWidth - 10
+      : machine.offsetLeft - el.offsetLeft - el.offsetWidth;
+    const profile = dockingProfile(side, travel, x, angle, gap, opening);
+    const animation = el.animate(profile.frames, { duration: profile.duration, fill: 'both' });
     motions.set(el, animation);
+    if (profile.hit !== null) {
+      const delay = profile.duration * profile.hit;
+      const p = -profile.dir * profile.push;
+      // Additive transforms let two simultaneous attachments transfer momentum
+      // independently without replacing the other one's running animation.
+      const hit = machine.animate([
+        { transform: dockingPose(0), offset: 0, easing: 'cubic-bezier(.13,.62,.35,1)' },
+        { transform: dockingPose(p, p * .018), offset: .18, easing: 'cubic-bezier(.2,.55,.4,1)' },
+        { transform: dockingPose(-p * .30, -p * .007), offset: .48, easing: 'ease-in-out' },
+        { transform: dockingPose(p * .10), offset: .73, easing: 'ease-out' },
+        { transform: dockingPose(0), offset: 1 }
+      ], { delay, duration: Math.round(profile.duration * .38), composite: 'add', fill: 'none' });
+      const record = { motion: hit, delay };
+      impacts.set(el, record);
+      hit.finished.then(() => { if (impacts.get(el) === record) impacts.delete(el); }, () => {});
+    }
     animation.finished.then(() => {
       if (motions.get(el) !== animation) return;
       motions.delete(el);
