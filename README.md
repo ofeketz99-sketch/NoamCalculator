@@ -4,9 +4,25 @@
 
 ![Noam במצב מדעי עם המחברת פתוחה](assets/preview.png)
 
-## הורדה והפעלה
+## התקנה שמתעדכנת לבד
 
-מורידים את `Noam-Windows.zip` מה[מהדורה האחרונה](https://github.com/ofeketz99-sketch/NoamCalculator/releases/latest), מחלצים לתיקייה אחת ומפעילים את `Noam.exe`. לא צריך התקנה ולא חיבור לרשת.
+מתקינים פעם אחת בכל מחשב, ומאז `Noam.exe` מעדכן את עצמו מ־GitHub בכל פתיחה וסגירה. לא צריך להוריד גרסה חדשה אף פעם. נדרשים Git ו־Node.js:
+
+```powershell
+git clone https://github.com/ofeketz99-sketch/NoamCalculator.git
+cd NoamCalculator
+npm ci
+npm run make-exe
+```
+
+הפקודה יוצרת את התיקייה `Noam-App` ליד המאגר ואת קיצור הדרך **Noam** בשולחן העבודה.
+
+- **עדכון:** בפתיחה המשגר מושך את ענף `main` (רק fast-forward) ואז פותח את המחשבון. בסגירה הוא מריץ את אותו עדכון ברקע, כך שהפתיחה הבאה כבר מעודכנת.
+- **עבודה מקומית לא נדרסת:** אם יש במאגר שינויים שלא נשמרו ב־Git, ענף אחר או היסטוריה שהתפצלה, העדכון מדולג והעותק המקומי נפתח. גם בלי רשת נפתחת הגרסה שכבר קיימת.
+- **יומן:** `%LOCALAPPDATA%\Noam\launcher-update.log`.
+- **הגדרות:** `NOAM_AUTO_UPDATE=0` מכבה את העדכון, `NOAM_UPDATE_BRANCH` בוחר ענף אחר ו־`NOAM_PROJECT` מצביע למאגר אחר.
+- **Smart App Control:** `Noam.exe` הוא עותק של `electron.exe` בלי שום שינוי בתוכן, רק בשם אחר. לכן Windows מאפשר להפעיל אותו גם כש־Smart App Control פעיל. השם והסמל מגיעים מקיצור הדרך ומהחלון. אסור לשנות את תוכן ה־exe (סמל, פרטי גרסה, `rcedit`): קובץ ששונה הוא קובץ חדש בלי מוניטין, ו־Windows חוסם אותו.
+- **מתי מריצים `make-exe` שוב:** רק כשמשתנה משהו בתיקייה `launcher/` או גרסת Electron. שינוי בקוד המחשבון מגיע לבד.
 
 ## מחשבון רגיל
 
@@ -58,4 +74,4 @@ npm start
 npm run package:win
 ```
 
-פקודת הבנייה יוצרת את `dist/Noam-Windows.zip`. מנוע החישוב נמצא ב־`engine.js` ואינו תלוי ב־Electron, הנוסחאות ב־`formulas.js`, המחברת ב־`notebook.js` והממשק ב־`index.html`, `style.css` ו־`app.js`.
+פקודת הבנייה יוצרת את `dist/Noam-Windows.zip`, עותק נייד שאינו מתעדכן לבד. המשגר המתעדכן נמצא ב־`launcher/`, וההתקנה שלו ב־`scripts/make-exe.js`. מנוע החישוב נמצא ב־`engine.js` ואינו תלוי ב־Electron, הנוסחאות ב־`formulas.js`, המחברת ב־`notebook.js` והממשק ב־`index.html`, `style.css` ו־`app.js`.
