@@ -17,7 +17,7 @@ npm run make-exe
 
 הפקודה יוצרת את התיקייה `Noam-App` ליד המאגר ואת קיצור הדרך **Noam** בשולחן העבודה.
 
-בלי Git ו־Node אפשר להוריד עותק נייד שאינו מתעדכן לבד: [`Noam-Windows.zip`](https://github.com/ofeketz99-sketch/NoamCalculator/releases/latest/download/Noam-Windows.zip) מהמהדורה האחרונה, לחלץ ולהפעיל את `Noam.exe`. מהדורה חדשה נוצרת לבד כשדוחפים תג גרסה (`git tag v1.2.0 && git push origin v1.2.0`).
+בלי Git ו־Node אפשר להוריד עותק נייד שאינו מתעדכן לבד: [`Noam-Windows.zip`](https://github.com/ofeketz99-sketch/NoamCalculator/releases/latest/download/Noam-Windows.zip) מהמהדורה האחרונה, לחלץ ולהפעיל את `Noam.exe`. מהדורה חדשה מתפרסמת אוטומטית לאחר העלאת גרסה גבוהה יותר ב־`package.json` וב־`package-lock.json` לענף `main`, ורק אם הבדיקות ובניית קובץ ה־ZIP עברו. גרסה שכבר פורסמה אינה נדרסת. HUB מקשר לקובץ של המהדורה האחרונה.
 
 - **עדכון:** בפתיחה המשגר מושך את ענף `main` (רק fast-forward) ואז פותח את המחשבון. בסגירה הוא מריץ את אותו עדכון ברקע, כך שהפתיחה הבאה כבר מעודכנת.
 - **עבודה מקומית לא נדרסת:** אם יש במאגר שינויים שלא נשמרו ב־Git, ענף אחר או היסטוריה שהתפצלה, העדכון מדולג והעותק המקומי נפתח. גם בלי רשת נפתחת הגרסה שכבר קיימת.

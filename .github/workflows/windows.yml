@@ -1,8 +1,5 @@
-# Builds the portable Windows ZIP on a GitHub server.
-# Publishing a release, like Tali: push a tag such as v1.1.0 (git tag v1.1.0 && git push origin v1.1.0),
-# or Actions > "Windows build" > Run workflow with "Publish a release" ticked (version from package.json).
-# The release holds Noam-Windows.zip, so .../releases/latest/download/Noam-Windows.zip (used by HUB)
-# always serves the newest version.
+# A successful main build publishes a new package.json version for HUB.
+# Existing releases are immutable. Bump package.json and package-lock.json for each release.
 name: Windows build
 on:
   push:
@@ -14,10 +11,10 @@ on:
       publish:
         description: 'Publish a release (version from package.json)'
         type: boolean
-        default: false
+        default: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -32,21 +29,61 @@ jobs:
       - run: npm test
       - run: npm run package:win
       - uses: actions/upload-artifact@v4
-        if: ${{ !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)) }}
-        continue-on-error: true
         with:
           retention-days: 7
           name: Noam-Windows
           path: dist/Noam-Windows.zip
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
-        shell: pwsh
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && (github.event_name != 'workflow_dispatch' || inputs.publish)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: noam-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Noam-Windows
+          path: dist
+      - name: Publish tested version
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ($env:GITHUB_REF_TYPE -eq 'tag') { $tag = $env:GITHUB_REF_NAME }
-          else { $tag = 'v' + (Get-Content package.json -Raw | ConvertFrom-Json).version }
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) { Write-Error "Release $tag already exists. Raise the version in package.json first."; exit 1 }
-          $global:LASTEXITCODE = 0
-          gh release create $tag dist/Noam-Windows.zip --target $env:GITHUB_SHA --title "Noam $tag" --notes "Portable Windows build: extract the ZIP and run Noam.exe. For a copy that updates itself on every open, see the README (npm run make-exe)."
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          locked=$(node -p "require('./package-lock.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$version" == "$locked" ]]
+          tag="v$version"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "::error::Tag does not match package.json"; exit 1
+          fi
+          test -s dist/Noam-Windows.zip
+          # Read all releases through the API; an API error must fail rather than
+          # be mistaken for an absent release.
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --slurp)
+          existing=$(jq -c --arg tag "$tag" '[.[][] | select(.tag_name == $tag)] | first // empty' <<< "$releases")
+          if [[ -n "$existing" ]]; then
+            if jq -e '.draft == false and .prerelease == false and any(.assets[]; .name == "Noam-Windows.zip" and .state == "uploaded" and .size > 0)' <<< "$existing" >/dev/null; then
+              echo "$tag already published; bump version for new code."; exit 0
+            fi
+            echo "::error::Existing $tag is incomplete or not a stable release; inspect it before publishing."; exit 1
+          fi
+          newest=$(jq -r '.[][] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' <<< "$releases" | sort -V | tail -n1)
+          if [[ -n "$newest" && "$(printf '%s\n' "$newest" "$tag" | sort -V | tail -n1)" != "$tag" ]]; then
+            echo "Skipping older version $tag (already have $newest)."; exit 0
+          fi
+          # If a tag already exists, ensure the ZIP is built from that exact commit.
+          remote_tag=$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")
+          if [[ -n "$remote_tag" ]]; then
+            tagged_sha=$(printf '%s\n' "$remote_tag" | tail -n1 | cut -f1)
+            [[ "$tagged_sha" == "$GITHUB_SHA" ]] || { echo "::error::Tag points to another commit"; exit 1; }
+          fi
+          gh release create "$tag" dist/Noam-Windows.zip --target "$GITHUB_SHA" --title "Noam $tag" --notes "Tested portable Windows build. Extract the ZIP and run Noam.exe." --latest
+          gh release view "$tag" --json assets,isDraft,isPrerelease --jq '(.isDraft == false and .isPrerelease == false and any(.assets[]; .name == "Noam-Windows.zip" and .size > 0))' | grep -qx true
