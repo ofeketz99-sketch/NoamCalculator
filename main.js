@@ -49,6 +49,7 @@ ipcMain.on('fit-window', (event, layout) => {
     console.warn('Could not fit Noam window:', error);
   }
 });
+ipcMain.on('get-app-version', event => { event.returnValue = app.getVersion(); });
 ipcMain.on('copy-result', (_event, value) => clipboard.writeText(String(value)));
 
 app.whenReady().then(createWindow);

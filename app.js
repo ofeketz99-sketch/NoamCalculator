@@ -843,6 +843,11 @@
   });
 
   /* ---------- start ---------- */
+  const versionLabel = $('app-version');
+  if (typeof window.desktop?.version === 'string' && window.desktop.version) {
+    versionLabel.textContent = 'v' + window.desktop.version;
+    versionLabel.hidden = false;
+  }
   load();
   setSkin(ui.skin);
   stage.classList.toggle('sci', ui.sci);
