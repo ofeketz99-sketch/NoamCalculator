@@ -380,15 +380,17 @@
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const motions = new Map();
 
-  // Retarget a running animation from its actual visual state, not from a keyframe.
+  // Slide in from the OUTSIDE edge, make contact, recoil slightly and settle.
+  // A reversal starts at the exact current transform (never at the edge again).
   function moveUnit(el, side, opening, done = () => {}) {
     const active = motions.get(el);
-    const computed = active ? getComputedStyle(el) : null;
-    // Both units emerge from behind the main housing rather than from the window edge.
-    const dir = side === 'left' ? 1 : -1;
-    const rest = { transform: 'translateX(0px)', opacity: 1 };
-    const away = { transform: `translateX(${dir * Math.min(el.offsetWidth * .72, 280)}px)`, opacity: 0 };
-    const from = computed ? { transform: computed.transform, opacity: computed.opacity } : (opening ? away : rest);
+    const dir = side === 'left' ? -1 : 1;
+    const travel = el.offsetWidth + 48;
+    const translate = x => 'translate3d(' + x + 'px,0,0)';
+    const rest = translate(0);
+    const away = translate(dir * travel);
+    const current = active ? getComputedStyle(el).transform : (opening ? away : rest);
+    const currentX = active ? (current === 'none' ? 0 : new DOMMatrixReadOnly(current).m41) : (opening ? dir * travel : 0);
     if (active) active.cancel();
     motions.delete(el);
     el.inert = true;
@@ -397,16 +399,27 @@
       done();
       return;
     }
-    const animation = el.animate([from, opening ? rest : away], {
-      duration: opening ? 340 : 260,
-      easing: 'cubic-bezier(.22,.75,.22,1)',
-      fill: 'both'
-    });
+    // Briefly touch the housing, then restore the original docking spacing.
+    const impact = side === 'left' ? 16 : 28;
+    const ratio = Math.min(1, Math.abs(currentX) / travel);
+    const contact = opening && currentX * dir > 8;
+    const frames = contact ? [
+      { transform: current, offset: 0, easing: 'cubic-bezier(.32,.04,.64,.95)' },
+      { transform: translate(-dir * impact), offset: .76, easing: 'cubic-bezier(.16,.7,.35,1)' },
+      { transform: translate(dir * 5), offset: .91, easing: 'ease-out' },
+      { transform: rest, offset: 1 }
+    ] : [
+      { transform: current, offset: 0, easing: opening ? 'ease-out' : 'cubic-bezier(.35,0,.7,1)' },
+      { transform: opening ? rest : away, offset: 1 }
+    ];
+    const duration = opening
+      ? (contact ? Math.round(250 + 270 * ratio) : 150)
+      : Math.round(140 + 180 * Math.min(1, Math.abs(dir * travel - currentX) / travel));
+    const animation = el.animate(frames, { duration, fill: 'both' });
     motions.set(el, animation);
     animation.finished.then(() => {
       if (motions.get(el) !== animation) return;
       motions.delete(el);
-      // Remove the closed slot before dropping its final animated frame.
       el.inert = !opening;
       done();
       animation.cancel();
