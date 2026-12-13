@@ -1,11 +1,13 @@
 const { app, BrowserWindow, Menu, clipboard, ipcMain, screen } = require('electron');
 const path = require('path');
+const { planWindow } = require('./window-layout');
 
 function createWindow() {
   const window = new BrowserWindow({
     width: 700,
     height: 740,
     useContentSize: true,
+    show: false,
     minWidth: 420,
     minHeight: 480,
     backgroundColor: '#e6e2db',
@@ -19,27 +21,33 @@ function createWindow() {
     }
   });
   Menu.setApplicationMenu(null);
+  window.once('ready-to-show', () => window.show());
   window.loadFile(path.join(__dirname, 'index.html'));
 }
 
-/* The page reports its natural size whenever a panel opens or closes; the window follows,
-   staying inside the screen and keeping its horizontal center. */
-ipcMain.on('fit-window', (event, width, height) => {
+/* Apply a complete native rectangle once, keeping the calculator itself anchored
+   on screen. Returning the measured content size avoids a stale renderer viewport. */
+ipcMain.on('fit-window', (event, layout) => {
+  event.returnValue = null;
   const window = BrowserWindow.fromWebContents(event.sender);
-  if (!window || window.isMaximized() || window.isFullScreen()) return;
-  const area = screen.getDisplayMatching(window.getBounds()).workArea;
-  const before = window.getBounds();
-  const [frameW, frameH] = [before.width - window.getContentSize()[0], before.height - window.getContentSize()[1]];
-  const w = Math.min(Math.ceil(width), area.width - frameW);
-  const h = Math.min(Math.ceil(height), area.height - frameH);
-  const [cw, ch] = window.getContentSize();
-  if (Math.abs(cw - w) < 2 && Math.abs(ch - h) < 2) return;
-  window.setContentSize(w, h);
-  const after = window.getBounds();
-  const centerX = before.x + before.width / 2;
-  const x = Math.round(Math.min(Math.max(centerX - after.width / 2, area.x), area.x + area.width - after.width));
-  const y = Math.round(Math.min(Math.max(after.y, area.y), area.y + area.height - after.height));
-  window.setPosition(x, y);
+  if (!window || !layout || ![layout.width, layout.height, layout.anchorX, layout.preferredScale].every(Number.isFinite)
+    || layout.width <= 0 || layout.height <= 0 || layout.width > 10000 || layout.height > 10000) return;
+  try {
+    const before = window.getBounds();
+    const content = window.getContentBounds();
+    if (!window.isMaximized() && !window.isFullScreen()) {
+      const area = screen.getDisplayMatching(before).workArea;
+      const minSize = window.getMinimumSize();
+      const bounds = planWindow({ before, content, area, minSize, layout });
+      if (['x', 'y', 'width', 'height'].some(key => bounds[key] !== before[key])) {
+        window.setBounds(bounds);
+      }
+    }
+    const [width, height] = window.getContentSize();
+    event.returnValue = { width, height };
+  } catch (error) {
+    console.warn('Could not fit Noam window:', error);
+  }
 });
 ipcMain.on('copy-result', (_event, value) => clipboard.writeText(String(value)));
 

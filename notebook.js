@@ -212,7 +212,14 @@
     }
 
     /* ---------- pointer handling ---------- */
-    const pagePoint = e => { const r = page.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const pagePoint = e => {
+      const r = page.getBoundingClientRect();
+      // Coordinates are stored in unscaled graph-paper pixels.
+      return {
+        x: (e.clientX - r.left) * (page.offsetWidth / (r.width || 1)),
+        y: (e.clientY - r.top) * (page.offsetHeight / (r.height || 1))
+      };
+    };
     const itemAt = e => { const n = document.elementFromPoint(e.clientX, e.clientY); return n && n.closest ? n.closest('.nb-item') : null; };
 
     page.addEventListener('pointerdown', e => {
@@ -322,6 +329,7 @@
 
     return {
       render,
+      resize: sizePage,
       addCalc,
       isOpen: () => !rootEl.hidden,
       isEditing: () => !!editing,
