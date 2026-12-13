@@ -6,9 +6,59 @@
   <title>Noam</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-skin="ivory">
   <div class="viewport" id="viewport">
     <div class="stage" id="stage">
+      <section class="sci-module" id="sci-module" aria-label="מקשים מדעיים">
+        <div class="module-case">
+          <div class="module-plate" aria-hidden="true"><span>SCIENTIFIC</span><i class="module-led"></i></div>
+          <div class="sci-bank" id="sci-bank">
+            <button class="key k-sci" data-ins="sin(" title="סינוס">sin</button>
+            <button class="key k-sci" data-ins="cos(" title="קוסינוס">cos</button>
+            <button class="key k-sci" data-ins="tan(" title="טנגנס">tan</button>
+            <button class="key k-sci" data-ins="sin⁻¹(" title="ארקסינוס">sin<sup>-1</sup></button>
+            <button class="key k-sci" data-ins="cos⁻¹(" title="ארקקוסינוס">cos<sup>-1</sup></button>
+            <button class="key k-sci" data-ins="tan⁻¹(" title="ארקטנגנס">tan<sup>-1</sup></button>
+
+            <button class="key k-sci" data-ins="²" data-kind="post" title="בריבוע">x<sup>2</sup></button>
+            <button class="key k-sci" data-ins="^" data-kind="op" title="חזקה">x<sup>y</sup></button>
+            <button class="key k-sci" data-ins="√(" title="שורש">√x</button>
+            <button class="key k-sci" data-ins="root(" title="שורש n: root(x, n)"><sup>n</sup>√x</button>
+            <button class="key k-sci" data-ins="⁻¹" data-kind="post" title="הופכי">x<sup>-1</sup></button>
+            <button class="key k-sci" data-ins="!" data-kind="post" title="עצרת">n!</button>
+
+            <button class="key k-sci" data-ins="log(" title="לוג בבסיס 10">log</button>
+            <button class="key k-sci" data-ins="ln(" title="לוג טבעי">ln</button>
+            <button class="key k-sci" data-ins="10^(" title="10 בחזקת">10<sup>x</sup></button>
+            <button class="key k-sci" data-ins="e^(" title="e בחזקת">e<sup>x</sup></button>
+            <button class="key k-sci" data-ins="abs(" title="ערך מוחלט">|x|</button>
+            <button class="key k-sci" data-ins="ᴇ" data-kind="digit" title="כפול 10 בחזקת">×10<sup>n</sup></button>
+
+            <button class="key k-sci" data-ins="(">(</button>
+            <button class="key k-sci" data-ins=")">)</button>
+            <button class="key k-sci" data-ins="," title="מפריד בין ערכים">,</button>
+            <button class="key k-sci" data-ins="π" title="פאי">π</button>
+            <button class="key k-sci" data-ins="e" title="מספר אוילר">e</button>
+            <button class="key k-sci" data-ins="Ans" title="התוצאה האחרונה">Ans</button>
+
+            <button class="key k-sci k-var" data-ins="x" title="משתנה x">x</button>
+            <button class="key k-sci k-var" data-ins="y" title="משתנה y">y</button>
+            <button class="key k-sci" data-ins="=" data-kind="op" title="סימן שוויון: משוואה (x^2=2) או הגדרה (A=5)">=</button>
+            <button class="key k-sci" data-ins="d/dx(" title="נגזרת: d/dx(ביטוי, נקודה)">d/dx</button>
+            <button class="key k-sci" data-ins="∫(" title="אינטגרל: ∫(ביטוי, מ־, עד)">∫</button>
+            <button class="key k-sci" data-ins="Σ(" title="סכום: Σ(ביטוי, מ־, עד)">Σ</button>
+
+            <button class="key k-sci k-dark" data-cmd="left" title="סמן שמאלה">◂</button>
+            <button class="key k-sci k-dark" data-cmd="right" title="סמן ימינה">▸</button>
+            <button class="key k-sci k-dark" data-cmd="vars" title="משתנים">VAR</button>
+            <button class="key k-sci k-dark" data-cmd="formulas" title="נוסחאות">ƒ</button>
+            <button class="key k-sci" data-ins="solve(" title="פתרון משוואה: solve(x^2=2)">solve</button>
+            <button class="key k-sci" data-ins="lim(" title="גבול: lim(ביטוי, נקודה)">lim</button>
+          </div>
+        </div>
+        <div class="case-lip" aria-hidden="true"></div>
+      </section>
+
       <section class="machine" id="machine" aria-label="Noam">
         <div class="printer" aria-hidden="true">
           <div class="roll-arm left"></div>
@@ -60,6 +110,10 @@
               <div class="switch-labels"><span>F</span><span>4</span><span>2</span><span>0</span></div>
               <div class="switch-slot"><div class="switch-knob"></div></div>
             </div>
+            <div class="switch wide skin-switch" id="skin-switch" data-values="ivory,espresso,mocha,sage" title="צבע המחשבון">
+              <div class="switch-labels"><span class="swatch" data-skin="ivory"></span><span class="swatch" data-skin="espresso"></span><span class="swatch" data-skin="mocha"></span><span class="swatch" data-skin="sage"></span></div>
+              <div class="switch-slot"><div class="switch-knob"></div></div>
+            </div>
             <div class="switch" id="note-switch" data-values="off,on" title="מחברת">
               <div class="switch-labels"><span></span><span>NOTE</span></div>
               <div class="switch-slot"><div class="switch-knob"></div></div>
@@ -67,50 +121,6 @@
           </div>
 
           <div class="keyboard" id="keyboard">
-            <div class="sci-bank" id="sci-bank" aria-label="מקשים מדעיים">
-              <button class="key k-sci" data-ins="sin(" title="סינוס">sin</button>
-              <button class="key k-sci" data-ins="cos(" title="קוסינוס">cos</button>
-              <button class="key k-sci" data-ins="tan(" title="טנגנס">tan</button>
-              <button class="key k-sci" data-ins="sin⁻¹(" title="ארקסינוס">sin<sup>-1</sup></button>
-              <button class="key k-sci" data-ins="cos⁻¹(" title="ארקקוסינוס">cos<sup>-1</sup></button>
-              <button class="key k-sci" data-ins="tan⁻¹(" title="ארקטנגנס">tan<sup>-1</sup></button>
-
-              <button class="key k-sci" data-ins="²" data-kind="post" title="בריבוע">x<sup>2</sup></button>
-              <button class="key k-sci" data-ins="^" data-kind="op" title="חזקה">x<sup>y</sup></button>
-              <button class="key k-sci" data-ins="√(" title="שורש">√x</button>
-              <button class="key k-sci" data-ins="root(" title="שורש n: root(x, n)"><sup>n</sup>√x</button>
-              <button class="key k-sci" data-ins="⁻¹" data-kind="post" title="הופכי">x<sup>-1</sup></button>
-              <button class="key k-sci" data-ins="!" data-kind="post" title="עצרת">n!</button>
-
-              <button class="key k-sci" data-ins="log(" title="לוג בבסיס 10">log</button>
-              <button class="key k-sci" data-ins="ln(" title="לוג טבעי">ln</button>
-              <button class="key k-sci" data-ins="10^(" title="10 בחזקת">10<sup>x</sup></button>
-              <button class="key k-sci" data-ins="e^(" title="e בחזקת">e<sup>x</sup></button>
-              <button class="key k-sci" data-ins="abs(" title="ערך מוחלט">|x|</button>
-              <button class="key k-sci" data-ins="ᴇ" data-kind="digit" title="כפול 10 בחזקת">×10<sup>n</sup></button>
-
-              <button class="key k-sci" data-ins="(">(</button>
-              <button class="key k-sci" data-ins=")">)</button>
-              <button class="key k-sci" data-ins="," title="מפריד בין ערכים">,</button>
-              <button class="key k-sci" data-ins="π" title="פאי">π</button>
-              <button class="key k-sci" data-ins="e" title="מספר אוילר">e</button>
-              <button class="key k-sci" data-ins="Ans" title="התוצאה האחרונה">Ans</button>
-
-              <button class="key k-sci k-var" data-ins="x" title="משתנה x">x</button>
-              <button class="key k-sci k-var" data-ins="y" title="משתנה y">y</button>
-              <button class="key k-sci" data-ins="=" data-kind="op" title="סימן שוויון: משוואה (x^2=2) או הגדרה (A=5)">=</button>
-              <button class="key k-sci" data-ins="d/dx(" title="נגזרת: d/dx(ביטוי, נקודה)">d/dx</button>
-              <button class="key k-sci" data-ins="∫(" title="אינטגרל: ∫(ביטוי, מ־, עד)">∫</button>
-              <button class="key k-sci" data-ins="Σ(" title="סכום: Σ(ביטוי, מ־, עד)">Σ</button>
-
-              <button class="key k-sci k-dark" data-cmd="left" title="סמן שמאלה">◂</button>
-              <button class="key k-sci k-dark" data-cmd="right" title="סמן ימינה">▸</button>
-              <button class="key k-sci k-dark" data-cmd="vars" title="משתנים">VAR</button>
-              <button class="key k-sci k-dark" data-cmd="formulas" title="נוסחאות">ƒ</button>
-              <button class="key k-sci" data-ins="solve(" title="פתרון משוואה: solve(x^2=2)">solve</button>
-              <button class="key k-sci" data-ins="lim(" title="גבול: lim(ביטוי, נקודה)">lim</button>
-            </div>
-
             <div class="main-keys">
               <button class="key k-light" data-cmd="print" style="grid-area:1/1" title="העתקה למחברת">
                 <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 17V6l4-3h6v14z"/><path d="M8 9h5M8 12h5M10 5.2V3"/></svg>

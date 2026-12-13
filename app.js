@@ -11,7 +11,8 @@
   const engine = new Engine();
   const editor = new Editor(engine);
   const STORE = 'noam.state.v2';
-  const ui = { sci: false, notes: false, panel: null, formula: null, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1 };
+  const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
+  const ui = { sci: false, notes: false, skin: 'ivory', panel: null, formula: null, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1 };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -27,6 +28,7 @@
     (saved.funcs || []).forEach(f => { try { engine.defineFunction(f.name, f.params, f.source); } catch { /* skip broken */ } });
     ui.sci = !!saved.sci;
     ui.notes = !!saved.notes;
+    if (SKINS.includes(saved.skin)) ui.skin = saved.skin;
   }
   function save() {
     try {
@@ -34,7 +36,7 @@
         angle: engine.angle, ans: engine.ans, decimals: editor.decimals, memory: editor.memory,
         history: editor.history.slice(0, 80), vars: [...engine.vars],
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
-        sci: ui.sci, notes: ui.notes
+        sci: ui.sci, notes: ui.notes, skin: ui.skin
       }));
     } catch { /* storage full or unavailable */ }
   }
@@ -169,6 +171,7 @@
     renderSwitch($('angle-switch'), engine.angle);
     renderSwitch($('fix-switch'), editor.decimals);
     renderSwitch($('note-switch'), ui.notes ? 'on' : 'off');
+    renderSwitch($('skin-switch'), ui.skin);
     renderHint();
     renderTape();
   }
@@ -366,20 +369,109 @@
   bindSwitch($('angle-switch'), () => engine.angle, v => { engine.angle = v; });
   bindSwitch($('fix-switch'), () => editor.decimals, v => { editor.decimals = v; });
   bindSwitch($('note-switch'), () => (ui.notes ? 'on' : 'off'), v => setNotes(v === 'on'));
+  bindSwitch($('skin-switch'), () => ui.skin, v => setSkin(v));
+  function setSkin(skin) {
+    ui.skin = SKINS.includes(skin) ? skin : 'ivory';
+    document.body.dataset.skin = ui.skin;
+  }
+
+  /* ---------- side units: they slide in across the desk, bump the calculator and settle ---------- */
+  const sciModule = $('sci-module');
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function stopMotion(el) {
+    el.getAnimations().forEach(a => a.cancel());
+    delete el.dataset.leaving;
+  }
+  /* side: the side of the calculator the unit docks on */
+  function slideIn(el, side) {
+    stopMotion(el);
+    if (calm.matches) return;
+    const dir = side === 'left' ? -1 : 1;
+    const gap = parseFloat(getComputedStyle(el)[side === 'left' ? 'marginRight' : 'marginLeft']) || 0;
+    const far = dir * (el.offsetWidth + 280);
+    const duration = 820, hit = 0.46;
+    el.animate([
+      { transform: `translateX(${far}px) rotate(${dir * 3}deg)`, easing: 'cubic-bezier(.2,.55,.5,1)' },
+      { transform: `translateX(${-dir * (gap - 1)}px) rotate(${-dir * 0.5}deg)`, offset: hit, easing: 'cubic-bezier(.25,.8,.4,1)' },
+      { transform: `translateX(${dir * 10}px) rotate(${dir * 0.7}deg)`, offset: 0.66, easing: 'ease-in-out' },
+      { transform: `translateX(${-dir * 3}px) rotate(${-dir * 0.2}deg)`, offset: 0.83, easing: 'ease-in-out' },
+      { transform: 'none' }
+    ], { duration });
+    setTimeout(() => bump(-dir), duration * hit);
+  }
+  function slideOut(el, side, done) {
+    stopMotion(el);
+    if (calm.matches) { done(); return; }
+    const dir = side === 'left' ? -1 : 1;
+    el.dataset.leaving = '1';
+    el.animate([
+      { transform: 'none' },
+      { transform: `translateX(${-dir * 5}px)`, offset: 0.2 },
+      { transform: `translateX(${dir * (el.offsetWidth + 320)}px) rotate(${dir * 2.5}deg)` }
+    ], { duration: 420, easing: 'cubic-bezier(.55,0,.85,.5)', fill: 'forwards' })
+      .finished.then(() => { stopMotion(el); done(); }, () => {});
+  }
+  /* The calculator takes the hit: it jumps away from the impact, wobbles and settles, and everything on it rattles. */
+  function bump(push) {
+    const wobble = (el, k, duration) => el.animate([
+      { translate: '0 0', rotate: '0deg' },
+      { translate: `${push * 11 * k}px ${-3 * k}px`, rotate: `${push * 1.1 * k}deg`, offset: 0.13 },
+      { translate: `${-push * 6 * k}px 0px`, rotate: `${-push * 0.7 * k}deg`, offset: 0.32 },
+      { translate: `${push * 3 * k}px ${-1 * k}px`, rotate: `${push * 0.35 * k}deg`, offset: 0.52 },
+      { translate: `${-push * 1.2 * k}px 0px`, rotate: `${-push * 0.12 * k}deg`, offset: 0.74 },
+      { translate: '0 0', rotate: '0deg' }
+    ], { duration, easing: 'linear' });
+    wobble(machine, 1, 620);
+    [sciModule, notebookEl].forEach(el => { if (el.offsetParent && !el.getAnimations().length) wobble(el, 0.45, 560); });
+    stage.animate([
+      { translate: '0 0' }, { translate: '2px -2px', offset: 0.15 }, { translate: '-2px 1px', offset: 0.35 },
+      { translate: '1px -1px', offset: 0.6 }, { translate: '0 0' }
+    ], { duration: 340 });
+    document.querySelectorAll('.stage .key').forEach(key => {
+      const lift = (1 + Math.random() * 2.5).toFixed(1);
+      key.animate([
+        { translate: '0 0' }, { translate: `0 ${-lift}px`, offset: 0.3 }, { translate: '0 .6px', offset: 0.6 }, { translate: '0 0' }
+      ], { duration: 240 + Math.random() * 140, delay: Math.random() * 70, easing: 'ease-out' });
+    });
+    screen.animate([
+      { filter: 'none' }, { filter: 'brightness(1.7)', offset: 0.08 }, { filter: 'brightness(.5)', offset: 0.22 },
+      { filter: 'brightness(1.25)', offset: 0.4 }, { filter: 'brightness(.85)', offset: 0.6 }, { filter: 'none' }
+    ], { duration: 420 });
+    const tape = machine.querySelector('.tape');
+    tape.animate([
+      { rotate: '0deg' }, { rotate: `${push * 7}deg`, offset: 0.2 }, { rotate: `${-push * 4}deg`, offset: 0.45 },
+      { rotate: `${push * 2}deg`, offset: 0.7 }, { rotate: '0deg' }
+    ], { duration: 950, easing: 'ease-in-out' });
+  }
 
   /* ---------- modes and layout ---------- */
   function setSci(on) {
     ui.sci = on;
-    stage.classList.toggle('sci', on);
-    requestLayout();
+    if (on) {
+      const arriving = !stage.classList.contains('sci') || sciModule.dataset.leaving;
+      sciModule.classList.remove('leaving');
+      stage.classList.add('sci');
+      requestLayout();
+      if (arriving) slideIn(sciModule, 'left');
+    } else if (stage.classList.contains('sci')) {
+      stage.classList.remove('sci');
+      sciModule.classList.add('leaving');
+      slideOut(sciModule, 'left', () => { sciModule.classList.remove('leaving'); requestLayout(); });
+    }
   }
   function setNotes(on) {
     ui.notes = on;
     stage.classList.toggle('notes', on);
-    notebook.setOpen(on);
     save();
     renderSwitch($('note-switch'), on ? 'on' : 'off');
-    requestLayout();
+    if (on) {
+      const arriving = !notebook.isOpen() || notebookEl.dataset.leaving;
+      notebook.setOpen(true);
+      requestLayout();
+      if (arriving) slideIn(notebookEl, 'right');
+    } else if (notebook.isOpen() && !notebookEl.dataset.leaving) {
+      slideOut(notebookEl, 'right', () => { notebook.setOpen(false); requestLayout(); });
+    }
   }
   function fit() {
     const w = stage.offsetWidth, h = stage.offsetHeight;
@@ -718,6 +810,7 @@
 
   /* ---------- start ---------- */
   load();
+  setSkin(ui.skin);
   stage.classList.toggle('sci', ui.sci);
   stage.classList.toggle('notes', ui.notes);
   notebook.setOpen(ui.notes);
@@ -725,4 +818,5 @@
   requestLayout();
   focusExpr();
   window.addEventListener('load', requestLayout);
+  if (document.fonts) document.fonts.ready.then(requestLayout);
 })();

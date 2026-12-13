@@ -13,6 +13,7 @@ $app = Join-Path $portable 'resources\app'
 New-Item -ItemType Directory -Path $app -Force | Out-Null
 $files = @('package.json','main.js','preload.js','index.html','style.css','engine.js','formulas.js','notebook.js','app.js','icon.png','icon.svg')
 foreach ($file in $files) { Copy-Item -LiteralPath (Join-Path $project $file) -Destination $app -Force }
+Copy-Item -LiteralPath (Join-Path $project 'fonts') -Destination $app -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $project 'README.md') -Destination $portable -Force
 Remove-Item -LiteralPath (Join-Path $portable 'resources\default_app.asar') -Force -ErrorAction SilentlyContinue
 Rename-Item -LiteralPath (Join-Path $portable 'electron.exe') -NewName 'Noam.exe'
