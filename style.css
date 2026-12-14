@@ -10,7 +10,7 @@
 
 /* ---------- skins ----------
    Each skin sets the housing, the display technology and the keycap colors. */
-body {
+body, [data-preview=ivory] {
   /* housing */
   --case-1: #f0e9db; --case-2: #e4dbc8; --case-3: #d3c7af;
   --case-hi: rgba(255, 255, 255, .9); --case-lo: rgba(110, 90, 60, .28); --gloss: .32;
@@ -38,7 +38,7 @@ body {
   --dark-1: #4a4442; --dark-2: #34302e; --dark-s1: #2a2523; --dark-s2: #161312; --dark-ink: #f1ece4;
   --key-r: 7px;
 }
-body[data-skin=espresso] {
+body[data-skin=espresso], [data-preview=espresso] {
   --case-1: #4d3935; --case-2: #3f2e2b; --case-3: #322420;
   --case-hi: rgba(255, 225, 200, .22); --case-lo: rgba(0, 0, 0, .45); --gloss: .1;
   --lip-1: #ddcca6; --lip-2: #b9a57e;
@@ -58,7 +58,7 @@ body[data-skin=espresso] {
 }
 body[data-skin=espresso] .key[data-cmd=clear] { --fn-1: #f27445; --fn-2: #dc5525; --fn-s1: #ad3d13; --fn-s2: #7c2a0b; --fn-ink: #fff1e4; }
 
-body[data-skin=mocha] {
+body[data-skin=mocha], [data-preview=mocha] {
   --case-1: #3d302d; --case-2: #2f2522; --case-3: #241c1a;
   --case-hi: rgba(255, 235, 215, .2); --case-lo: rgba(0, 0, 0, .5); --gloss: .2;
   --lip-1: #1f1816; --lip-2: #120d0c;
@@ -87,7 +87,7 @@ body[data-skin=mocha] {
 body[data-skin=mocha] .key[data-cmd=clear] { --fn-1: #f47a34; --fn-2: #e45f1c; --fn-s1: #b5450f; --fn-s2: #853208; --fn-ink: #fff3e8; }
 body[data-skin=mocha] .k-tall { --fn-1: #5e4a40; --fn-2: #4a3a32; --fn-s1: #33271f; --fn-s2: #1f1712; --fn-ink: #f2e7d0; }
 
-body[data-skin=sage] {
+body[data-skin=sage], [data-preview=sage] {
   --case-1: #b9d4c3; --case-2: #a4c4b0; --case-3: #8eb19b;
   --case-hi: rgba(255, 255, 255, .7); --case-lo: rgba(40, 70, 55, .35); --gloss: .38;
   --lip-1: #85a790; --lip-2: #688b75;
@@ -121,37 +121,63 @@ body[data-skin=sage] .badge { padding: 4px 9px; border-radius: 2px; background: 
 /* ---------- page ---------- */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* The window is a clear sheet over the display; only the desk is drawn on it. */
+html, body { background: transparent; }
 body {
   overflow: hidden;
   color: #2c2620;
-  background: var(--desk-base);
   -webkit-font-smoothing: antialiased;
 }
 
 /* ---------- desks ----------
-   The surface everything stands on. The texture layer is wider than the window
-   so app.js can hold it still on screen while the window's left edge moves. */
-body { --desk-tex: url('textures/desk-walnut.png'); --desk-base: #4b3020; --desk-size: 768px; --desk-tint: transparent;
-  --shadow-rgb: 18, 9, 3; --shadow-k: 1; }
-body[data-desk=oak] { --desk-tex: url('textures/desk-oak.png'); --desk-base: #b48b5d; --shadow-rgb: 52, 30, 10; --shadow-k: .85; }
-body[data-desk=leather] { --desk-tex: url('textures/desk-leather.png'); --desk-base: #203a2b; --desk-size: 512px; --shadow-rgb: 4, 12, 8; }
-body[data-desk=laminate] { --desk-tex: url('textures/desk-laminate.png'); --desk-base: #cfc5b4; --desk-size: 384px; --shadow-rgb: 50, 40, 28; --shadow-k: .75; }
-.desk { position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% + 1536px); pointer-events: none; will-change: transform;
-  background: var(--desk-tex) 0 0 / var(--desk-size) repeat, var(--desk-base); }
+   The surface everything stands on: a rectangle app.js grows, shrinks and moves on
+   the sheet. Its texture layer is larger than the desk and moved against it, so the
+   grain stays where it is on screen while the desk's edges travel. */
+body { --desk-tex: url('textures/desk-walnut.png'); --desk-base: #4b3020; --desk-size: 768px;
+  --shadow-rgb: 18, 9, 3; --shadow-k: 1; --desk-edge: #2a170c; }
+body[data-desk=oak] { --desk-tex: url('textures/desk-oak.png'); --desk-base: #b48b5d; --shadow-rgb: 52, 30, 10; --shadow-k: .85; --desk-edge: #7a5530; }
+body[data-desk=leather] { --desk-tex: url('textures/desk-leather.png'); --desk-base: #203a2b; --desk-size: 512px; --shadow-rgb: 4, 12, 8; --desk-edge: #10140f; }
+body[data-desk=laminate] { --desk-tex: url('textures/desk-laminate.png'); --desk-base: #cfc5b4; --desk-size: 384px; --shadow-rgb: 50, 40, 28; --shadow-k: .75; --desk-edge: #8f8676; }
+.desk { position: absolute; left: 0; top: 0; width: 700px; height: 700px; overflow: hidden; border-radius: 14px; cursor: grab;
+  background: var(--desk-base); touch-action: none; contain: layout paint;
+  /* the edge of the board, then its shadow on whatever is behind the window */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07), inset 0 -3px 0 rgba(0, 0, 0, .28), 0 0 0 1px var(--desk-edge),
+    0 2px 3px rgba(0, 0, 0, .35), 0 14px 30px rgba(0, 0, 0, .35), 0 30px 60px -20px rgba(0, 0, 0, .45); }
+.desk.dragging { cursor: grabbing; }
+.desk-tex { position: absolute; left: 0; top: 0; width: calc(100% + 2 * var(--desk-size)); height: calc(100% + 2 * var(--desk-size));
+  pointer-events: none; will-change: transform; background: var(--desk-tex) 0 0 / var(--desk-size) repeat, var(--desk-base); }
 /* A lamp above and to the left, falling off into the corners; a faint varnish sheen. */
-.desk-light { position: absolute; inset: 0; pointer-events: none;
+.desk-light { position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
   background:
-    radial-gradient(ellipse 70% 55% at 30% 12%, rgba(255, 236, 200, .18), transparent 70%),
-    radial-gradient(ellipse 120% 100% at 50% 40%, transparent 45%, rgba(0, 0, 0, .38) 100%),
-    linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(0, 0, 0, .12)); }
+    radial-gradient(ellipse 70% 55% at 30% 12%, rgba(255, 236, 200, .16), transparent 70%),
+    radial-gradient(ellipse 120% 100% at 50% 40%, transparent 50%, rgba(0, 0, 0, .32) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, .05), rgba(0, 0, 0, .1)); }
+/* minimise and close: two small studs in the far corner of the desk */
+.desk-tools { position: absolute; z-index: 1; top: 7px; right: 9px; display: flex; gap: 6px; }
+.desk-tools button { display: grid; place-items: center; width: 17px; height: 17px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: radial-gradient(circle at 40% 32%, rgba(255, 255, 255, .5), rgba(255, 255, 255, .12) 45%, rgba(0, 0, 0, .1) 100%), rgba(255, 250, 240, .18);
+  box-shadow: inset 0 -1px 1px rgba(0, 0, 0, .3), 0 1px 1px rgba(0, 0, 0, .4); color: rgba(255, 248, 235, .85); opacity: .6; transition: opacity .15s, background-color .15s; }
+.desk:hover .desk-tools button { opacity: .9; }
+.desk-tools button:hover { opacity: 1; }
+.desk-tools #desk-close:hover { background-color: #c8432f; }
+.desk-tools svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+body[data-desk=oak] .desk-tools button, body[data-desk=laminate] .desk-tools button { color: #4a3a2a; }
+/* the corner that resizes: three grooves cut into the edge */
+.desk-grip { position: absolute; z-index: 1; right: 3px; bottom: 3px; width: 16px; height: 16px; cursor: nwse-resize; opacity: .5;
+  background: linear-gradient(135deg, transparent 0 46%, rgba(0, 0, 0, .45) 46% 54%, rgba(255, 255, 255, .25) 54% 60%, transparent 60%) 0 0 / 8px 8px no-repeat,
+    linear-gradient(135deg, transparent 0 46%, rgba(0, 0, 0, .45) 46% 54%, rgba(255, 255, 255, .25) 54% 60%, transparent 60%) 8px 8px / 8px 8px no-repeat,
+    linear-gradient(135deg, transparent 0 46%, rgba(0, 0, 0, .45) 46% 54%, rgba(255, 255, 255, .25) 54% 60%, transparent 60%) 4px 4px / 12px 12px no-repeat; }
+.desk-grip:hover { opacity: .9; }
 button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:focus-visible { outline: 2px solid #d9902f; outline-offset: 2px; }
 [hidden] { display: none !important; }
 
 /* clip, not hidden: a focused field must never scroll the desk sideways */
 .viewport { position: fixed; inset: 0; overflow: hidden; overflow: clip; }
-/* Every unit is placed on the desk by app.js, one transform each. */
-.stage { position: absolute; inset: 0; --side-h: 595px; }
+/* Every unit is placed on the desk by app.js, one transform each. The stage spans the
+   whole sheet but only its units take the mouse. */
+.stage { position: absolute; inset: 0; --side-h: 595px; pointer-events: none; }
+.stage > * { pointer-events: auto; }
 .stage > .machine, .stage > .sci-module, .stage > .notebook, .stage > .formula-book { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; }
 .stage > .sci-module { z-index: 1; }
 .stage > .machine { z-index: 2; }
@@ -476,57 +502,60 @@ body[data-skin=mocha] .k-sci, body[data-skin=mocha] .key[data-cmd=clear] { font-
 .printer .tape-text { pointer-events: none; }
 
 /* ======================================================================
-   Materials. Old ABS plastic (stippled, sun-aged, faintly scuffed), the
-   faceplate each model was sold with (brushed aluminium, walnut vinyl,
-   leatherette, textured plastic), paper and leather.
+   Materials. Every housing is moulded ABS: a fine spark-eroded matte that
+   catches a soft sheen, rounded edges that pick up a line of light, a front
+   wall you can see, and a shadow that sits under it. The key tray is the
+   same plastic, moulded a step lower. Paper and leather elsewhere.
    ====================================================================== */
 body {
   --plastic: url('textures/plastic.png') 0 0 / 256px;
   --paper-tex: url('textures/paper.png') 0 0 / 256px;
   /* sunlight yellows the top of an old housing more than its sides */
-  --age: radial-gradient(ellipse 85% 60% at 45% 0%, rgba(206, 168, 84, .13), transparent 70%);
-  --plate: var(--plastic), linear-gradient(180deg, color-mix(in srgb, var(--tray) 80%, black), var(--tray));
-  --plate-shadow: inset 0 4px 7px var(--tray-shadow), inset 0 1px 2px rgba(0, 0, 0, .5), inset 0 -1px 1px rgba(255, 255, 255, .1), 0 1px 0 var(--case-hi);
+  --age: radial-gradient(ellipse 85% 60% at 45% 0%, rgba(206, 168, 84, .1), transparent 70%);
+  --plate: var(--plastic), linear-gradient(180deg, color-mix(in srgb, var(--tray) 78%, black), color-mix(in srgb, var(--tray) 92%, black) 30%, var(--tray));
+  --plate-shadow: inset 0 5px 8px -1px var(--tray-shadow), inset 0 1px 2px rgba(0, 0, 0, .55), inset 2px 0 4px -2px var(--tray-shadow),
+    inset -2px 0 4px -2px var(--tray-shadow), inset 0 -1px 0 rgba(255, 255, 255, .12), 0 1px 0 var(--case-hi), 0 -1px 0 rgba(0, 0, 0, .12);
   --screw: #cfccc4; --screw-dark: #77736a;
 }
-/* Ivory: a brushed aluminium faceplate, the keys standing proud of it. */
-body[data-skin=ivory] {
-  --plate: url('textures/brushed.png') 0 0 / 512px 128px,
-    linear-gradient(180deg, rgba(255, 255, 255, .28), transparent 30%, rgba(0, 0, 0, .08)),
-    linear-gradient(100deg, #b9b7b0, #cfcdc6 35%, #b2afa7 60%, #c6c3bb);
-  --plate-shadow: inset 0 1px 0 rgba(255, 255, 255, .75), inset 0 -1px 0 rgba(0, 0, 0, .25), inset 1px 0 0 rgba(255, 255, 255, .35),
-    inset -1px 0 0 rgba(0, 0, 0, .15), 0 0 0 1px rgba(90, 80, 60, .35), 0 1px 0 var(--case-hi);
-}
-/* Espresso: walnut-grain vinyl, as on 1970s desk machines, with brass screws. */
-body[data-skin=espresso] {
-  --plate: linear-gradient(180deg, rgba(255, 230, 190, .1), transparent 40%, rgba(0, 0, 0, .18)),
-    url('textures/veneer-walnut.png') 0 0 / 384px 192px, #4a2e1d;
-  --plate-shadow: inset 0 2px 3px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(0, 0, 0, .45), inset 0 -1px 0 rgba(255, 220, 170, .12), 0 1px 0 var(--case-hi);
-  --screw: #e3c37e; --screw-dark: #7a5a22;
-}
-/* Mocha: leatherette, stretched over the plate and glued at the edges. */
-body[data-skin=mocha] {
-  --plate: url('textures/leather.png') 0 0 / 150px, radial-gradient(ellipse 90% 70% at 40% 20%, #3a2c27, #211816);
-  --plate-shadow: inset 0 3px 6px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(0, 0, 0, .5), inset 0 -1px 0 rgba(255, 230, 200, .08), 0 1px 0 var(--case-hi);
-  --age: none;
-}
-body[data-skin=sage] { --age: radial-gradient(ellipse 85% 60% at 45% 0%, rgba(230, 210, 120, .08), transparent 70%); }
+body[data-skin=espresso] { --screw: #d9bd85; --screw-dark: #6f5424; }
+body[data-skin=mocha], body[data-skin=sage] { --age: none; }
 
 .case, .module-case {
-  background: var(--age), var(--plastic), linear-gradient(180deg, var(--case-1) 0%, var(--case-2) 46%, var(--case-3) 100%);
+  background:
+    /* the light catching the rounded top edge, and the top face falling away from it */
+    linear-gradient(180deg, rgba(255, 255, 255, calc(var(--gloss) * .9)) 0, rgba(255, 255, 255, 0) 7px),
+    var(--age), var(--plastic),
+    linear-gradient(180deg, var(--case-1) 0%, var(--case-2) 46%, var(--case-3) 100%);
+  box-shadow:
+    inset 0 1px 0 var(--case-hi), inset 0 2px 2px -1px var(--case-hi),
+    inset 2px 0 2px -1px var(--case-hi), inset 6px 0 10px -8px var(--case-hi),
+    inset -2px 0 3px -1px var(--case-lo), inset -8px 0 12px -10px var(--case-lo),
+    inset 0 -6px 10px -5px var(--case-lo), 0 1px 0 var(--lip-1);
 }
-/* The seam where the two shells of the housing meet, low on its sides. */
+/* a broad satin reflection of the room's light, above and to the left */
+.case::before, .module-case::before {
+  background:
+    radial-gradient(ellipse 70% 42% at 22% -4%, rgba(255, 255, 255, var(--gloss)), transparent 72%),
+    radial-gradient(ellipse 40% 60% at 100% 60%, rgba(0, 0, 0, .05), transparent 70%),
+    linear-gradient(180deg, transparent 68%, rgba(0, 0, 0, .07) 100%);
+}
+/* The parting line where the two shells of the housing meet, low on its sides. */
 .case::after, .module-case::after {
   content: ""; position: absolute; z-index: -1; left: 0; right: 0; bottom: 9px; height: 2px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .18) 2%, rgba(0, 0, 0, .18) 98%, transparent);
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .2) 1.5%, rgba(0, 0, 0, .2) 98.5%, transparent);
   box-shadow: 0 1px 0 var(--case-hi);
 }
-.case-lip { background: var(--plastic), linear-gradient(180deg, var(--lip-1) 0%, var(--lip-1) 40%, var(--lip-2) 100%); }
+/* The front wall of the housing, seen from a little above: lit along its top, darker where it meets the desk. */
+.case-lip { height: 22px;
+  background: var(--plastic),
+    linear-gradient(180deg, color-mix(in srgb, var(--lip-1) 70%, white) 0, var(--lip-1) 3px, var(--lip-1) 35%, var(--lip-2) 85%, color-mix(in srgb, var(--lip-2) 75%, black) 100%);
+  box-shadow: inset 0 -2px 2px rgba(0, 0, 0, .25), inset 7px 0 8px -6px rgba(0, 0, 0, .28), inset -7px 0 8px -6px rgba(0, 0, 0, .32),
+    0 2px 2px rgba(var(--shadow-rgb), .45), 0 4px 6px rgba(var(--shadow-rgb), .25); }
 .main-keys, .sci-bank { position: relative; background: var(--plate); box-shadow: var(--plate-shadow); }
-/* Four screws hold the plate. */
+/* Four screws hold the tray. */
 .main-keys::before, .sci-bank::before {
   content: ""; position: absolute; inset: 3px; z-index: -1; pointer-events: none;
-  --s: radial-gradient(circle at 50% 50%, var(--screw) 0 1.3px, color-mix(in srgb, var(--screw) 70%, black) 1.8px 2.6px, var(--screw-dark) 3.1px, rgba(0, 0, 0, .25) 3.6px, transparent 4.2px);
+  --s: radial-gradient(circle at 45% 40%, color-mix(in srgb, var(--screw) 60%, white) 0 .8px, var(--screw) 1.5px, color-mix(in srgb, var(--screw) 70%, black) 2.2px 2.6px, var(--screw-dark) 3.1px, rgba(0, 0, 0, .3) 3.6px, transparent 4.2px);
   --slot: linear-gradient(45deg, transparent 44%, rgba(0, 0, 0, .55) 46% 54%, transparent 56%);
   background:
     var(--slot) left top / 9px 9px no-repeat, var(--s) left top / 9px 9px no-repeat,
@@ -537,18 +566,27 @@ body[data-skin=sage] { --age: radial-gradient(ellipse 85% 60% at 45% 0%, rgba(23
 body[data-skin=mocha] .main-keys::before, body[data-skin=mocha] .sci-bank::before,
 body[data-skin=sage] .main-keys::before, body[data-skin=sage] .sci-bank::before { display: none; }
 
-/* Keycaps: the same moulded plastic, worn smooth in the middle of the dish. */
+/* Keycaps: smoother than the housing, a shallow dish worn a little glossy in the middle,
+   the near edge catching the light, the skirt in its own shade. */
+.key::before {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, .1), transparent 18%, transparent 80%, rgba(0, 0, 0, .14)),
+    linear-gradient(180deg, var(--skirt-1) 0%, var(--skirt-1) 50%, var(--skirt-2) 100%);
+  box-shadow: inset 0 -1px 1px rgba(0, 0, 0, .35), inset 0 -3px 3px rgba(255, 255, 255, .06), 0 0 0 .5px rgba(0, 0, 0, .4),
+    0 1px 1px rgba(0, 0, 0, .4), 0 4px 5px -1px rgba(0, 0, 0, .35), 0 10px 14px -6px rgba(0, 0, 0, .35);
+}
 .key::after {
   background:
-    radial-gradient(ellipse 55% 45% at 50% 45%, rgba(255, 255, 255, calc(var(--sheen) * .35)), transparent 70%),
-    url('textures/plastic.png') 0 0 / 128px,
-    radial-gradient(ellipse 85% 55% at 50% 118%, rgba(0, 0, 0, .13), transparent 72%),
-    radial-gradient(ellipse 95% 75% at 35% -12%, rgba(255, 255, 255, var(--sheen)), transparent 64%),
+    radial-gradient(ellipse 50% 40% at 50% 46%, rgba(255, 255, 255, calc(var(--sheen) * .4)), transparent 70%),
+    radial-gradient(ellipse 90% 60% at 50% 120%, rgba(0, 0, 0, .16), transparent 72%),
+    radial-gradient(ellipse 95% 75% at 32% -14%, rgba(255, 255, 255, var(--sheen)), transparent 64%),
     linear-gradient(180deg, var(--top-1), var(--top-2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 2px 1px -1px rgba(255, 255, 255, .2), inset 1px 0 1px rgba(255, 255, 255, .12),
+    inset -1px 0 1px rgba(0, 0, 0, .12), inset 0 -2px 2px rgba(0, 0, 0, .16), 0 0 0 .5px rgba(0, 0, 0, .3);
 }
-/* Legends printed into the plastic: a little ink bleed, never razor sharp. */
-.key { text-shadow: 0 0 .4px currentColor, 0 1px 0 rgba(255, 255, 255, .12); }
-.k-num, .k-sci.k-dark, .k-mem { text-shadow: 0 0 .4px currentColor, 0 -1px 0 rgba(0, 0, 0, .35); }
+/* Legends moulded in a second colour of plastic: crisp, faintly raised. */
+.key { text-shadow: 0 0 .3px currentColor, 0 1px 0 rgba(255, 255, 255, .14); }
+.k-num, .k-sci.k-dark, .k-mem { text-shadow: 0 0 .3px currentColor, 0 -1px 0 rgba(0, 0, 0, .35); }
 
 /* Paper */
 .tape { background: var(--paper-tex), linear-gradient(#fdfcf8, #f1ede1); }
@@ -556,18 +594,19 @@ body[data-skin=sage] .main-keys::before, body[data-skin=sage] .sci-bank::before 
 .nb-sheet::after { background: var(--paper-tex), linear-gradient(100deg, rgba(0, 0, 0, .04), transparent 12%, transparent 85%, rgba(0, 0, 0, .03)); opacity: 1; }
 .nb-calc { background: var(--paper-tex), #fffef9; }
 
-/* Shadows cast on the desk, darker on dark wood. */
+/* Shadows on the desk: a dark line where the housing touches it, and a soft
+   shadow thrown down and to the right by a lamp above and to the left. */
 .machine::after, .sci-module::after {
-  left: 1%; right: 1%; bottom: -16px; height: 34px;
-  background: radial-gradient(ellipse 50% 50% at 50% 40%, rgba(var(--shadow-rgb), calc(.62 * var(--shadow-k))), rgba(var(--shadow-rgb), calc(.2 * var(--shadow-k))) 62%, transparent 100%);
-  filter: blur(8px);
+  left: 3%; right: -2%; bottom: -22px; height: 46px;
+  background: radial-gradient(ellipse 52% 50% at 54% 38%, rgba(var(--shadow-rgb), calc(.6 * var(--shadow-k))), rgba(var(--shadow-rgb), calc(.22 * var(--shadow-k))) 60%, transparent 100%);
+  filter: blur(10px);
 }
 .machine::before, .sci-module::before {
-  content: ""; position: absolute; z-index: -3; left: 3%; right: 3%; bottom: -3px; height: 8px; pointer-events: none; border-radius: 50%;
-  background: rgba(var(--shadow-rgb), calc(.55 * var(--shadow-k))); filter: blur(3px);
+  content: ""; position: absolute; z-index: -3; left: 1.5%; right: 1%; bottom: -3px; height: 9px; pointer-events: none; border-radius: 40%;
+  background: rgba(var(--shadow-rgb), calc(.7 * var(--shadow-k))); filter: blur(2.5px);
 }
 .nb-sheet { box-shadow: 0 1px 1px rgba(0, 0, 0, .14), 0 3px 0 -1px #f0ede5, 0 4px 1px -1px rgba(0, 0, 0, .12), 0 6px 0 -2px #ebe7de, 0 7px 1px -2px rgba(0, 0, 0, .1),
-  0 3px 3px rgba(var(--shadow-rgb), .3), 0 22px 34px rgba(var(--shadow-rgb), calc(.45 * var(--shadow-k))); }
+  0 3px 3px rgba(var(--shadow-rgb), .3), 8px 22px 34px rgba(var(--shadow-rgb), calc(.45 * var(--shadow-k))); }
 /* The notebook toolbar: a strip of card clipped above the pad. */
 .nb-group { background: var(--paper-tex), linear-gradient(#f8f3e8, #ebe3d2); box-shadow: 0 1px 2px rgba(var(--shadow-rgb), .35), inset 0 1px 0 rgba(255, 255, 255, .8); }
 
@@ -593,173 +632,166 @@ body[data-skin=sage] .main-keys::before, body[data-skin=sage] .sci-bank::before 
 .sci-module .sci-bank { flex: 1; min-height: 0; margin-top: 12px; grid-template-rows: repeat(6, minmax(0, 1fr)); gap: 11px 8px; }
 
 /* ======================================================================
-   The reference book: an open hardback lying on the desk. Oxblood leather
-   boards with a gilt fillet and brass corners, a thick page block, cloth
-   index tabs, a silk ribbon. Set like a printed Hebrew reference book.
+   The formula booklet: a spiral-bound reference lying open on the desk.
+   Moulded plastic covers, a wire coil down the middle, smooth white pages
+   set for reading: big names, the formula in a box, the answer in a card.
    ====================================================================== */
 .formula-book {
-  width: 700px; height: var(--side-h); color: #2b231d;
-  --book-text: 'David', 'Times New Roman', serif;
-  --book-serif: 'FrankRuehl', 'Frank Ruehl CLM', 'David', 'Times New Roman', serif;
+  width: 700px; height: var(--side-h); color: #222a33;
+  --ui: 'Segoe UI', 'Gisha', sans-serif;
   --book-math: 'Cambria Math', Cambria, 'Times New Roman', serif;
-  --book-sans: 'Gisha', 'Segoe UI', sans-serif;
-  --paper: #f5eedd; --ink-print: #2b231d; --ink-soft: #6b5947; --rule: #cbb894; --accent: #8a2a1e; --pen: #1f3d86;
-  font: 15px/1.45 var(--book-text);
+  --page: #fcfbf7; --ink: #222a33; --ink-soft: #5d6874; --line: #e2ddd2; --pen: #1f4fa3;
+  --cover: #2f3a46; --cover-hi: #4a5868; --cover-lo: #1d252e;
+  font: 14px/1.45 var(--ui);
 }
-.book-board { position: relative; height: 100%; padding: 36px 15px 17px; border-radius: 6px 8px 8px 6px;
-  background: url('textures/leather.png') 0 0 / 220px,
-    radial-gradient(ellipse 70% 55% at 28% 18%, rgba(255, 190, 150, .14), transparent 70%),
-    linear-gradient(90deg, #5c1c16, #6e231b 30%, #5a1a14 49.6%, #3d100c 50%, #5a1a14 50.4%, #6c2119 70%, #561a14);
-  box-shadow: inset 0 1px 1px rgba(255, 210, 170, .3), inset 0 -3px 4px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(0, 0, 0, .35),
-    0 1px 0 rgba(0, 0, 0, .45), 0 4px 3px rgba(var(--shadow-rgb), .45), 0 20px 34px -6px rgba(var(--shadow-rgb), calc(.6 * var(--shadow-k))); }
-/* gilt fillet tooled around both boards */
-.book-board::before { content: ""; position: absolute; inset: 7px; border-radius: 4px; pointer-events: none;
-  border: 1px solid rgba(222, 178, 96, .55); box-shadow: 0 1px 0 rgba(0, 0, 0, .35), inset 0 1px 0 rgba(0, 0, 0, .3); }
-.book-corner { position: absolute; z-index: 1; width: 22px; height: 22px; pointer-events: none;
-  background: linear-gradient(135deg, #f1d58e, #c39a45 45%, #8d6a26 100%); box-shadow: inset 0 0 0 1px rgba(80, 55, 10, .5); }
-.book-corner.tl { top: 0; left: 0; border-radius: 6px 0 0 0; clip-path: polygon(0 0, 100% 0, 0 100%); }
-.book-corner.tr { top: 0; right: 0; border-radius: 0 8px 0 0; clip-path: polygon(0 0, 100% 0, 100% 100%); }
-.book-corner.bl { bottom: 0; left: 0; border-radius: 0 0 0 6px; clip-path: polygon(0 0, 100% 100%, 0 100%); }
-.book-corner.br { bottom: 0; right: 0; border-radius: 0 0 8px 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
-/* A brass stud on the board's outer corner closes the book. */
-.book-close { position: absolute; z-index: 3; top: 9px; left: 12px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
-  background: radial-gradient(circle at 38% 32%, #fff3c8 0, #e2bd6a 30%, #a57a2c 70%, #6e4f17 100%);
-  box-shadow: 0 1px 0 rgba(255, 220, 160, .25), 0 1px 2px rgba(0, 0, 0, .6), inset 0 -1px 1px rgba(0, 0, 0, .3); }
-.book-close::before, .book-close::after { content: ""; position: absolute; left: 5px; right: 5px; top: 9px; height: 2px; border-radius: 1px;
-  background: #5a3d10; box-shadow: 0 1px 0 rgba(255, 235, 180, .5); transform: rotate(45deg); }
-.book-close::after { transform: rotate(-45deg); }
-.book-close:hover { filter: brightness(1.12); }
+body[data-skin=espresso] .formula-book { --cover: #4a2a22; --cover-hi: #6c4034; --cover-lo: #2c1813; }
+body[data-skin=sage] .formula-book { --cover: #2d5a52; --cover-hi: #42786d; --cover-lo: #1b3a34; }
+/* chapter colours */
+.formula-book [data-cat=math] { --cat: #2e6bb3; }
+.formula-book [data-cat=calc] { --cat: #6a4cb0; }
+.formula-book [data-cat=phys] { --cat: #c25a26; }
+.formula-book [data-cat=chem] { --cat: #208a6c; }
+.formula-book [data-cat=climate] { --cat: #4b8b2d; }
+.formula-book [data-cat=stat] { --cat: #b23868; }
+.formula-book [data-cat=econ] { --cat: #9d7716; }
+.formula-book [data-cat=conv] { --cat: #56606e; }
+.formula-book [data-cat=const] { --cat: #a5322a; }
+.formula-book [data-cat=func] { --cat: #1f7891; }
 
-/* index tabs: cloth, staggered colours, tucked under the page block */
-.book-tabs { position: absolute; z-index: 0; top: 13px; left: 40px; right: 40px; height: 34px; display: flex; gap: 3px; }
-.book-tabs button { position: relative; flex: 1; min-width: 0; height: 34px; padding: 4px 2px 0; border: 0; border-radius: 6px 6px 0 0; cursor: pointer;
-  font: 12px/1.25 var(--book-sans); letter-spacing: .1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255, 250, 238, .92);
-  background: var(--paper-tex), var(--tab, #7a6a52); text-shadow: 0 1px 0 rgba(0, 0, 0, .35);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -10px 8px -8px rgba(0, 0, 0, .35), 0 -1px 2px rgba(0, 0, 0, .25);
-  transform: translateY(3px); transition: transform .14s ease, filter .14s ease; }
-.book-tabs button:nth-child(5n+1) { --tab: #6f5a3e; }
-.book-tabs button:nth-child(5n+2) { --tab: #4f6150; }
-.book-tabs button:nth-child(5n+3) { --tab: #5a5f6e; }
-.book-tabs button:nth-child(5n+4) { --tab: #7d4a3a; }
-.book-tabs button:nth-child(5n+5) { --tab: #6c6340; }
-.book-tabs button:hover { transform: translateY(0); filter: brightness(1.08); }
-.book-tabs button.active { z-index: 2; transform: translateY(-1px); color: var(--ink-print); text-shadow: none; font-weight: 700;
-  background: var(--paper-tex), var(--paper); box-shadow: inset 0 1px 0 #fff, 0 -1px 2px rgba(0, 0, 0, .25); }
+.book-cover { position: relative; height: 100%; padding: 12px; border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .16) 0, rgba(255, 255, 255, 0) 6px),
+    radial-gradient(ellipse 70% 50% at 25% 0%, rgba(255, 255, 255, .12), transparent 70%),
+    var(--plastic), linear-gradient(180deg, var(--cover-hi), var(--cover) 30%, var(--cover-lo));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -2px 3px rgba(0, 0, 0, .45), inset 2px 0 2px -1px rgba(255, 255, 255, .1),
+    0 1px 0 rgba(0, 0, 0, .5), 0 3px 3px rgba(var(--shadow-rgb), .45), 0 18px 32px -6px rgba(var(--shadow-rgb), calc(.6 * var(--shadow-k))); }
+.book-close { position: absolute; z-index: 3; top: 4px; left: 4px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 50%; cursor: pointer; color: #f4efe6;
+  background: radial-gradient(circle at 40% 30%, var(--cover-hi), var(--cover-lo));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 1px 2px rgba(0, 0, 0, .55); }
+.book-close svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.book-close:hover { background: radial-gradient(circle at 40% 30%, #d4604a, #9b2c1e); }
 
-.book-block { position: relative; z-index: 1; height: 100%; border-radius: 2px;
-  /* the edges of the leaves, stacked under the open pages */
-  box-shadow: 0 1px 0 #ebe1c9, 0 2px 0 #d6c8aa, 0 3px 0 #ece2c9, 0 4px 0 #cfc0a1, 0 5px 0 #e5d9bd, 0 6px 0 #c3b291,
-    -1px 0 0 #e8dcc2, -2px 0 0 #cdbf9f, 1px 0 0 #e8dcc2, 2px 0 0 #cdbf9f, 0 7px 6px rgba(0, 0, 0, .4); }
-.book-spread { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 100%; }
-/* the fold: shade sinking into the gutter, a faint ridge where the leaves meet */
-.book-spread::after { content: ""; position: absolute; z-index: 2; top: 0; bottom: 0; left: 50%; width: 3px; transform: translateX(-50%); pointer-events: none;
-  background: linear-gradient(90deg, rgba(70, 45, 20, .28), rgba(255, 250, 235, .5), rgba(70, 45, 20, .28)); }
-.book-page { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 24px 10px; overflow: hidden; }
-/* in a Hebrew book the first page is the right-hand one: the index */
-.book-index { padding-left: 30px; border-radius: 0 2px 2px 0;
-  background: linear-gradient(90deg, rgba(90, 60, 25, .26), rgba(90, 60, 25, .08) 5%, transparent 13%, transparent 93%, rgba(255, 255, 255, .22) 97%, rgba(120, 90, 50, .14)),
-    var(--paper-tex), var(--paper); }
-.book-detail { padding-right: 30px; border-radius: 2px 0 0 2px;
-  background: linear-gradient(270deg, rgba(90, 60, 25, .28), rgba(90, 60, 25, .09) 5%, transparent 13%, transparent 93%, rgba(255, 255, 255, .22) 97%, rgba(120, 90, 50, .14)),
-    url('textures/paper.png') 128px 64px / 256px, var(--paper); }
-.running-head { display: flex; justify-content: space-between; align-items: baseline; flex: none; padding-bottom: 5px; margin-bottom: 12px;
-  border-bottom: 1px solid var(--rule); font: 11.5px/1.2 var(--book-sans); letter-spacing: .6px; color: var(--ink-soft); }
-.running-head span:last-child { font-family: var(--book-serif); font-size: 12.5px; letter-spacing: 0; }
-.running-head span[dir=ltr] { font: 600 9px/1.2 Bahnschrift, 'Segoe UI', sans-serif; letter-spacing: 2px; color: #9b8a72; }
-.folio { flex: none; margin-top: 8px; text-align: center; font: 13px/1 var(--book-serif); color: var(--ink-soft); font-variant-numeric: oldstyle-nums; }
-.folio::before, .folio::after { content: "—"; margin: 0 8px; color: #b6a283; }
+.book-spread { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); height: 100%;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
+.book-page { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px 18px 12px; overflow: hidden;
+  background: var(--paper-tex), var(--page); }
+/* punched holes along the coil, and the page curving down into it */
+.book-index { border-radius: 0 6px 6px 0; padding-left: 22px;
+  background: radial-gradient(circle at 7px 50%, #3a332b 0 3.2px, rgba(0, 0, 0, .25) 3.8px, transparent 4.4px) left top / 14px 22px repeat-y,
+    linear-gradient(90deg, rgba(60, 50, 35, .16), transparent 9%), var(--paper-tex), var(--page); }
+.book-detail { border-radius: 6px 0 0 6px; padding-right: 22px;
+  background: radial-gradient(circle at 7px 50%, #3a332b 0 3.2px, rgba(0, 0, 0, .25) 3.8px, transparent 4.4px) right top / 14px 22px repeat-y,
+    linear-gradient(270deg, rgba(60, 50, 35, .16), transparent 9%), var(--paper-tex), var(--page); }
+/* the wire coil: loops that come up through the holes and over */
+.book-coil { position: relative; z-index: 2; margin: 0 -9px;
+  background:
+    radial-gradient(ellipse 50% 32% at 50% 50%, transparent 0 62%, #f3f3f0 66%, #9c9c98 76%, #555 86%, transparent 92%) center top / 100% 22px repeat-y;
+  filter: drop-shadow(0 2px 1px rgba(0, 0, 0, .45)); }
+.book-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; margin-bottom: 10px; }
+.book-title { font: 700 16px/1.2 var(--ui); color: var(--ink); }
+.book-count { font: 600 12px/1.2 var(--ui); color: var(--ink-soft); }
+.book-chapter { padding: 3px 10px; border-radius: 20px; font: 600 12px/1.3 var(--ui); color: #fff; background: var(--cat, #56606e); }
 
-/* search: a pencilled line, not a box */
-.formula-book .f-search { flex: none; display: block; margin: 0 0 8px; }
-.formula-book .f-search input { width: 100%; min-width: 0; padding: 5px 22px 4px 2px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; outline: 0;
-  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.5' fill='none' stroke='%238a7258' stroke-width='1.4'/%3E%3Cpath d='M10 10l4 4' stroke='%238a7258' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 2px center / 13px;
-  font: italic 15px var(--book-text); color: var(--ink-print); direction: rtl; text-align: right; }
-.formula-book .f-search input::placeholder { color: #a8957b; }
-.formula-book .f-search input:focus { border-bottom-color: #7b5d40; }
-.formula-book .f-search input::-webkit-search-cancel-button { filter: sepia(1); }
+/* the search box */
+.formula-book .f-search { position: relative; flex: none; display: block; margin: 0 0 10px; }
+.formula-book .f-search svg { position: absolute; right: 10px; top: 50%; width: 15px; height: 15px; transform: translateY(-50%); fill: none; stroke: #7a838d; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
+.formula-book .f-search input { width: 100%; height: 34px; padding: 0 32px 0 10px; border: 1px solid #d3cdc0; border-radius: 8px; outline: 0;
+  background: #fff; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .08); font: 14px var(--ui); color: var(--ink); direction: rtl; text-align: right; }
+.formula-book .f-search input::placeholder { color: #9aa1a8; }
+.formula-book .f-search input:focus { border-color: var(--pen); box-shadow: 0 0 0 3px rgba(31, 79, 163, .15); }
 
-/* the index: a table of contents with dotted leaders */
-.formula-book .f-list { flex: 1; min-height: 0; overflow: auto; margin: 0 -6px 0 -8px; padding: 0 6px 0 8px; list-style: none;
-  scrollbar-width: thin; scrollbar-color: #c7b38f transparent; }
-.formula-book .f-list li button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 4px 6px 5px; border-radius: 2px; cursor: pointer; }
-.formula-book .f-list li button:hover { background: rgba(190, 150, 90, .13); }
-.formula-book .f-list li button:focus-visible { outline: 1.5px solid #b98a4a; }
-.formula-book .f-list li button.selected { background: linear-gradient(90deg, transparent, rgba(238, 196, 92, .42) 4%, rgba(238, 196, 92, .42) 96%, transparent); }
-.toc-line { display: flex; align-items: baseline; gap: 6px; }
-.toc-name { min-width: 0; font: 16px/1.3 var(--book-text); color: var(--ink-print); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.leader { flex: 1; min-width: 14px; height: 0; border-bottom: 2px dotted rgba(90, 70, 45, .38); transform: translateY(-3px); }
-.toc-page { flex: none; font: 14px/1 var(--book-serif); color: var(--ink-soft); font-variant-numeric: oldstyle-nums; }
-.toc-sym { flex: none; font: italic 16px/1 var(--book-math); color: var(--accent); }
-.toc-eq { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
-  font: italic 13.5px/1.35 var(--book-math); color: #5f4e3e; unicode-bidi: isolate; }
-.toc-empty { padding: 12px 6px; font: italic 15px var(--book-text); color: var(--ink-soft); }
+/* chapters: chips, two rows, each in its own colour */
+.book-tabs { display: flex; flex-wrap: wrap; gap: 5px; flex: none; margin-bottom: 10px; }
+.book-tabs button { flex: 1 1 auto; height: 28px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--cat) 35%, #d8d2c6); border-radius: 7px; cursor: pointer;
+  font: 600 12px/1 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--cat) 80%, black); background: color-mix(in srgb, var(--cat) 8%, white); transition: background .12s, color .12s; }
+.book-tabs button:hover { background: color-mix(in srgb, var(--cat) 16%, white); }
+.book-tabs button.active { color: #fff; border-color: var(--cat); background: var(--cat); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 1px 2px rgba(0, 0, 0, .2); }
+
+/* the list */
+.formula-book .f-list { flex: 1; min-height: 0; overflow: auto; margin: 0 -6px; padding: 0 6px; list-style: none;
+  border-top: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: #c9c2b4 transparent; }
+.formula-book .f-list li { border-bottom: 1px solid var(--line); }
+.formula-book .f-list li button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 7px 10px 8px; border-radius: 6px; cursor: pointer; }
+.formula-book .f-list li button:hover { background: #f1eee6; }
+.formula-book .f-list li button:focus-visible { outline: 2px solid var(--pen); outline-offset: -2px; }
+.formula-book .f-list li button.selected { background: #e8eef8; box-shadow: inset -3px 0 0 var(--pen); }
+.toc-line { display: flex; align-items: center; gap: 8px; }
+.toc-name { flex: 1; min-width: 0; font: 600 14.5px/1.3 var(--ui); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-sym { flex: none; font: italic 16px/1 var(--book-math); color: #8a3a2a; }
+.toc-tag { flex: none; padding: 1px 7px; border-radius: 10px; font: 600 10.5px/1.5 var(--ui); color: #fff; background: var(--cat); }
+.toc-eq { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+  font: 14px/1.35 var(--book-math); color: var(--ink-soft); unicode-bidi: isolate; }
+.toc-empty { padding: 16px 6px; color: var(--ink-soft); }
 
 /* the facing page */
-.book-detail-body { flex: 1; min-height: 0; overflow: auto; padding: 0 2px 6px; scrollbar-width: thin; scrollbar-color: #c7b38f transparent; }
-.chapter-opening { padding-top: 34px; text-align: center; color: var(--ink-soft); }
-.chapter-numeral { font: 52px/1 'Times New Roman', var(--book-serif); letter-spacing: 2px; color: var(--accent); }
-.chapter-rule { width: 150px; height: 11px; margin: 14px auto 12px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 11'%3E%3Cpath d='M2 5.5H62M88 5.5H148' stroke='%23b79c72' stroke-width='1'/%3E%3Cpath d='M75 1l4.5 4.5L75 10l-4.5-4.5z' fill='%238a2a1e'/%3E%3Ccircle cx='66' cy='5.5' r='1.6' fill='%23b79c72'/%3E%3Ccircle cx='84' cy='5.5' r='1.6' fill='%23b79c72'/%3E%3C/svg%3E") center / contain no-repeat; }
-.chapter-opening h2 { margin: 0; font: 700 32px/1.15 var(--book-serif); color: #33251b; }
-.chapter-count { margin: 6px 0 0; font: italic 16px var(--book-text); }
-.chapter-how { max-width: 250px; margin: 22px auto 0; font: 15.5px/1.55 var(--book-text); color: #4d4034; }
+.book-detail-body { flex: 1; min-height: 0; overflow: auto; padding: 0 2px 6px; scrollbar-width: thin; scrollbar-color: #c9c2b4 transparent; }
+.chapter-opening { padding: 34px 12px 0; text-align: center; }
+.chapter-badge { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 12px; border-radius: 16px;
+  font: 700 26px/1 var(--ui); color: #fff; background: var(--cat); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 2px 6px rgba(0, 0, 0, .2); }
+.chapter-opening h2 { margin: 0; font: 700 26px/1.2 var(--ui); color: var(--ink); }
+.chapter-count { margin: 4px 0 0; color: var(--ink-soft); }
+.chapter-steps { max-width: 250px; margin: 24px auto 0; padding: 0; list-style: none; counter-reset: step; text-align: right; }
+.chapter-steps li { position: relative; margin: 0 0 10px; padding-right: 32px; font-size: 14px; color: #3b444e; counter-increment: step; }
+.chapter-steps li::before { content: counter(step); position: absolute; right: 0; top: -1px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  font: 700 12px/1 var(--ui); color: var(--cat); background: color-mix(in srgb, var(--cat) 12%, white); }
 
-.f-title { margin: 0 0 4px; text-align: center; font: 700 22px/1.2 var(--book-serif); color: #33251b; overflow-wrap: anywhere; }
-.formula-book .f-eq { margin: 8px 0 8px; padding: 9px 4px 8px; border-block: 3px double var(--rule); text-align: center;
-  font: 22px/1.45 var(--book-math); color: #1f1914; overflow-wrap: anywhere; text-shadow: none; }
-.f-eq-rule { height: 0; margin: 10px 0; border-top: 3px double var(--rule); }
-.f-how { margin: 4px 0 0; text-align: center; font: italic 14px/1.4 var(--book-text); color: var(--ink-soft); }
-.f-rows { margin-top: 10px; }
-.formula-book .f-row { display: grid; grid-template-columns: 16px 30px minmax(0, 1fr) minmax(96px, 42%); align-items: end; gap: 8px; padding: 4px 2px 5px; border: 0; cursor: pointer; }
-.formula-book .f-row:has(.wide) { grid-template-columns: 16px 30px minmax(0, 1fr); }
-.formula-book .f-row:has(.wide) .screen-field { grid-column: 2 / -1; }
-.formula-book .f-row input[type=radio] { appearance: none; width: 13px; height: 13px; margin: 0 0 4px; border: 1.5px solid #8b7357; border-radius: 50%; cursor: pointer; background: transparent; }
-.formula-book .f-row input[type=radio]:checked { background: radial-gradient(circle, var(--pen) 0 3px, transparent 3.5px); border-color: var(--pen); }
-.f-sym { font: italic 17px/1.3 var(--book-math); color: var(--accent); text-align: left; direction: ltr; }
-.f-label { min-width: 0; font: 15.5px/1.3 var(--book-text); color: var(--ink-print); overflow-wrap: anywhere; }
-.formula-book .f-row.target .f-label { background: linear-gradient(transparent 58%, rgba(240, 200, 84, .55) 58%, rgba(240, 200, 84, .55) 92%, transparent 92%); }
-/* fields are lines on the page; what you write appears in pen */
-.formula-book .screen-field { width: 100%; min-width: 0; padding: 2px 3px 1px; border: 0; border-bottom: 1px solid #a99677; border-radius: 0; outline: 0;
-  background: transparent; font: 17px/1.25 var(--book-math); color: var(--pen); caret-color: var(--pen); direction: ltr; text-align: left; }
-.formula-book .screen-field::placeholder { color: #b5a387; font: italic 14px var(--book-text); }
-.formula-book .screen-field:focus { border-bottom: 1.5px solid var(--pen); background: rgba(31, 61, 134, .04); }
-.formula-book .screen-field.bad { border-bottom: 1.5px dashed #a33a26; }
-.formula-book .f-row.target .screen-field { border-bottom: 3px double #8b7357; color: var(--accent); font-weight: 700; }
-.formula-book .f-row.target .screen-field::placeholder { color: var(--accent); font: 700 17px var(--book-math); }
+.f-title { margin: 2px 0 10px; font: 700 19px/1.25 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
+.formula-book .f-eq { margin: 0 0 12px; padding: 12px 10px; border-radius: 10px; text-align: center; overflow-wrap: anywhere;
+  font: 23px/1.4 var(--book-math); color: #15202b; text-shadow: none; background: #f1eee6; box-shadow: inset 0 0 0 1px #e3ddd0; }
+.f-how { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
 
-.formula-book .f-results { margin: 14px 2px 4px; padding: 6px 12px 4px; border: 1px solid var(--rule); outline: 1px solid var(--rule); outline-offset: 2px;
-  background: rgba(255, 252, 240, .45); }
-.formula-book .f-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 10px; margin: 0; padding: 5px 0 6px; border-bottom: 1px dotted var(--rule); }
-.formula-book .f-result:last-child { border-bottom: 0; }
-.f-result-label { font: 15px/1.3 var(--book-text); color: var(--ink-soft); }
-.formula-book .f-result .val { max-width: none; font: 21px/1.25 var(--book-math); color: #1d1712; text-align: left; overflow-wrap: anywhere; text-shadow: none; }
-.formula-book .f-result .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; }
-.f-waiting { margin: 4px 0; text-align: center; font: italic 14.5px var(--book-text); color: #9a8670; }
-.formula-book .f-error { margin: 4px 0; text-align: center; font: 15px var(--book-text); color: #9b3420; }
-.book-btn { padding: 3px 9px 2px; border: 1px solid #bba57f; border-radius: 2px; cursor: pointer; white-space: nowrap;
-  font: 12.5px/1.35 var(--book-sans); color: #5a4230; background: linear-gradient(#fcf7ea, #efe4cc);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 1px 1px rgba(80, 60, 30, .2); }
-.book-btn:hover { color: #33251b; background: linear-gradient(#fffbf2, #f4ead4); }
-.book-btn:active { box-shadow: inset 0 1px 2px rgba(80, 60, 30, .3); }
-.book-btn.primary { color: #fff6e6; border-color: #64201a; background: linear-gradient(#a0402f, #7d2a1f); box-shadow: inset 0 1px 0 rgba(255, 200, 170, .35), 0 1px 1px rgba(60, 20, 10, .35); }
-.book-btn.primary:hover { background: linear-gradient(#ad4a37, #883024); color: #fff; }
+/* what to work out */
+.f-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 12px; }
+.f-pick-label { width: 100%; margin-bottom: 1px; font: 600 12px/1.3 var(--ui); color: var(--ink-soft); }
+.f-pick button { display: flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 5px 10px 6px; border: 1px solid #d3cdc0; border-radius: 8px; cursor: pointer;
+  font: 12.5px/1.2 var(--ui); color: var(--ink); background: #fff; }
+.f-pick button b { font: italic 600 16px/1 var(--book-math); color: #8a3a2a; }
+.f-pick button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-pick button:hover { border-color: #b4ab9a; background: #faf8f3; }
+.f-pick button[aria-checked=true] { color: #fff; border-color: var(--pen); background: var(--pen); box-shadow: 0 1px 3px rgba(31, 79, 163, .35); }
+.f-pick button[aria-checked=true] b { color: #fff; }
 
-.entry-card { padding-top: 26px; text-align: center; }
-.entry-sym { font: italic 50px/1.1 var(--book-math); color: var(--accent); }
-.entry-title { margin: 12px 0 6px; font: 700 22px/1.25 var(--book-serif); color: #33251b; }
-.entry-value { display: inline-block; margin: 6px 0 4px; padding: 6px 12px; border-block: 3px double var(--rule); font: 18px/1.4 var(--book-math); color: #1f1914; }
+/* the values: a label, the letter, a field */
+.f-rows { display: grid; gap: 7px; }
+.formula-book .f-row { display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(110px, 46%); align-items: center; gap: 8px; padding: 0; border: 0; cursor: text; }
+.formula-book .f-row.wide { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.formula-book .f-row.wide .f-sym { display: none; }
+.f-sym { font: italic 17px/1 var(--book-math); color: #8a3a2a; text-align: center; direction: ltr; }
+.f-label { min-width: 0; font-size: 13.5px; line-height: 1.3; color: #36404a; overflow-wrap: anywhere; }
+.formula-book .screen-field { width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid #d3cdc0; border-radius: 7px; outline: 0;
+  background: #fff; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .07); font: 16px/1 var(--book-math); color: var(--ink); caret-color: var(--pen); direction: ltr; text-align: left; }
+.formula-book .screen-field::placeholder { color: #a6acb2; font: 13px var(--ui); }
+.formula-book .screen-field:focus { border-color: var(--pen); box-shadow: 0 0 0 3px rgba(31, 79, 163, .15); }
+.formula-book .screen-field.bad { border-color: #c0392b; box-shadow: 0 0 0 3px rgba(192, 57, 43, .14); }
+
+/* the answer */
+.formula-book .f-results { margin: 14px 0 0; padding: 0; border: 0; }
+.formula-book .f-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0 0 8px; padding: 10px 12px; border-radius: 10px;
+  background: linear-gradient(180deg, #edf3fc, #e3ecf9); box-shadow: inset 0 0 0 1px #c9d7ee; }
+.f-result-label { font: 600 12px/1.3 var(--ui); color: #4b5d78; }
+.formula-book .f-result .val { max-width: none; font: 600 24px/1.25 var(--book-math); color: #102a55; text-align: left; overflow-wrap: anywhere; text-shadow: none; }
+.formula-book .f-result .val i { font-weight: 400; color: #8a3a2a; }
+.formula-book .f-result .acts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.f-waiting { margin: 0; padding: 12px; border: 1px dashed #d3cdc0; border-radius: 10px; text-align: center; font-size: 13px; color: #8a9097; }
+.formula-book .f-error { margin: 0; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; color: #962f22; background: #fbecea; }
+.book-btn { padding: 4px 10px; border: 1px solid #c3cbd8; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  font: 600 12px/1.35 var(--ui); color: #24406e; background: #fff; box-shadow: 0 1px 1px rgba(0, 0, 0, .08); }
+.book-btn:hover { background: #f5f8fd; border-color: #9fb0cc; }
+.book-btn:active { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .15); }
+.book-btn.primary { color: #fff; border-color: #1a4390; background: linear-gradient(#2c5fb8, #1f4fa3); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 1px 2px rgba(0, 0, 0, .2); }
+.book-btn.primary:hover { background: linear-gradient(#3569c4, #2456ad); }
+
+.entry-card { padding-top: 30px; text-align: center; }
+.entry-sym { font: italic 48px/1.1 var(--book-math); color: #8a3a2a; }
+.entry-title { margin: 12px 0 8px; font: 700 20px/1.25 var(--ui); color: var(--ink); }
+.entry-value { display: inline-block; margin: 4px 0; padding: 10px 16px; border-radius: 10px; font: 18px/1.4 var(--book-math); color: #15202b; background: #f1eee6; }
 .entry-unit { font-style: italic; color: var(--ink-soft); }
 .entry-actions { margin-top: 18px; }
-.entry-actions .book-btn { padding: 5px 16px 4px; font-size: 13.5px; }
-.entry-note { min-height: 20px; margin: 12px 0 0; font: italic 14.5px var(--book-text); color: #4f6a3a; }
-.entry-note:not(:empty)::before { content: "✓ "; font-style: normal; }
-
-/* the silk ribbon, out over the foot of the book */
-.book-ribbon { position: absolute; z-index: 2; left: calc(50% + 2px); top: 34px; bottom: -26px; width: 7px; pointer-events: none;
-  transform: rotate(-1.4deg); transform-origin: top center;
-  background: linear-gradient(90deg, #5e0f0b, #96201a 40%, #b5342a 58%, #7d1610);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 6px), 0 100%);
-  filter: drop-shadow(1px 1px 1px rgba(0, 0, 0, .3)); }
+.entry-actions .book-btn { padding: 7px 18px; font-size: 13px; }
+.entry-note { min-height: 20px; margin: 12px 0 0; font-size: 13px; color: #2f7a43; }
+.entry-note:not(:empty)::before { content: "✓ "; }
 
 /* ======================================================================
    Tooltips: a slip torn from the calculator's own paper roll.
@@ -778,22 +810,52 @@ body[data-skin=sage] .main-keys::before, body[data-skin=sage] .sci-bank::before 
 .tip .ltr { direction: ltr; unicode-bidi: isolate; }
 
 /* ======================================================================
-   Desk picker: four material samples in the corner of the desk.
+   Looks: a card on the desk with the calculator's colours and the desk's
+   surfaces, each shown as what it is rather than as a swatch.
    ====================================================================== */
-.desk-picker { position: fixed; z-index: 50; left: 12px; bottom: 11px; display: flex; gap: 7px; padding: 5px 6px; border-radius: 15px;
-  background: rgba(20, 12, 6, .22); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35), 0 1px 0 rgba(255, 255, 255, .08);
-  opacity: .55; transition: opacity .2s ease; }
-.desk-picker:hover, .desk-picker:focus-within { opacity: 1; }
-.desk-picker button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
-  background: var(--chip) center / 120px; box-shadow: inset 0 1px 1px rgba(255, 255, 255, .35), inset 0 -2px 3px rgba(0, 0, 0, .35), 0 1px 2px rgba(0, 0, 0, .5);
-  transition: transform .12s ease; }
-.desk-picker button:hover { transform: translateY(-1px); }
-.desk-picker button[aria-pressed=true] { box-shadow: 0 0 0 2px rgba(255, 244, 220, .85), inset 0 1px 1px rgba(255, 255, 255, .35), 0 1px 3px rgba(0, 0, 0, .6); }
-.desk-picker [data-desk=walnut] { --chip: url('textures/desk-walnut.png'); }
-.desk-picker [data-desk=oak] { --chip: url('textures/desk-oak.png'); }
-.desk-picker [data-desk=leather] { --chip: url('textures/desk-leather.png'); }
-.desk-picker [data-desk=laminate] { --chip: url('textures/desk-laminate.png'); }
+.looks-btn { position: absolute; z-index: 1; left: 12px; bottom: 11px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px 0 9px;
+  border: 0; border-radius: 14px; cursor: pointer; font: 600 12.5px/1 'Segoe UI', sans-serif; color: #fbf4e6;
+  background: rgba(20, 12, 6, .38); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 -1px 2px rgba(0, 0, 0, .35), 0 1px 2px rgba(0, 0, 0, .3);
+  opacity: .75; transition: opacity .15s, background-color .15s; }
+.looks-btn:hover, .looks-btn[aria-expanded=true] { opacity: 1; background-color: rgba(20, 12, 6, .6); }
+.looks-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.looks-btn svg circle { fill: currentColor; stroke: none; }
+body[data-desk=oak] .looks-btn, body[data-desk=laminate] .looks-btn { color: #3d2e20; background-color: rgba(255, 250, 240, .45); }
+body[data-desk=oak] .looks-btn:hover, body[data-desk=laminate] .looks-btn:hover, body[data-desk=oak] .looks-btn[aria-expanded=true], body[data-desk=laminate] .looks-btn[aria-expanded=true] { background-color: rgba(255, 250, 240, .75); }
+.looks { position: absolute; z-index: 10; left: 12px; bottom: 46px; width: 318px; padding: 14px 16px 12px; border-radius: 10px; cursor: default;
+  font: 13px/1.4 'Segoe UI', sans-serif; color: #2e261f; transform-origin: 0 100%;
+  background: var(--paper-tex, none), linear-gradient(#fbf7ee, #f1e9da);
+  box-shadow: 0 0 0 1px rgba(60, 40, 20, .18), 0 2px 3px rgba(0, 0, 0, .2), 0 16px 34px -6px rgba(0, 0, 0, .5); }
+.looks h3 { margin: 0 0 8px; font: 700 12.5px/1 'Segoe UI', sans-serif; letter-spacing: .2px; color: #6b5844; }
+.looks h3 + div { margin-bottom: 14px; }
+.looks-skins, .looks-desks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.looks button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px 5px; border: 0; border-radius: 8px; cursor: pointer;
+  background: transparent; color: #3b3027; font: 12px/1.15 'Segoe UI', sans-serif; transition: background-color .12s; }
+.looks button:hover { background: rgba(120, 90, 50, .1); }
+.looks button[aria-pressed=true] { background: rgba(120, 90, 50, .16); box-shadow: inset 0 0 0 1.5px #b07a3c; font-weight: 600; }
+.looks-name { white-space: nowrap; }
+/* a calculator in miniature, in the colours of its skin */
+.mini { position: relative; display: block; width: 50px; height: 58px; border-radius: 7px 7px 4px 4px;
+  background: linear-gradient(180deg, var(--case-1), var(--case-3));
+  box-shadow: inset 0 1px 0 var(--case-hi), inset 0 -2px 2px var(--case-lo), 0 2px 0 var(--lip-2), 0 3px 4px rgba(0, 0, 0, .3); }
+.mini-screen { position: absolute; left: 6px; right: 6px; top: 6px; height: 13px; border-radius: 2px; background: var(--screen-bg);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 0 0 2px var(--bezel-2); }
+.mini-screen::after { content: ""; position: absolute; right: 4px; top: 4px; width: 14px; height: 5px; border-radius: 1px; background: var(--vfd); opacity: .9; box-shadow: 0 0 4px var(--vfd-line); }
+.mini-keys { position: absolute; left: 6px; right: 6px; top: 26px; bottom: 6px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.mini-keys b { border-radius: 2px; box-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
+.mini-keys .n { background: linear-gradient(var(--num-1), var(--num-2)); }
+.mini-keys .f { background: linear-gradient(var(--fn-1), var(--fn-2)); }
+.mini-keys .e { background: linear-gradient(var(--eq-1), var(--eq-2)); }
+.chip { display: block; width: 50px; height: 38px; border-radius: 6px; background: var(--chip) center / 260px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -2px 3px rgba(0, 0, 0, .25), 0 0 0 1px rgba(0, 0, 0, .25), 0 2px 3px rgba(0, 0, 0, .25); }
+.looks [data-desk=walnut] .chip { --chip: url('textures/desk-walnut.png'); }
+.looks [data-desk=oak] .chip { --chip: url('textures/desk-oak.png'); }
+.looks [data-desk=leather] .chip { --chip: url('textures/desk-leather.png'); background-size: 200px; }
+.looks [data-desk=laminate] .chip { --chip: url('textures/desk-laminate.png'); background-size: 160px; }
+.looks-sound { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(120, 90, 50, .2); cursor: pointer; }
+.looks-sound input { width: 15px; height: 15px; margin: 0; accent-color: #b07a3c; }
+.looks-hint { margin: 8px 0 0; font-size: 11.5px; color: #8a7663; }
 .app-version { color: rgba(255, 245, 230, .45); text-shadow: 0 1px 1px rgba(0, 0, 0, .4); }
 body[data-desk=oak] .app-version, body[data-desk=laminate] .app-version { color: rgba(60, 40, 20, .55); text-shadow: none; }
 
-@media (prefers-reduced-motion: reduce) { .tip, .desk-picker button, .book-tabs button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tip, .book-tabs button { transition: none; } }

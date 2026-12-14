@@ -131,21 +131,15 @@ const ramp = (stops, t) => {
   return stops[stops.length - 1][1];
 };
 
-/* ---------- aged ABS plastic: spark-eroded stipple, mottling, dust and fine scuffs ---------- */
+/* ---------- ABS plastic: a fine spark-eroded matte, as moulded housings have ----------
+   Tiny even pits (1–2px), a faint cloudiness from the moulding, a few specks of dust.
+   Seen up close it reads as plastic, from arm's length as a soft satin surface. */
 {
-  const S = 256, stipple = fbm(11, S, 64, 64, 2, .6), mottle = fbm(12, S, 3, 3, 3), r = rng(13);
-  const h = (x, y) => stipple(mod(x, S), mod(y, S));
-  const scuff = new Float32Array(S * S);
-  for (let n = 0; n < 26; n++) {
-    let x = r() * S, y = r() * S; const a = (r() - .5) * .9 + (r() < .5 ? 0 : Math.PI / 2), len = 10 + r() * 46, s = .25 + r() * .5;
-    for (let t = 0; t < len; t += .5) { x += Math.cos(a) * .5; y += Math.sin(a) * .5; scuff[mod(Math.round(y), S) * S + mod(Math.round(x), S)] = s; }
-  }
+  const S = 256, pits = fbm(11, S, 128, 128, 2, .55), soft = fbm(14, S, 32, 32, 2, .5), mottle = fbm(12, S, 2, 2, 3), r = rng(13);
+  const h = (x, y) => pits(mod(x, S), mod(y, S)) + soft(mod(x, S), mod(y, S)) * .08;
   const specks = new Float32Array(S * S);
-  for (let n = 0; n < 70; n++) specks[Math.floor(r() * S * S)] = -(.4 + r() * .6);
-  write('plastic.png', S, S, 2, (x, y) => {
-    let s = lit(h, x, y, 9) * .55 + mottle(x, y) * .5 + scuff[y * S + x] + specks[y * S + x];
-    return shade(clamp(s, -1, 1), .16);
-  });
+  for (let n = 0; n < 24; n++) specks[Math.floor(r() * S * S)] = -(.35 + r() * .4);
+  write('plastic.png', S, S, 2, (x, y) => shade(clamp(lit(h, x, y, 4) * .6 + mottle(x, y) * .3 + specks[y * S + x], -1, 1), .075));
 }
 
 /* ---------- brushed aluminium: long streaks, every row its own ---------- */
@@ -180,64 +174,69 @@ function leatherHeight(seed, S, cells) {
   write('leather.png', S, S, 2, (x, y) => shade(lit(h, x, y, 6), .5));
 }
 
-/* ---------- desks ---------- */
-function plankFloor(name, S, seed, palette, opts) {
-  const planks = opts.planks, ph = S / planks, r = rng(seed);
-  const rows = Array.from({ length: planks }, (_, i) => {
-    const j1 = r() * S, len = S * (.38 + r() * .26);
-    // Each board: where the heart of the log lies (the centre of its growth rings), how tight they are.
-    const board = () => ({ cx: r(), cy: -.6 + r() * 2.2, stretch: .09 + r() * .08, spacing: 7 + r() * 6, seed: Math.floor(r() * 1e6) });
-    return { j1, len, tone: [(r() - .5) * opts.toneVar, (r() - .5) * opts.toneVar], boards: [board(), board()] };
-  });
-  const cache = new Map();
-  const noiseOf = s => {
-    if (!cache.has(s)) cache.set(s, { warp: fbm(s, S, 4, 1, 4, .5, ph), wave: fbm(s + 1, S, 9, 2, 3, .5, ph),
-      figure: fbm(s + 2, S, 3, 1, 3, .5, ph), pores: fbm(s + 3, S, 2, 48, 2, .5, ph), fleck: fbm(s + 4, S, 40, 6, 2, .5, ph) });
-    return cache.get(s);
-  };
+/* ---------- desks ----------
+   A solid tabletop: a few wide boards glued edge to edge, running the length of the
+   desk. Flat-sawn faces show long cathedral arches around a heart that lies outside
+   the board; the rings are uneven, each a soft earlywood fading into a crisp dark
+   latewood line; pores are short dark dashes along the grain. Tiles both ways: the
+   arches use a periodic distance across the tile, the boards stack to its height. */
+function tabletop(name, S, seed, palette, o) {
+  const r = rng(seed), n = o.boards, bh = S / n;
+  const boards = Array.from({ length: n }, () => ({
+    cx: r() * S, cy: (r() < .5 ? -1 : 1) * (.5 + r() * .9) * bh + bh / 2,
+    stretch: o.stretch * (.7 + r() * .6), spacing: o.spacing * (.8 + r() * .45),
+    tone: (r() - .5) * o.toneVar, warm: (r() - .5) * o.warmVar, ph: [r() * 6.28, r() * 6.28, r() * 6.28]
+  }));
+  const warp = fbm(seed + 1, S, 3, 3, 4, .5), wave = fbm(seed + 2, S, 10, 14, 3, .5);
+  const figure = fbm(seed + 3, S, 2, 5, 3, .55), streak = fbm(seed + 4, S, 2, 70, 3, .5);
+  const pores = fbm(seed + 5, S, 5, 200, 2, .5), fine = fbm(seed + 6, S, 24, 300, 1, .5), r2 = rng(seed + 7);
   write(name, S, S, 3, (x, y) => {
-    const i = Math.floor(y / ph), row = rows[i], ly = y - i * ph;
-    const u = mod(x - row.j1, S), seg = u < row.len ? 0 : 1;
-    const b = row.boards[seg], g = noiseOf(b.seed), segLen = seg ? S - row.len : row.len, su = seg ? u - row.len : u;
-    // Flat-sawn grain: long elliptical growth rings around the heart, bent by slow warps.
-    const dx = (su - b.cx * segLen) * b.stretch, dy = ly - b.cy * ph;
-    const dist = Math.sqrt(dx * dx + dy * dy) + g.warp(x, ly) * opts.warp * 9 + g.wave(x, ly) * 1.1;
-    const ringPos = dist / b.spacing + g.figure(x, ly * .5) * .6;
-    const ring = Math.pow(.5 + .5 * Math.cos(ringPos * Math.PI * 2), opts.ringSharp);
-    const late = smooth(.55, 1, fract(ringPos)) * .5;
-    const pores = g.pores(x, ly) + g.fleck(x, ly) * .5;
-    let t = .55 + row.tone[seg] + g.figure(x, ly) * opts.figure - ring * opts.ringDepth - late * opts.ringDepth * .6 + pores * opts.pore;
-    const j1 = row.j1, j2 = row.j1 + row.len;
-    // Seams: the long edges of the planks and their end joints, slightly bevelled.
-    const edge = Math.min(ly, ph - ly);
-    const jd = Math.min(...[j1, j2].map(j => Math.min(Math.abs(x - mod(j, S)), S - Math.abs(x - mod(j, S)))));
-    if (edge < 1.2) t -= .38; else if (edge < 2.4) t += ly < ph / 2 ? .06 : -.08;
-    if (jd < 1) t -= .3; else if (jd < 2) t -= .06;
-    return ramp(palette, t);
+    const i = Math.floor(y / bh), b = boards[i], v = y - i * bh;
+    // periodic stand-in for (x - cx): repeats every tile width
+    const dx = S / Math.PI * Math.sin(Math.PI * (x - b.cx) / S) * b.stretch;
+    const dy = v - b.cy;
+    const D = Math.sqrt(dx * dx + dy * dy) + warp(x, y) * o.warp + wave(x, y) * .55;
+    // uneven rings: the spacing drifts from one ring to the next
+    let ring = D / b.spacing;
+    ring += .28 * Math.sin(ring * .61 + b.ph[0]) + .16 * Math.sin(ring * 1.73 + b.ph[1]) + .08 * Math.sin(ring * 3.1 + b.ph[2]);
+    const f = fract(ring);
+    const late = smooth(o.lateFrom, .93, f) * (1 - smooth(.95, 1, f));        // dark latewood, ending sharply
+    const early = o.ringPorous ? smooth(.12, 0, f) : 0;                         // oak: a band of open pores
+    const pore = smooth(o.poreLo, o.poreHi, pores(x, y)) * (1 + early * 2.2);
+    let t = .56 + b.tone + figure(x, y) * o.figure + streak(x, y) * o.streak + fine(x, y) * .05
+      - late * o.ringDepth - pore * o.pore + (r2() - .5) * .025;
+    // the glue line between boards, with a hair of light along its lower lip
+    if (v < 1) t -= .16; else if (v < 2) t += .03;
+    const c = ramp(palette, t);
+    return [c[0] * (1 + b.warm), c[1], c[2] * (1 - b.warm)];
   });
 }
-plankFloor('desk-walnut.png', 768, 51, [[0, hex('#24150d')], [.3, hex('#3f2617')], [.5, hex('#5c3a24')], [.7, hex('#7a5034')], [1, hex('#9a6a45')]],
-  { planks: 4, toneVar: .16, warp: 1.2, figure: .16, ringSharp: 4, ringDepth: .15, pore: .17 });
-plankFloor('desk-oak.png', 768, 61, [[0, hex('#7a5532')], [.35, hex('#a37a4e')], [.55, hex('#c09866')], [.75, hex('#d4b183')], [1, hex('#e6c99d')]],
-  { planks: 5, toneVar: .12, warp: 1, figure: .12, ringSharp: 5, ringDepth: .17, pore: .22 });
+tabletop('desk-walnut.png', 768, 157,
+  [[0, hex('#1c100a')], [.28, hex('#32200f')], [.45, hex('#4a2f1c')], [.6, hex('#5f3e27')], [.78, hex('#7a5236')], [1, hex('#946a49')]],
+  { boards: 3, stretch: .62, spacing: 6.5, warp: 16, toneVar: .08, warmVar: .05, figure: .15, streak: .1,
+    lateFrom: .6, ringDepth: .2, poreLo: .28, poreHi: .5, pore: .13, ringPorous: false });
+tabletop('desk-oak.png', 768, 161,
+  [[0, hex('#6d4a2a')], [.3, hex('#94693f')], [.48, hex('#b48659')], [.62, hex('#c69b6c')], [.8, hex('#d6b083')], [1, hex('#e5c69c')]],
+  { boards: 3, stretch: .38, spacing: 9, warp: 12, toneVar: .07, warmVar: .04, figure: .1, streak: .09,
+    lateFrom: .55, ringDepth: .19, poreLo: .3, poreHi: .52, pore: .16, ringPorous: true });
 {
   // Green leather blotter: tanned hide with a deep grain and a soft sheen.
-  const S = 512, h = leatherHeight(71, S, 40), tone = fbm(72, S, 3, 3, 4), spot = fbm(73, S, 12, 12, 3);
-  const pal = [[0, hex('#12241b')], [.4, hex('#1f3a2b')], [.65, hex('#2c4d3a')], [1, hex('#4a6c55')]];
-  write('desk-leather.png', S, S, 3, (x, y) => ramp(pal, .48 + tone(x, y) * .3 + spot(x, y) * .1 + lit(h, x, y, 6) * .2));
+  const S = 512, h = leatherHeight(71, S, 64), tone = fbm(72, S, 3, 3, 4), spot = fbm(73, S, 12, 12, 3);
+  const pal = [[0, hex('#0f1f17')], [.4, hex('#1b3427')], [.62, hex('#274634')], [1, hex('#40624c')]];
+  write('desk-leather.png', S, S, 3, (x, y) => ramp(pal, .5 + tone(x, y) * .22 + spot(x, y) * .06 + lit(h, x, y, 7) * .16));
 }
 {
   // Speckled laminate (an old office desk top): warm grey with flecks of three colours.
   const S = 384, r = rng(81), m = fbm(82, S, 4, 4, 4), fine = fbm(83, S, 64, 64, 2);
   const flecks = new Map();
   const cols = [hex('#6f665b'), hex('#f3ede2'), hex('#a3876a')];
-  for (let n = 0; n < 2600; n++) {
-    const x = Math.floor(r() * S), y = Math.floor(r() * S), c = cols[Math.floor(r() * 3)], s = r() < .2 ? 2 : 1, a = .35 + r() * .5;
+  for (let n = 0; n < 1700; n++) {
+    const x = Math.floor(r() * S), y = Math.floor(r() * S), c = cols[Math.floor(r() * 3)], s = r() < .12 ? 2 : 1, a = .2 + r() * .35;
     for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) flecks.set(mod(y + dy, S) * S + mod(x + dx, S), [c, a]);
   }
   const base = hex('#cfc5b4');
   write('desk-laminate.png', S, S, 3, (x, y) => {
-    const t = m(x, y) * 12 + fine(x, y) * 5;
+    const t = m(x, y) * 7 + fine(x, y) * 3;
     let c = base.map(v => v + t);
     const f = flecks.get(y * S + x);
     if (f) c = c.map((v, j) => mix(v, f[0][j], f[1]));

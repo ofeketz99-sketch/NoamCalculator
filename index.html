@@ -10,8 +10,16 @@
 </head>
 <body data-skin="ivory" data-desk="walnut">
   <div class="viewport" id="viewport">
-    <div class="desk" id="desk" aria-hidden="true"></div>
-    <div class="desk-light" aria-hidden="true"></div>
+    <div class="desk" id="desk">
+      <div class="desk-tex" id="desk-tex" aria-hidden="true"></div>
+      <div class="desk-light" aria-hidden="true"></div>
+      <div class="desk-tools">
+        <button type="button" id="desk-min" title="מזעור" aria-label="מזעור"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5h7"/></svg></button>
+        <button type="button" id="desk-close" title="סגירה" aria-label="סגירה"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+      </div>
+      <button type="button" class="looks-btn" id="looks-btn" title="מראה: צבע המחשבון ומשטח השולחן" aria-expanded="false" aria-controls="looks"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5a7.5 7.5 0 1 0 0 15c1.2 0 1.8-.8 1.8-1.7 0-1.1-.9-1.4-.9-2.3 0-.9.8-1.5 1.8-1.5h1.6c2 0 3.2-1.4 3.2-3.3C17.5 5.6 14.2 2.5 10 2.5z"/><circle cx="6.3" cy="9.2" r="1.2"/><circle cx="8.6" cy="5.9" r="1.2"/><circle cx="12.6" cy="6.2" r="1.2"/></svg><span>מראה</span></button>
+      <i class="desk-grip" id="desk-grip" title="גרירה משנה את גודל השולחן" aria-hidden="true"></i>
+    </div>
     <div class="stage" id="stage">
       <section class="sci-module" id="sci-module" aria-label="מקשים מדעיים" hidden>
         <div class="module-case">
@@ -116,10 +124,6 @@
               <div class="switch-labels"><span>F</span><span>4</span><span>2</span><span>0</span></div>
               <div class="switch-slot"><div class="switch-knob"></div></div>
             </div>
-            <div class="switch wide skin-switch" id="skin-switch" data-values="ivory,espresso,mocha,sage" title="צבע המחשבון">
-              <div class="switch-labels"><span class="swatch" data-skin="ivory"></span><span class="swatch" data-skin="espresso"></span><span class="swatch" data-skin="mocha"></span><span class="swatch" data-skin="sage"></span></div>
-              <div class="switch-slot"><div class="switch-knob"></div></div>
-            </div>
             <div class="switch" id="note-switch" data-values="off,on" title="מחברת">
               <div class="switch-labels"><span></span><span>NOTE</span></div>
               <div class="switch-slot"><div class="switch-knob"></div></div>
@@ -210,40 +214,38 @@
         </div>
       </aside>
       <aside class="formula-book" id="formula-book" hidden aria-label="ספר נוסחאות">
-        <div class="book-board">
-          <i class="book-corner tl" aria-hidden="true"></i><i class="book-corner tr" aria-hidden="true"></i><i class="book-corner bl" aria-hidden="true"></i><i class="book-corner br" aria-hidden="true"></i>
-          <button type="button" class="book-close" id="book-close" aria-label="סגירת ספר הנוסחאות" title="סגירת הספר"></button>
-          <nav class="book-tabs" id="book-tabs" dir="rtl" aria-label="פרקים"></nav>
-          <div class="book-block">
-            <div class="book-spread" dir="rtl">
-              <section class="book-page book-index">
-                <header class="running-head"><span>ספר נוסחאות</span><span id="book-index-head">תוכן</span></header>
-                <div class="f-search"><input type="search" id="f-query" placeholder="חיפוש נוסחה, קבוע או פונקציה" aria-label="חיפוש בספר" autocomplete="off" spellcheck="false"></div>
-                <ul class="f-list" id="f-list"></ul>
-                <footer class="folio" id="folio-index">1</footer>
-              </section>
-              <section class="book-page book-detail">
-                <header class="running-head"><span id="book-chapter">נוסחה</span><span dir="ltr">NOAM · REFERENCE</span></header>
-                <div class="book-detail-body" id="book-detail"></div>
-                <footer class="folio" id="folio-detail">2</footer>
-              </section>
-            </div>
+        <div class="book-cover">
+          <button type="button" class="book-close" id="book-close" aria-label="סגירת ספר הנוסחאות" title="סגירת הספר"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+          <div class="book-spread" dir="rtl">
+            <section class="book-page book-index">
+              <header class="book-head"><span class="book-title">ספר נוסחאות</span><span class="book-count" id="book-index-head">מתמטיקה</span></header>
+              <div class="f-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4 4"/></svg><input type="search" id="f-query" placeholder="חיפוש נוסחה, קבוע או פונקציה" aria-label="חיפוש בספר" autocomplete="off" spellcheck="false"></div>
+              <nav class="book-tabs" id="book-tabs" role="tablist" aria-label="פרקים"></nav>
+              <ul class="f-list" id="f-list"></ul>
+            </section>
+            <i class="book-coil" aria-hidden="true"></i>
+            <section class="book-page book-detail">
+              <header class="book-head"><span class="book-chapter" id="book-chapter">נוסחה</span></header>
+              <div class="book-detail-body" id="book-detail"></div>
+            </section>
           </div>
-          <i class="book-ribbon" aria-hidden="true"></i>
         </div>
       </aside>
     </div>
-    <div class="desk-picker" id="desk-picker" role="group" aria-label="משטח השולחן">
-      <button type="button" data-desk="walnut" title="שולחן עץ אגוז" aria-pressed="false"></button>
-      <button type="button" data-desk="oak" title="שולחן עץ אלון" aria-pressed="false"></button>
-      <button type="button" data-desk="leather" title="משטח כתיבה מעור" aria-pressed="false"></button>
-      <button type="button" data-desk="laminate" title="פורמייקה משרדית ישנה" aria-pressed="false"></button>
+    <div class="looks" id="looks" role="dialog" aria-label="מראה" dir="rtl" hidden>
+      <h3>צבע המחשבון</h3>
+      <div class="looks-skins"><button type="button" data-skin="ivory" aria-pressed="false"><span class="mini" data-preview="ivory" aria-hidden="true"><i class="mini-screen"></i><i class="mini-keys"><b class="n"></b><b class="n"></b><b class="f"></b><b class="n"></b><b class="n"></b><b class="e"></b></i></span><span class="looks-name">שנהב</span></button><button type="button" data-skin="espresso" aria-pressed="false"><span class="mini" data-preview="espresso" aria-hidden="true"><i class="mini-screen"></i><i class="mini-keys"><b class="n"></b><b class="n"></b><b class="f"></b><b class="n"></b><b class="n"></b><b class="e"></b></i></span><span class="looks-name">אספרסו</span></button><button type="button" data-skin="mocha" aria-pressed="false"><span class="mini" data-preview="mocha" aria-hidden="true"><i class="mini-screen"></i><i class="mini-keys"><b class="n"></b><b class="n"></b><b class="f"></b><b class="n"></b><b class="n"></b><b class="e"></b></i></span><span class="looks-name">מוקה</span></button><button type="button" data-skin="sage" aria-pressed="false"><span class="mini" data-preview="sage" aria-hidden="true"><i class="mini-screen"></i><i class="mini-keys"><b class="n"></b><b class="n"></b><b class="f"></b><b class="n"></b><b class="n"></b><b class="e"></b></i></span><span class="looks-name">מנטה</span></button></div>
+      <h3>משטח השולחן</h3>
+      <div class="looks-desks"><button type="button" data-desk="walnut" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">אגוז</span></button><button type="button" data-desk="oak" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">אלון</span></button><button type="button" data-desk="leather" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">עור ירוק</span></button><button type="button" data-desk="laminate" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">פורמייקה</span></button></div>
+      <label class="looks-sound"><input type="checkbox" id="looks-sound"> צלילי מקשים ותנועה</label>
+      <p class="looks-hint">גוררים את השולחן כדי להזיז אותו, ואת הפינה כדי לשנות גודל.</p>
     </div>
     <div class="tip" id="tip" role="tooltip" aria-hidden="true"></div>
   </div>
   <script src="engine.js"></script>
   <script src="formulas.js"></script>
   <script src="notebook.js"></script>
+  <script src="window-layout.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

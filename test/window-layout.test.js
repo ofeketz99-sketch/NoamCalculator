@@ -1,77 +1,46 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { planWindow, stepBounds } = require('../window-layout');
+const { planFrame, containFrame } = require('../window-layout');
 
-const area = { x: 0, y: 0, width: 1920, height: 1040 };
-const minSize = [420, 480];
-const before = { x: 600, y: 100, width: 716, height: 740 };
-const content = { x: 608, y: 131, width: 700, height: 700 };
-const plan = (layout, overrides = {}) => planWindow({ before, content, area, minSize, layout, ...overrides });
-const base = { width: 700, height: 700, anchorX: 350, previousAnchorX: 350, preferredScale: 1 };
+const area = { w: 1920, h: 1040 };
+const layout = { width: 700, height: 680 };
 
-test('right-hand notebook grows the window without moving the calculator', () => {
-  assert.deepEqual(plan({ ...base, width: 1200 }), { x: 600, y: 100, width: 1216, height: 740 });
+test('at start-up the desk stands a little above the middle of the display', () => {
+  const f = planFrame({ frame: null, area, layout });
+  assert.equal(f.x, 610);
+  assert.equal(f.y, Math.round((1040 - 680) * .42));
+  assert.deepEqual([f.w, f.h, f.s], [700, 680, 1]);
 });
-test('left-hand panel grows left while keeping the calculator anchored', () => {
-  assert.deepEqual(plan({ ...base, width: 1100, anchorX: 750 }), { x: 200, y: 100, width: 1116, height: 740 });
-});
-test('a smaller user-selected scale persists across a mode change', () => {
-  const actual = plan({ ...base, width: 1200, preferredScale: 0.75 });
-  assert.equal(actual.width, 916);
-  assert.equal(actual.height, 565);
-});
-test('large content fits a secondary monitor with negative coordinates', () => {
-  const small = { x: -1280, y: 40, width: 1280, height: 700 };
-  const actual = plan({ ...base, width: 1700, height: 1000 }, { area: small });
-  assert.ok(actual.x >= small.x && actual.x + actual.width <= small.x + small.width);
-  assert.ok(actual.y >= small.y && actual.y + actual.height <= small.y + small.height);
-  assert.ok(Math.abs((actual.width - 16) / 1700 - (actual.height - 40) / 1000) < 0.002);
-});
-test('closing a panel returns to the compact rectangle', () => {
-  const expanded = { x: 200, y: 100, width: 1116, height: 740 };
-  const actual = plan({ ...base, previousAnchorX: 750 }, { before: expanded, content: { ...content, width: 1100 } });
-  assert.deepEqual(actual, before);
-});
-test('startup centers on the original window and stays inside the work area', () => {
-  const actual = plan({ ...base, previousAnchorX: null, width: 1200 });
-  assert.equal(actual.x, 350);
-  assert.equal(actual.y, 100);
-});
-
-
-test('vertical expansion preserves the content anchor unless it reaches the work-area edge', () => {
-  const actual = plan({ ...base, height: 900, anchorY: 18, previousAnchorY: 18 });
-  assert.equal(actual.y, 100);
-  assert.equal(actual.height, 940);
-  const limited = plan({ ...base, height: 1000, anchorY: 18, previousAnchorY: 18 });
-  assert.equal(limited.y, 0);
-  assert.equal(limited.height, 1040);
-});
-
 test('a unit docking on the right keeps the right edge and grows to the left', () => {
-  const actual = plan({ width: 1200, height: 700, keep: 'right', preferredScale: 1 });
-  assert.equal(actual.x + actual.width, before.x + before.width);
-  assert.equal(actual.width, 1216);
-  assert.equal(actual.y, before.y);
+  const frame = { x: 900, y: 100, w: 700, h: 680 };
+  const f = planFrame({ frame, area, layout: { width: 1500, height: 680 }, keep: 'right' });
+  assert.equal(f.x + f.w, 1600);
+  assert.equal(f.y, 100);
 });
 test('the scientific unit keeps the left edge and grows to the right', () => {
-  const actual = plan({ width: 1100, height: 700, keep: 'left', preferredScale: 1 });
-  assert.equal(actual.x, before.x);
-  assert.equal(actual.width, 1116);
+  const frame = { x: 300, y: 100, w: 700, h: 680 };
+  const f = planFrame({ frame, area, layout: { width: 1100, height: 680 }, keep: 'left' });
+  assert.equal(f.x, 300);
+  assert.equal(f.w, 1100);
 });
-test('a kept edge still gives way at the edge of the work area', () => {
-  const nearLeft = { ...before, x: 100 };
-  const actual = plan({ width: 1200, height: 700, keep: 'right', preferredScale: 1 }, { before: nearLeft });
-  assert.equal(actual.x, 0);
+test('a kept edge gives way at the edge of the display', () => {
+  const frame = { x: 100, y: 100, w: 700, h: 680 };
+  const f = planFrame({ frame, area, layout: { width: 1500, height: 680 }, keep: 'right' });
+  assert.equal(f.x, 0);
+  const low = planFrame({ frame: { x: 0, y: 600, w: 700, h: 400 }, area, layout: { width: 700, height: 680 }, keep: 'left' });
+  assert.equal(low.y + low.h, 1040, 'growing down past the bottom moves the desk up');
 });
-test('stepping a planned change never moves the edge that stays', () => {
-  const from = { x: 600, y: 100, width: 716, height: 740 }, to = { x: 100, y: 100, width: 1216, height: 740 };
-  for (let i = 0; i <= 20; i++) {
-    const b = stepBounds(from, to, i / 20);
-    assert.equal(b.x + b.width, 1316, 'right edge fixed at step ' + i);
-    assert.equal(b.y, 100);
-  }
-  assert.deepEqual(stepBounds(from, to, 0), from);
-  assert.deepEqual(stepBounds(from, to, 1), to);
-  assert.deepEqual(stepBounds(from, to, 7), to, 'progress is clamped');
+test('too big for the display: everything is scaled down to fit', () => {
+  const f = planFrame({ frame: null, area: { w: 1280, h: 700 }, layout: { width: 2400, height: 700 } });
+  assert.equal(f.w, 1280);
+  assert.ok(Math.abs(f.s - 1280 / 2400) < 1e-9);
+  assert.ok(f.h <= 700);
+});
+test('a smaller size chosen by the user is kept', () => {
+  const f = planFrame({ frame: null, area, layout, preferredScale: .75 });
+  assert.equal(f.s, .75);
+  assert.equal(f.w, 525);
+});
+test('a desk moved past the edge is kept on the display', () => {
+  assert.deepEqual(containFrame({ x: -50, y: 900, w: 700, h: 680 }, area), { x: 0, y: 360, w: 700, h: 680 });
 });
