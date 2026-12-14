@@ -909,7 +909,7 @@
   function formatNumber(v, decimals = 'F', notation = 'NORM') {
     if (Number.isNaN(v)) return 'Error';
     if (!isNum(v)) return v > 0 ? '∞' : '-∞';
-    if (notation === 'SCI' || notation === 'ENG') return formatExponent(v, decimals, notation === 'ENG');
+    if (notation === 'SCI') return formatExponent(v, decimals);
     if (v === 0) return '0';
     const exp = Math.floor(Math.log10(Math.abs(v)));
     const fixed = decimals !== 'F';
@@ -931,18 +931,15 @@
   }
 
   /* Exponent notation: a mantissa and a power of ten, written mᴇn. With F the mantissa keeps
-     the digits it needs (up to 10 places); otherwise exactly that many places. ENG keeps the
-     power a multiple of three (kilo, mega, milli…), so the mantissa runs from 1 to 999. */
-  function formatExponent(v, decimals, eng) {
+     the digits it needs (up to 10 places); otherwise exactly that many places. */
+  function formatExponent(v, decimals) {
     const fixed = decimals !== 'F', places = fixed ? Number(decimals) : 10;
     if (v === 0) return (fixed && places ? '0.' + '0'.repeat(places) : '0') + 'ᴇ0';
     let e = Math.floor(Math.log10(Math.abs(v)));
-    if (eng) e = Math.floor(e / 3) * 3;
     let m = v / 10 ** e;
     // rounding can carry the mantissa to the next power: 9.999 → 10.00
     let text = m.toFixed(places);
-    const limit = eng ? 1000 : 10;
-    if (Math.abs(Number(text)) >= limit) { e += eng ? 3 : 1; m = v / 10 ** e; text = m.toFixed(places); }
+    if (Math.abs(Number(text)) >= 10) { e += 1; m = v / 10 ** e; text = m.toFixed(places); }
     if (!fixed && text.includes('.')) text = text.replace(/\.?0+$/, '');
     if (/^-0(\.0*)?$/.test(text)) text = text.slice(1);
     return `${text}ᴇ${e}`;
@@ -1018,7 +1015,7 @@
       this.memory = 0;
       this.history = [];
       this.decimals = 'F';
-      this.notation = 'NORM';   // NORM, SCI or ENG
+      this.notation = 'NORM';   // NORM or SCI
       this.undoStack = []; this.redoStack = []; this.actions = [];
       this.clearAll();
     }

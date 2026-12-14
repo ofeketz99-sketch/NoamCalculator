@@ -203,13 +203,12 @@ test('climate sheet formulas solve, also at photon-energy scales', () => {
   close(layers.run({ z: 48, T0: 15 }, e)[0].value, 19.8);
 });
 
-test('scientific and engineering notation, with places after the point', () => {
+test('scientific notation, with places after the point', () => {
   assert.equal(formatNumber(5446939040, '2', 'SCI'), '5.45ᴇ9');
   assert.equal(formatNumber(5446939040, 'F', 'SCI'), '5.44693904ᴇ9');
   assert.equal(formatNumber(0.000123, '4', 'SCI'), '1.2300ᴇ-4');
   assert.equal(formatNumber(9.999, '2', 'SCI'), '1.00ᴇ1');
-  assert.equal(formatNumber(-0.00042, 'F', 'ENG'), '-420ᴇ-6');
-  assert.equal(formatNumber(999999, '1', 'ENG'), '1.0ᴇ6');
+  assert.equal(formatNumber(-0.00042, 'F', 'SCI'), '-4.2ᴇ-4');
   assert.equal(formatNumber(12, 'F', 'NORM'), '12');
   const ed = new Editor(new Engine());
   ed.notation = 'SCI'; ed.decimals = '2';

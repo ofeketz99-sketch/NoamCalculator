@@ -23,7 +23,7 @@
     engine.angle = saved.angle === 'RAD' ? 'RAD' : 'DEG';
     engine.ans = Number(saved.ans) || 0;
     editor.decimals = saved.decimals || 'F';
-    if (['NORM', 'SCI', 'ENG'].includes(saved.notation)) editor.notation = saved.notation;
+    if (['NORM', 'SCI'].includes(saved.notation)) editor.notation = saved.notation;
     editor.memory = Number(saved.memory) || 0;
     editor.history = Array.isArray(saved.history) ? saved.history : [];
     (saved.vars || []).forEach(([k, v]) => engine.vars.set(k, Number(v)));
@@ -187,7 +187,6 @@
     $('ann-fix').textContent = editor.decimals === 'F' ? 'FIX' : `FIX ${editor.decimals}`;
     $('ann-fix').classList.toggle('on', editor.decimals !== 'F');
     $('ann-sci').classList.toggle('on', ui.sci);
-    $('ann-not').textContent = editor.notation === 'ENG' ? 'ENG' : 'EXP';   // SCI is already the function unit's mark
     $('ann-not').classList.toggle('on', editor.notation !== 'NORM');
     renderSwitch($('angle-switch'), engine.angle);
     renderSwitch($('fix-switch'), editor.decimals);
@@ -1418,15 +1417,43 @@
     }
     return ui.forms[i];
   }
-  const prettyEq = s => s.replace(/\^2(?![\d.])/g, '²').replace(/\^3(?![\d.])/g, '³').replace(/\*/g, '·').replace(/ - /g, ' − ');
+  /* Set an equation the way a textbook prints it: letters in italic with their indices
+     lowered (y2 → y₂, k_e → kₑ), function names upright, powers raised. Letters that are the
+     formula's own variables carry data-v, so a click on one picks it as the unknown. */
+  const UPRIGHT = new Set(['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'log', 'ln', 'exp', 'sqrt', 'abs', 'min', 'max']);
+  const TOKEN = /\^(\((?:[^()]|\([^()]*\))*\)|-?[\w.]+)|([A-Za-zα-ωΑ-Ωℎ][\wα-ωΑ-Ω₀-₉]*)|( - )|(\*)|([\s\S])/g;
+  function typeset(src, vars = null) {
+    let out = '';
+    for (const m of String(src).matchAll(TOKEN)) {
+      const [, sup, word, minus, times, ch] = m;
+      if (sup !== undefined) out += `<sup>${typeset(sup.startsWith('(') ? sup.slice(1, -1) : sup, vars)}</sup>`;
+      else if (word !== undefined) {
+        if (UPRIGHT.has(word)) { out += `<span class="fn">${word}</span>`; continue; }
+        const [, base, sub] = word.match(/^(.+?)_(.+)$/) || word.match(/^(.*[^\d])(\d+)$/) || [, word, ''];
+        const body = `${esc(base)}${sub ? `<sub>${esc(sub)}</sub>` : ''}`;
+        out += vars && vars.has(word) ? `<i class="v" data-v="${esc(word)}">${body}</i>` : `<i>${body}</i>`;
+      }
+      else if (minus) out += ' − ';
+      else if (times) out += '·';
+      else out += esc(ch);
+    }
+    return out;
+  }
   const catIndex = id => CATEGORIES.findIndex(c => c.id === id);
+  // Every formula has a number, chapter.position, as in a printed book: 3.12 is the twelfth formula of chapter 3.
+  const FORMULA_NO = (() => { const seen = {}; return FORMULAS.map(f => `${catIndex(f.cat) + 1}.${seen[f.cat] = (seen[f.cat] || 0) + 1}`); })();
+  function mark(text, q) {
+    if (!q) return esc(text);
+    const at = text.toLowerCase().indexOf(q);
+    return at < 0 ? esc(text) : esc(text.slice(0, at)) + `<mark>${esc(text.slice(at, at + q.length))}</mark>` + esc(text.slice(at + q.length));
+  }
   const catName = id => CATEGORIES[catIndex(id)].name;
   const entriesOf = cat => cat === 'const' ? CONSTANT_LIST : cat === 'func' ? FUNCTION_LIST : FORMULAS.filter(f => f.cat === cat);
   function renderFormulas() {
     $('f-query').value = ui.formulaQuery;
     $('book-tabs').innerHTML = CATEGORIES.map(c => {
       const on = c.id === ui.formulaCat && !ui.formulaQuery;
-      return `<button type="button" role="tab" data-cat="${c.id}" aria-selected="${on}" class="${on ? 'active' : ''}">${esc(c.name)}</button>`;
+      return `<button type="button" role="tab" data-cat="${c.id}" aria-selected="${on}" class="${on ? 'active' : ''}"><span class="tab-n">${catIndex(c.id) + 1}</span>${esc(c.name)}</button>`;
     }).join('');
     renderFormulaList();
     renderQuick();
@@ -1440,12 +1467,12 @@
     if (!el) return;
     const chip = name => {
       const i = FORMULAS.findIndex(f => f.name === name);
-      return i < 0 ? '' : `<button type="button" class="q-chip${ui.formula === i ? ' on' : ''}" data-formula="${i}" title="${esc(name)}">${esc(name)}</button>`;
+      return i < 0 ? '' : `<button type="button" class="q-chip${ui.formula === i ? ' on' : ''}" data-formula="${i}" title="${FORMULA_NO[i]}  ${esc(name)}">${esc(name)}</button>`;
     };
     const favs = ui.favs.map(chip).join('');
     const recent = ui.recent.filter(n => !ui.favs.includes(n)).map(chip).join('');
-    el.innerHTML = `<div class="q-row"><span class="q-label" title="מועדפים">★</span><div class="q-chips">${favs || '<span class="q-empty">לוחצים ☆ ליד שם של נוסחה כדי להוסיף אותה לכאן</span>'}</div></div>
-      <div class="q-row"><span class="q-label" title="נפתחו לאחרונה">↺</span><div class="q-chips">${recent || '<span class="q-empty">נוסחאות שתפתחו יופיעו כאן</span>'}</div></div>`;
+    el.innerHTML = `<div class="q-row"><span class="q-label">סימניות</span><div class="q-chips">${favs || '<span class="q-empty">☆ ליד שם נוסחה מסמן אותה כאן</span>'}</div></div>
+      <div class="q-row"><span class="q-label">אחרונות</span><div class="q-chips">${recent || '<span class="q-empty">נוסחאות שתפתחו יופיעו כאן</span>'}</div></div>`;
   }
   function pushRecent(name) {
     ui.recent = [name, ...ui.recent.filter(n => n !== name)].slice(0, 12);
@@ -1458,7 +1485,7 @@
     const star = bookDetail.querySelector('.f-fav');
     if (star) { const on = ui.favs.includes(name); star.textContent = on ? '★' : '☆'; star.setAttribute('aria-pressed', String(on)); star.title = on ? 'הסרה מהמועדפים' : 'הוספה למועדפים'; }
   }
-  function setChapter(cat, text = catName(cat)) {
+  function setChapter(cat, text = `פרק ${catIndex(cat) + 1} · ${catName(cat)}`) {
     const head = $('book-chapter');
     head.textContent = text;
     head.dataset.cat = cat;
@@ -1466,16 +1493,18 @@
   function renderChapterOpening() {
     const c = CATEGORIES[catIndex(ui.formulaCat)];
     const n = entriesOf(c.id).length;
-    setChapter(c.id, 'פרק ' + (catIndex(c.id) + 1));
+    setChapter(c.id);
     const kind = c.id === 'const' ? 'קבועים' : c.id === 'func' ? 'פונקציות' : 'נוסחאות';
-    const steps = c.id === 'const' || c.id === 'func'
-      ? ['בוחרים שורה מהרשימה.', 'היא נכנסת לשורת החישוב, או לשדה הנוסחה שבו עומד הסמן.']
-      : ['בוחרים נוסחה מהרשימה.', 'מסמנים מה לחשב.', 'ממלאים את השאר: התוצאה מופיעה מיד.'];
+    const ORD = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שביעי', 'שמיני', 'תשיעי', 'עשירי'];
+    const hint = c.id === 'const' || c.id === 'func'
+      ? 'שורה במפתח נכנסת לשורת החישוב, או לשדה הנוסחה שבו עומד הסמן.'
+      : 'פותחים נוסחה מהמפתח. לחיצה על אות בנוסחה קובעת מה לחשב.';
     bookDetail.innerHTML = `<div class="chapter-opening" data-cat="${c.id}">
-        <div class="chapter-badge" aria-hidden="true">${catIndex(c.id) + 1}</div>
+        <div class="chapter-no">פרק ${ORD[catIndex(c.id)] || catIndex(c.id) + 1}</div>
         <h2>${esc(c.name)}</h2>
+        <div class="chapter-rule" aria-hidden="true"></div>
         <p class="chapter-count">${n} ${kind}</p>
-        <ol class="chapter-steps">${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+        <p class="chapter-hint">${esc(hint)}</p>
       </div>`;
   }
 
@@ -1484,15 +1513,15 @@
     if (!list) return;
     const q = ui.formulaQuery.trim().toLowerCase();
     $('book-index-head').textContent = q ? 'חיפוש' : catName(ui.formulaCat);
-    const tag = cat => q ? `<span class="toc-tag" data-cat="${cat}">${esc(catName(cat))}</span>` : '';
+    const tag = cat => q ? `<span class="toc-tag">${esc(catName(cat))}</span>` : '';
     const constRow = c => `<li><button type="button" data-insert="${esc(c.symbol)}" data-entry="c:${esc(c.symbol)}" class="${ui.entry === 'c:' + c.symbol ? 'selected' : ''}" title="הכנסת ${esc(c.symbol)} לחישוב">
-        <span class="toc-line"><span class="toc-name">${esc(c.label)}</span>${tag('const')}<span class="toc-sym" dir="ltr">${esc(c.symbol)}</span></span>
+        <span class="toc-line"><span class="toc-name">${mark(c.label, q)}</span>${tag('const')}<span class="toc-sym" dir="ltr">${typeset(c.symbol)}</span></span>
         <span class="toc-eq" dir="ltr">${c.value === Infinity ? '∞' : esc(fmt(c.value))}${c.unit ? ' ' + esc(c.unit) : ''}</span></button></li>`;
     const funcRow = f => `<li><button type="button" data-insert="${esc(f.insert)}" data-entry="f:${esc(f.insert)}" class="${ui.entry === 'f:' + f.insert ? 'selected' : ''}" title="הכנסת ${esc(f.insert)} לחישוב">
-        <span class="toc-line"><span class="toc-name">${esc(f.label)}</span>${tag('func')}<span class="toc-sym" dir="ltr">${esc(f.insert.replace(/\($/, '( )'))}</span></span></button></li>`;
+        <span class="toc-line"><span class="toc-name">${mark(f.label, q)}</span>${tag('func')}<span class="toc-sym fn" dir="ltr">${esc(f.insert.replace(/\($/, '( )'))}</span></span></button></li>`;
     const formulaRow = ({ f, i }) => `<li><button type="button" data-formula="${i}" class="${ui.formula === i ? 'selected' : ''}" aria-pressed="${ui.formula === i}">
-        <span class="toc-line"><span class="toc-name">${esc(f.name)}</span>${tag(f.cat)}</span>
-        ${f.eq ? `<span class="toc-eq" dir="ltr">${esc(prettyEq(f.eq))}</span>` : ''}</button></li>`;
+        <span class="toc-line"><span class="toc-no">${FORMULA_NO[i]}</span><span class="toc-name">${mark(f.name, q)}</span>${tag(f.cat)}</span>
+        ${f.eq ? `<span class="toc-eq" dir="ltr">${typeset(f.eq)}</span>` : ''}</button></li>`;
     let html = '';
     if (!q && ui.formulaCat === 'const') html = CONSTANT_LIST.map(constRow).join('');
     else if (!q && ui.formulaCat === 'func') html = FUNCTION_LIST.map(funcRow).join('');
@@ -1524,9 +1553,9 @@
     let body;
     if (en.kind === 'c') {
       const v = en.c.value === Infinity ? '∞' : fmt(en.c.value);
-      body = `<div class="entry-sym" dir="ltr">${esc(en.c.symbol)}</div>
+      body = `<div class="entry-sym" dir="ltr">${typeset(en.c.symbol)}</div>
         <h3 class="entry-title">${esc(en.title)}</h3>
-        <div class="entry-value" dir="ltr">${esc(en.c.symbol)} = ${esc(v)}${en.c.unit ? ` <span class="entry-unit">${esc(en.c.unit)}</span>` : ''}</div>`;
+        <div class="entry-value" dir="ltr">${typeset(en.c.symbol)} = ${esc(v)}${en.c.unit ? ` <span class="entry-unit">${esc(en.c.unit)}</span>` : ''}</div>`;
     } else {
       const name = openFunctionBefore(en.insert + ')') || en.insert.replace(/\W+$/, '');
       const h = functionHint(name);
@@ -1573,32 +1602,37 @@
     const field = (name, value, extra = '') => `<input class="screen-field${extra}" data-fvar="${esc(name)}" value="${esc(value ?? '')}" spellcheck="false" autocomplete="off"`;
     let pick = '', rows;
     if (f.type === 'eq') {
-      const vars = Object.entries(f.vars);
-      // What to work out: one button per letter of the formula.
-      pick = `<div class="f-pick" role="radiogroup" aria-label="מה לחשב?"><span class="f-pick-label">מה לחשב?</span>
-        ${vars.map(([v, label]) => `<button type="button" role="radio" data-target="${esc(v)}" aria-checked="${st.target === v}" title="לחשב את ${esc(label)}"><b dir="ltr">${esc(v)}</b><span>${esc(label)}</span></button>`).join('')}</div>`;
-      rows = vars.filter(([v]) => v !== st.target).map(([v, label]) => `<label class="f-row">
-          <span class="f-label">${esc(label)}</span><span class="f-sym" dir="ltr">${esc(v)}</span>
-          ${field(v, st.values[v])}>
-        </label>`).join('');
+      // "where:" as a textbook prints it, one line per letter. The line of the unknown has no
+      // field to fill: the answer is written into it. A click on any other line makes it the unknown.
+      pick = '<p class="f-where">כאשר: <span>(לוחצים על משתנה כדי לחשב אותו)</span></p>';
+      rows = `<div role="radiogroup" aria-label="מה לחשב?" class="f-vars">${Object.entries(f.vars).map(([v, label]) => {
+        const on = st.target === v;
+        return `<div class="f-row${on ? ' target' : ''}">
+          <button type="button" class="f-var" role="radio" data-target="${esc(v)}" aria-checked="${on}" title="${on ? 'זה מה שמחושב' : 'לחשב את ' + esc(label)}">
+            <span class="f-sym" dir="ltr">${typeset(v)}</span><span class="f-label">${esc(label)}</span></button>
+          ${on ? field(v, '', ' answer') + ' readonly tabindex="-1" placeholder="?">' : field(v, st.values[v]) + '>'}
+        </div>`;
+      }).join('')}</div>`;
     } else {
       rows = f.inputs.map(inp => {
         const wide = inp.type === 'expr' || inp.type === 'text';
         return `<label class="f-row${wide ? ' wide' : ''}">
-          <span class="f-label">${esc(inp.label)}</span><span class="f-sym" dir="ltr">${wide || inp.name.length >= 4 ? '' : esc(inp.name)}</span>
+          <span class="f-label">${esc(inp.label)}</span><span class="f-sym" dir="ltr">${wide || inp.name.length >= 4 ? '' : typeset(inp.name)}</span>
           ${field(inp.name, st.values[inp.name], wide ? ' wide' : '')} placeholder="${esc(inp.placeholder || (inp.optional ? 'לא חובה' : ''))}">
         </label>`;
       }).join('');
     }
     setChapter(f.cat);
     const notes = [f.note, angleNote].filter(Boolean);
+    const vset = f.type === 'eq' ? new Set(Object.keys(f.vars)) : null;
     bookDetail.innerHTML = `
-      <h3 class="f-title"><span>${esc(f.name)}</span><button type="button" class="f-fav" data-act="fav" aria-pressed="${ui.favs.includes(f.name)}" title="${ui.favs.includes(f.name) ? 'הסרה מהמועדפים' : 'הוספה למועדפים'}">${ui.favs.includes(f.name) ? '★' : '☆'}</button></h3>
-      ${f.eq ? `<div class="f-eq" dir="ltr">${esc(prettyEq(f.eq))}</div>` : ''}
+      <h3 class="f-title"><span class="f-no">${FORMULA_NO[i]}</span><span>${esc(f.name)}</span><button type="button" class="f-fav" data-act="fav" aria-pressed="${ui.favs.includes(f.name)}" title="${ui.favs.includes(f.name) ? 'הסרה מהמועדפים' : 'הוספה למועדפים'}">${ui.favs.includes(f.name) ? '★' : '☆'}</button></h3>
+      ${f.eq ? `<div class="f-eq"><span class="f-eq-body" dir="ltr">${typeset(f.eq, vset)}</span><span class="f-eqno">(${FORMULA_NO[i]})</span></div>` : ''}
       ${pick}
       <div class="f-rows">${rows}</div>
       <div class="f-results" id="f-results" aria-live="polite"></div>
       ${notes.map(n => `<p class="f-how">${esc(n)}</p>`).join('')}`;
+    if (st.target) bookDetail.querySelectorAll(`.f-eq [data-v="${CSS.escape(st.target)}"]`).forEach(el => el.classList.add('on'));
     computeFormula(i);
   }
   function computeFormula(i) {
@@ -1607,7 +1641,7 @@
     ui.lastResults = null;
     const oldTarget = bookDetail.querySelector('.f-row.target .screen-field');
     if (oldTarget) oldTarget.value = '';
-    const waiting = '<p class="f-waiting">התוצאה תופיע כאן כשכל השדות מלאים.</p>';
+    const waiting = '<p class="f-waiting">ממלאים את השורות, והתשובה נכתבת כאן.</p>';
     const results = [];
     try {
       if (f.type === 'eq') {
@@ -1644,7 +1678,7 @@
     }
     out.innerHTML = results.map((r, k) => `<div class="f-result">
         <span class="f-result-label">${esc(r.label)}</span>
-        <span class="val" dir="ltr">${r.name && r.text === undefined ? `<i>${esc(r.name)}</i> = ` : ''}${esc(r.text ?? fmt(r.value))}</span>
+        <span class="val" dir="ltr">${r.name && r.text === undefined ? `${typeset(r.name)} = ` : ''}${esc(r.text ?? fmt(r.value))}</span>
         <span class="acts">
           ${r.value !== undefined ? `<button type="button" class="book-btn" data-act="r-use" data-k="${k}" title="הכנסת התוצאה לשורת החישוב">לחישוב</button>` : ''}
           ${r.name ? `<button type="button" class="book-btn" data-act="r-store" data-k="${k}" title="שמירה כמשתנה ${esc(r.name)}">שמירה כ־<span dir="ltr">${esc(r.name)}</span></button>` : ''}
@@ -1697,8 +1731,8 @@
     if (b.dataset.target !== undefined && ui.formula !== null) {
       formState(ui.formula).target = b.dataset.target;
       renderFormulaForm(ui.formula);
-      const empty = [...bookDetail.querySelectorAll('[data-fvar]')].find(el => !el.value);
-      (empty || bookDetail.querySelector('[data-fvar]'))?.focus({ preventScroll: true });
+      const open = [...bookDetail.querySelectorAll('[data-fvar]:not([readonly])')];
+      (open.find(el => !el.value) || open[0])?.focus({ preventScroll: true });
       return;
     }
     if (b.dataset.formula !== undefined) {
@@ -1755,6 +1789,28 @@
   };
   for (const type of ['focusin', 'focusout', 'keyup', 'mouseup', 'input']) bookDetail.addEventListener(type, noteCaret);
   exprInput.addEventListener('focus', () => { lastField = null; });
+  /* The index by keyboard: from the search box ↓ goes into the list, ↑ and ↓ walk it, Enter
+     opens (the button's own click); in the search box Enter opens the first match. */
+  formulaBook.addEventListener('keydown', e => {
+    const t = e.target, list = $('f-list');
+    const rows = () => [...list.querySelectorAll('button')];
+    if (t.id === 'f-query') {
+      if (e.key === 'ArrowDown') { e.preventDefault(); rows()[0]?.focus(); }
+      else if (e.key === 'Enter') { e.preventDefault(); rows()[0]?.click(); }
+      return;
+    }
+    if (!list.contains(t) || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    const all = rows(), k = all.indexOf(t);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : k + (e.key === 'ArrowDown' ? 1 : -1);
+    if (next < 0) $('f-query').focus();
+    else all[Math.min(next, all.length - 1)]?.focus();
+  });
+  // A letter of the printed equation picks the unknown, like its line under "where:".
+  bookDetail.addEventListener('click', e => {
+    const v = e.target.closest('.f-eq [data-v]');
+    if (v) bookDetail.querySelector(`.f-var[data-target="${CSS.escape(v.dataset.v)}"]`)?.click();
+  });
   for (const surface of [panelBody, formulaBook]) surface.addEventListener('input', e => {
     const t = e.target;
     t.classList.remove('bad');
@@ -1787,7 +1843,7 @@
   });
 
   /* ---------- looks: the calculator's colour, the desk's surface, the sound ---------- */
-  const DESKS = ['walnut', 'oak', 'leather', 'laminate'];
+  const DESKS = ['walnut', 'oak', 'cherry', 'teak', 'leather', 'leather-brown', 'concrete', 'linen', 'wool'];
   const looks = $('looks'), looksBtn = $('looks-btn');
   function setDesk(name) {
     ui.desk = DESKS.includes(name) ? name : 'walnut';

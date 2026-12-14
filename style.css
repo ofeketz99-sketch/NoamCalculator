@@ -133,11 +133,17 @@ body {
    The surface everything stands on: a rectangle app.js grows, shrinks and moves on
    the sheet. Its texture layer is larger than the desk and moved against it, so the
    grain stays where it is on screen while the desk's edges travel. */
-body { --desk-tex: url('textures/desk-walnut.png'); --desk-base: #4b3020; --desk-size: 768px;
-  --shadow-rgb: 18, 9, 3; --shadow-k: 1; --desk-edge: #2a170c; }
-body[data-desk=oak] { --desk-tex: url('textures/desk-oak.png'); --desk-base: #b48b5d; --shadow-rgb: 52, 30, 10; --shadow-k: .85; --desk-edge: #7a5530; }
-body[data-desk=leather] { --desk-tex: url('textures/desk-leather.png'); --desk-base: #203a2b; --desk-size: 512px; --shadow-rgb: 4, 12, 8; --desk-edge: #10140f; }
-body[data-desk=laminate] { --desk-tex: url('textures/desk-laminate.png'); --desk-base: #cfc5b4; --desk-size: 384px; --shadow-rgb: 50, 40, 28; --shadow-k: .75; --desk-edge: #8f8676; }
+/* desk tops: photographs of real surfaces, tiled at about life size */
+body { --desk-tex: url('textures/desk-walnut.webp'); --desk-base: #4a3424; --desk-size: 900px;
+  --shadow-rgb: 18, 9, 3; --shadow-k: 1; --desk-edge: #2a1a0e; }
+body[data-desk=oak] { --desk-tex: url('textures/desk-oak.webp'); --desk-base: #b08a5e; --desk-size: 900px; --shadow-rgb: 52, 30, 10; --shadow-k: .85; --desk-edge: #7a5530; }
+body[data-desk=cherry] { --desk-tex: url('textures/desk-cherry.webp'); --desk-base: #2c1a12; --desk-size: 900px; --shadow-rgb: 10, 4, 2; --desk-edge: #170c07; }
+body[data-desk=teak] { --desk-tex: url('textures/desk-teak.webp'); --desk-base: #b07e52; --desk-size: 900px; --shadow-rgb: 52, 28, 8; --shadow-k: .85; --desk-edge: #7a5230; }
+body[data-desk=leather] { --desk-tex: url('textures/desk-leather-green.webp'); --desk-base: #1d3a2a; --desk-size: 640px; --shadow-rgb: 4, 12, 8; --desk-edge: #0f1a13; }
+body[data-desk=leather-brown] { --desk-tex: url('textures/desk-leather.webp'); --desk-base: #4a2a12; --desk-size: 640px; --shadow-rgb: 14, 6, 2; --desk-edge: #24130a; }
+body[data-desk=concrete] { --desk-tex: url('textures/desk-concrete.webp'); --desk-base: #8a8885; --desk-size: 1024px; --shadow-rgb: 20, 20, 20; --shadow-k: .8; --desk-edge: #5a5856; }
+body[data-desk=linen] { --desk-tex: url('textures/desk-linen.webp'); --desk-base: #d9cfba; --desk-size: 520px; --shadow-rgb: 50, 40, 28; --shadow-k: .7; --desk-edge: #9e937c; }
+body[data-desk=wool] { --desk-tex: url('textures/desk-wool.webp'); --desk-base: #6e6a66; --desk-size: 420px; --shadow-rgb: 14, 14, 14; --shadow-k: .9; --desk-edge: #45423f; }
 .desk { position: absolute; left: 0; top: 0; width: 700px; height: 700px; overflow: hidden; border-radius: 14px; cursor: grab;
   background: var(--desk-base); touch-action: none; contain: layout paint;
   /* the edge of the board, then its shadow on whatever is behind the window */
@@ -161,7 +167,7 @@ body[data-desk=laminate] { --desk-tex: url('textures/desk-laminate.png'); --desk
 .desk-tools button:hover { opacity: 1; }
 .desk-tools #desk-close:hover { background-color: #c8432f; }
 .desk-tools svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-body[data-desk=oak] .desk-tools button, body[data-desk=laminate] .desk-tools button { color: #4a3a2a; }
+body[data-desk=oak] .desk-tools button, body[data-desk=teak] .desk-tools button, body[data-desk=linen] .desk-tools button { color: #4a3a2a; }
 /* the corner that resizes: three grooves cut into the edge */
 .desk-grip { position: absolute; z-index: 1; right: 3px; bottom: 3px; width: 16px; height: 16px; cursor: nwse-resize; opacity: .5;
   background: linear-gradient(135deg, transparent 0 46%, rgba(0, 0, 0, .45) 46% 54%, rgba(255, 255, 255, .25) 54% 60%, transparent 60%) 0 0 / 8px 8px no-repeat,
@@ -632,165 +638,196 @@ body[data-skin=sage] .main-keys::before, body[data-skin=sage] .sci-bank::before 
 .sci-module .sci-bank { flex: 1; min-height: 0; margin-top: 12px; grid-template-rows: repeat(6, minmax(0, 1fr)); gap: 11px 8px; }
 
 /* ======================================================================
-   The formula booklet: a spiral-bound reference lying open on the desk.
-   Moulded plastic covers, a wire coil down the middle, smooth white pages
-   set for reading: big names, the formula in a box, the answer in a card.
+   The formula book: a printed reference lying open on the desk.
+   Clothbound boards, a wire coil, cream pages set in a book face. One
+   ink for the text and one red for what is chosen, as in a textbook
+   printed in two colours. Equations are typeset: letters in italic,
+   indices lowered, each with its number at the margin.
    ====================================================================== */
 .formula-book {
-  width: 700px; height: var(--side-h); color: #222a33;
+  width: 700px; height: var(--side-h); color: #1f1d1a;
   --ui: 'Segoe UI', 'Gisha', sans-serif;
+  --serif: 'FrankRuehl', 'David', 'Times New Roman', serif;
   --book-math: 'Cambria Math', Cambria, 'Times New Roman', serif;
-  --page: #fcfbf7; --ink: #222a33; --ink-soft: #5d6874; --line: #e2ddd2; --pen: #1f4fa3;
-  --cover: #2f3a46; --cover-hi: #4a5868; --cover-lo: #1d252e;
-  font: 14px/1.45 var(--ui);
+  --page: #f6f1e5; --ink: #1f1d1a; --ink-soft: #6b6255; --line: #d6ccb8; --rule: #b3a78f; --pen: #9a2f1f;
+  --cover: #263548; --cover-lo: #141c27;
+  font: 15px/1.45 var(--serif); font-synthesis: none;
 }
-body[data-skin=espresso] .formula-book { --cover: #4a2a22; --cover-hi: #6c4034; --cover-lo: #2c1813; }
-body[data-skin=sage] .formula-book { --cover: #2d5a52; --cover-hi: #42786d; --cover-lo: #1b3a34; }
-/* chapter colours */
-.formula-book [data-cat=math] { --cat: #2e6bb3; }
-.formula-book [data-cat=calc] { --cat: #6a4cb0; }
-.formula-book [data-cat=phys] { --cat: #c25a26; }
-.formula-book [data-cat=chem] { --cat: #208a6c; }
-.formula-book [data-cat=climate] { --cat: #4b8b2d; }
-.formula-book [data-cat=stat] { --cat: #b23868; }
-.formula-book [data-cat=econ] { --cat: #9d7716; }
-.formula-book [data-cat=conv] { --cat: #56606e; }
-.formula-book [data-cat=const] { --cat: #a5322a; }
-.formula-book [data-cat=func] { --cat: #1f7891; }
+body[data-skin=espresso] .formula-book { --cover: #4a2a22; --cover-lo: #2a1712; }
+body[data-skin=sage] .formula-book { --cover: #2c5048; --cover-lo: #17302a; }
+body[data-skin=mocha] .formula-book { --cover: #6a5038; --cover-lo: #3b2b1d; }
 
-.book-cover { position: relative; height: 100%; padding: 12px; border-radius: 12px;
+/* boards covered in book cloth: the linen photograph dyed by the cover colour */
+.book-cover { position: relative; height: 100%; padding: 12px; border-radius: 9px;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, .16) 0, rgba(255, 255, 255, 0) 6px),
-    radial-gradient(ellipse 70% 50% at 25% 0%, rgba(255, 255, 255, .12), transparent 70%),
-    var(--plastic), linear-gradient(180deg, var(--cover-hi), var(--cover) 30%, var(--cover-lo));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -2px 3px rgba(0, 0, 0, .45), inset 2px 0 2px -1px rgba(255, 255, 255, .1),
+    linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, 0) 30%, rgba(0, 0, 0, .22)),
+    url('textures/desk-linen.webp') 0 0 / 260px, var(--cover);
+  background-blend-mode: normal, multiply, normal;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), inset 0 -2px 3px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .14),
     0 1px 0 rgba(0, 0, 0, .5), 0 3px 3px rgba(var(--shadow-rgb), .45), 0 18px 32px -6px rgba(var(--shadow-rgb), calc(.6 * var(--shadow-k))); }
 .book-close { position: absolute; z-index: 3; top: 4px; left: 4px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
   border: 0; border-radius: 50%; cursor: pointer; color: #f4efe6;
-  background: radial-gradient(circle at 40% 30%, var(--cover-hi), var(--cover-lo));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 1px 2px rgba(0, 0, 0, .55); }
+  background: radial-gradient(circle at 40% 30%, rgba(255, 255, 255, .25), transparent 60%), var(--cover-lo);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 1px 2px rgba(0, 0, 0, .55); }
 .book-close svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .book-close:hover { background: radial-gradient(circle at 40% 30%, #d4604a, #9b2c1e); }
 
 .book-spread { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); height: 100%;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
-.book-page { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px 18px 12px; overflow: hidden;
+.book-page { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 20px 12px; overflow: hidden;
   background: var(--paper-tex), var(--page); }
 /* punched holes along the coil, and the page curving down into it */
-.book-index { border-radius: 0 6px 6px 0; padding-left: 22px;
+.book-index { border-radius: 0 4px 4px 0; padding-left: 24px;
   background: radial-gradient(circle at 7px 50%, #3a332b 0 3.2px, rgba(0, 0, 0, .25) 3.8px, transparent 4.4px) left top / 14px 22px repeat-y,
-    linear-gradient(90deg, rgba(60, 50, 35, .16), transparent 9%), var(--paper-tex), var(--page); }
-.book-detail { border-radius: 6px 0 0 6px; padding-right: 22px;
+    linear-gradient(90deg, rgba(60, 50, 35, .18), transparent 9%), var(--paper-tex), var(--page); }
+.book-detail { border-radius: 4px 0 0 4px; padding-right: 24px;
   background: radial-gradient(circle at 7px 50%, #3a332b 0 3.2px, rgba(0, 0, 0, .25) 3.8px, transparent 4.4px) right top / 14px 22px repeat-y,
-    linear-gradient(270deg, rgba(60, 50, 35, .16), transparent 9%), var(--paper-tex), var(--page); }
-/* the wire coil: loops that come up through the holes and over */
+    linear-gradient(270deg, rgba(60, 50, 35, .18), transparent 9%), var(--paper-tex), var(--page); }
 .book-coil { position: relative; z-index: 2; margin: 0 -9px;
   background:
     radial-gradient(ellipse 50% 32% at 50% 50%, transparent 0 62%, #f3f3f0 66%, #9c9c98 76%, #555 86%, transparent 92%) center top / 100% 22px repeat-y;
   filter: drop-shadow(0 2px 1px rgba(0, 0, 0, .45)); }
-.book-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; margin-bottom: 10px; }
-.book-title { font: 700 16px/1.2 var(--ui); color: var(--ink); }
-.book-count { font: 600 12px/1.2 var(--ui); color: var(--ink-soft); }
-.book-chapter { padding: 3px 10px; border-radius: 20px; font: 600 12px/1.3 var(--ui); color: #fff; background: var(--cat, #56606e); }
 
-/* the search box */
-.formula-book .f-search { position: relative; flex: none; display: block; margin: 0 0 10px; }
-.formula-book .f-search svg { position: absolute; right: 10px; top: 50%; width: 15px; height: 15px; transform: translateY(-50%); fill: none; stroke: #7a838d; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
-.formula-book .f-search input { width: 100%; height: 34px; padding: 0 32px 0 10px; border: 1px solid #d3cdc0; border-radius: 8px; outline: 0;
-  background: #fff; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .08); font: 14px var(--ui); color: var(--ink); direction: rtl; text-align: right; }
-.formula-book .f-search input::placeholder { color: #9aa1a8; }
-.formula-book .f-search input:focus { border-color: var(--pen); box-shadow: 0 0 0 3px rgba(31, 79, 163, .15); }
+/* the running head: title and chapter over a hairline, as at the top of a printed page */
+.book-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex: none; margin-bottom: 10px; padding-bottom: 5px;
+  border-bottom: 1px solid var(--rule); }
+.book-title { font: 17px/1.2 var(--serif); letter-spacing: .02em; color: var(--ink); }
+.book-count, .book-chapter { font: italic 13.5px/1.2 var(--serif); color: var(--ink-soft); }
 
-/* chapters: chips, two rows, each in its own colour */
-.book-tabs { display: flex; flex-wrap: wrap; gap: 5px; flex: none; margin-bottom: 10px; }
-.book-tabs button { flex: 1 1 auto; height: 28px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--cat) 35%, #d8d2c6); border-radius: 7px; cursor: pointer;
-  font: 600 12px/1 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: color-mix(in srgb, var(--cat) 80%, black); background: color-mix(in srgb, var(--cat) 8%, white); transition: background .12s, color .12s; }
-.book-tabs button:hover { background: color-mix(in srgb, var(--cat) 16%, white); }
-.book-tabs button.active { color: #fff; border-color: var(--cat); background: var(--cat); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 1px 2px rgba(0, 0, 0, .2); }
+/* the search: a line to write on */
+.formula-book .f-search { position: relative; flex: none; display: block; margin: 0 0 8px; }
+.formula-book .f-search svg { position: absolute; right: 2px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); fill: none; stroke: var(--ink-soft); stroke-width: 1.5; stroke-linecap: round; pointer-events: none; }
+.formula-book .f-search input { width: 100%; height: 30px; padding: 0 24px 0 4px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; outline: 0;
+  background: transparent; font: 15px var(--serif); color: var(--ink); direction: rtl; text-align: right; }
+.formula-book .f-search input::placeholder { color: #9a917f; font-style: italic; }
+.formula-book .f-search input:focus { border-bottom-color: var(--pen); box-shadow: 0 1px 0 var(--pen); }
+.formula-book .f-search input::-webkit-search-cancel-button { filter: grayscale(1); }
 
-/* the list */
-.formula-book .f-list { flex: 1; min-height: 0; overflow: auto; margin: 0 -6px; padding: 0 6px; list-style: none;
-  border-top: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: #c9c2b4 transparent; }
-.formula-book .f-list li { border-bottom: 1px solid var(--line); }
-.formula-book .f-list li button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 7px 10px 8px; border-radius: 6px; cursor: pointer; }
-.formula-book .f-list li button:hover { background: #f1eee6; }
-.formula-book .f-list li button:focus-visible { outline: 2px solid var(--pen); outline-offset: -2px; }
-.formula-book .f-list li button.selected { background: #e8eef8; box-shadow: inset -3px 0 0 var(--pen); }
-.toc-line { display: flex; align-items: center; gap: 8px; }
-.toc-name { flex: 1; min-width: 0; font: 600 14.5px/1.3 var(--ui); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toc-sym { flex: none; font: italic 16px/1 var(--book-math); color: #8a3a2a; }
-.toc-tag { flex: none; padding: 1px 7px; border-radius: 10px; font: 600 10.5px/1.5 var(--ui); color: #fff; background: var(--cat); }
-.toc-eq { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
-  font: 14px/1.35 var(--book-math); color: var(--ink-soft); unicode-bidi: isolate; }
-.toc-empty { padding: 16px 6px; color: var(--ink-soft); }
+/* the chapters: a line of contents, numbered */
+.book-tabs { display: flex; flex-wrap: wrap; gap: 1px 13px; flex: none; margin: 2px 0 8px; }
+.book-tabs button { all: unset; cursor: pointer; padding: 1px 0 2px; font: 14px/1.35 var(--serif); color: var(--ink-soft); border-bottom: 1.5px solid transparent; }
+.book-tabs button .tab-n { margin-left: 4px; font-size: 11.5px; color: var(--pen); font-variant-numeric: oldstyle-nums; }
+.book-tabs button:hover { color: var(--ink); }
+.book-tabs button.active { color: var(--ink); border-bottom-color: var(--pen); }
+.book-tabs button:focus-visible { outline: 1px dotted var(--pen); outline-offset: 2px; }
+
+/* the index */
+.formula-book .f-list { flex: 1; min-height: 0; overflow: auto; margin: 0 -6px; padding: 4px 6px 0; list-style: none;
+  border-top: 1px solid var(--rule); scrollbar-width: thin; scrollbar-color: #c6bba6 transparent; }
+.formula-book .f-list li { border: 0; }
+.formula-book .f-list li button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 5px 6px 6px; cursor: pointer; }
+.formula-book .f-list li button:hover { background: rgba(120, 95, 50, .07); }
+.formula-book .f-list li button:focus-visible { outline: 1px dotted var(--pen); outline-offset: -2px; }
+.formula-book .f-list li button.selected { box-shadow: inset -2px 0 0 var(--pen); background: rgba(154, 47, 31, .05); }
+.formula-book .f-list li button.selected .toc-name { color: var(--pen); }
+.toc-line { display: flex; align-items: baseline; gap: 8px; }
+.toc-no { flex: none; min-width: 30px; font: 12.5px/1 var(--serif); color: var(--pen); font-variant-numeric: tabular-nums; }
+.toc-name { flex: 1; min-width: 0; font: 16px/1.3 var(--serif); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-name mark { padding: 0; color: inherit; background: rgba(240, 196, 70, .5); }
+.toc-sym { flex: none; font: 16px/1 var(--book-math); color: var(--ink); }
+.toc-sym.fn { font-style: normal; font-size: 14px; }
+.toc-tag { flex: none; font: italic 12px/1 var(--serif); color: var(--ink-soft); }
+.toc-eq { display: block; margin-top: 1px; padding-right: 38px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+  font: 14px/1.4 var(--book-math); color: var(--ink-soft); unicode-bidi: isolate; }
+.toc-empty { padding: 16px 6px; font-style: italic; color: var(--ink-soft); }
+
+/* typeset mathematics */
+.formula-book sup, .formula-book sub { font-size: .66em; line-height: 0; }
+.formula-book sub { vertical-align: -.28em; }
+.formula-book sup { vertical-align: .5em; }
+.formula-book .fn { font-style: normal; }
 
 /* the facing page */
-.book-detail-body { flex: 1; min-height: 0; overflow: auto; padding: 0 2px 6px; scrollbar-width: thin; scrollbar-color: #c9c2b4 transparent; }
-.chapter-opening { padding: 34px 12px 0; text-align: center; }
-.chapter-badge { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 12px; border-radius: 16px;
-  font: 700 26px/1 var(--ui); color: #fff; background: var(--cat); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 2px 6px rgba(0, 0, 0, .2); }
-.chapter-opening h2 { margin: 0; font: 700 26px/1.2 var(--ui); color: var(--ink); }
-.chapter-count { margin: 4px 0 0; color: var(--ink-soft); }
-.chapter-steps { max-width: 250px; margin: 24px auto 0; padding: 0; list-style: none; counter-reset: step; text-align: right; }
-.chapter-steps li { position: relative; margin: 0 0 10px; padding-right: 32px; font-size: 14px; color: #3b444e; counter-increment: step; }
-.chapter-steps li::before { content: counter(step); position: absolute; right: 0; top: -1px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
-  font: 700 12px/1 var(--ui); color: var(--cat); background: color-mix(in srgb, var(--cat) 12%, white); }
+.book-detail-body { flex: 1; min-height: 0; overflow: auto; padding: 0 2px 6px; scrollbar-width: thin; scrollbar-color: #c6bba6 transparent; }
 
-.f-title { margin: 2px 0 10px; font: 700 19px/1.25 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
-.formula-book .f-eq { margin: 0 0 12px; padding: 12px 10px; border-radius: 10px; text-align: center; overflow-wrap: anywhere;
-  font: 23px/1.4 var(--book-math); color: #15202b; text-shadow: none; background: #f1eee6; box-shadow: inset 0 0 0 1px #e3ddd0; }
-.f-how { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
+/* bookmarks and recent: two lines of names */
+.book-quick { flex: none; display: flex; flex-direction: column; gap: 3px; margin: -4px 0 12px; padding: 0 0 8px; border-bottom: 1px solid var(--line); }
+.q-row { display: flex; align-items: baseline; gap: 8px; }
+.q-label { flex: none; width: 50px; font: italic 12.5px/18px var(--serif); color: var(--ink-soft); }
+/* names run on as a line of text, wrapping like one; three lines show, the rest scroll */
+.q-chips { flex: 1; min-width: 0; max-height: 57px; overflow-y: auto; font: 14px/19px var(--serif); }
+.q-chips::-webkit-scrollbar { width: 3px; }
+.q-chips::-webkit-scrollbar-thumb { background: #cbbfa8; border-radius: 2px; }
+.q-chip { all: unset; display: inline-block; max-width: 180px; vertical-align: top; cursor: pointer; font: 14px/19px var(--serif); color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-chip:not(:last-child)::after { content: '·'; display: inline-block; width: 15px; text-align: center; color: var(--rule); text-decoration: none; }
+.q-chip:not(:last-child) { padding-left: 0; }
+.q-chip:hover { color: var(--pen); text-decoration: underline; text-underline-offset: 3px; }
+.q-chip:focus-visible { outline: 1px dotted var(--pen); }
+.q-chip.on { color: var(--pen); }
+.q-empty { font: italic 13px/19px var(--serif); color: #9a917f; }
 
-/* what to work out */
-.f-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 12px; }
-.f-pick-label { width: 100%; margin-bottom: 1px; font: 600 12px/1.3 var(--ui); color: var(--ink-soft); }
-.f-pick button { display: flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 5px 10px 6px; border: 1px solid #d3cdc0; border-radius: 8px; cursor: pointer;
-  font: 12.5px/1.2 var(--ui); color: var(--ink); background: #fff; }
-.f-pick button b { font: italic 600 16px/1 var(--book-math); color: #8a3a2a; }
-.f-pick button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.f-pick button:hover { border-color: #b4ab9a; background: #faf8f3; }
-.f-pick button[aria-checked=true] { color: #fff; border-color: var(--pen); background: var(--pen); box-shadow: 0 1px 3px rgba(31, 79, 163, .35); }
-.f-pick button[aria-checked=true] b { color: #fff; }
+/* a chapter's first page */
+.chapter-opening { padding: 56px 16px 0; text-align: center; }
+.chapter-no { font: italic 15px/1.2 var(--serif); letter-spacing: .04em; color: var(--pen); }
+.chapter-opening h2 { margin: 6px 0 0; font: 36px/1.15 var(--serif); color: var(--ink); }
+.chapter-rule { width: 64px; height: 0; margin: 16px auto 12px; border-top: 3px double var(--rule); }
+.chapter-count { margin: 0; font-style: italic; color: var(--ink-soft); }
+.chapter-hint { max-width: 250px; margin: 22px auto 0; font-size: 14px; line-height: 1.55; color: var(--ink-soft); }
 
-/* the values: a label, the letter, a field */
-.f-rows { display: grid; gap: 7px; }
-.formula-book .f-row { display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(110px, 46%); align-items: center; gap: 8px; padding: 0; border: 0; cursor: text; }
-.formula-book .f-row.wide { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+/* a formula */
+.formula-book .f-title { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; font: 23px/1.25 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+.f-title > span:not(.f-no) { flex: 1; }
+.f-no { flex: none; font: 14px/1 var(--serif); color: var(--pen); }
+.f-fav { flex: none; align-self: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: #a8781a; font: 19px/26px var(--ui); cursor: pointer; }
+.f-fav:hover { background: rgba(168, 120, 26, .12); }
+.formula-book .f-eq { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; padding: 14px 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  text-shadow: none; background: none; }
+.f-eq-body { flex: 1; min-width: 0; text-align: center; overflow-wrap: anywhere; font: 26px/1.5 var(--book-math); color: var(--ink); }
+.f-eq-body i.v { cursor: pointer; border-radius: 3px; transition: color .1s; }
+.f-eq-body i.v:hover { color: var(--pen); background: rgba(154, 47, 31, .07); }
+.f-eq-body i.v.on { color: var(--pen); }
+.f-eqno { flex: none; font: 14px var(--serif); color: var(--ink-soft); }
+.f-how { margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
+
+/* "where:" one line per letter; the unknown's line is in red and takes the answer */
+.f-where { margin: 0 0 4px; font: italic 15px/1.3 var(--serif); color: var(--ink); }
+.f-where span { font-size: 12.5px; color: #9a917f; }
+.f-rows { display: grid; gap: 3px; }
+.f-vars { display: grid; gap: 3px; }
+.formula-book .f-row { display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(110px, 44%); align-items: center; gap: 8px; padding: 2px 0; border: 0; cursor: text; }
+.formula-book .f-vars .f-row { grid-template-columns: minmax(0, 1fr) minmax(110px, 44%); }
+.formula-book .f-row.wide { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .formula-book .f-row.wide .f-sym { display: none; }
-.f-sym { font: italic 17px/1 var(--book-math); color: #8a3a2a; text-align: center; direction: ltr; }
-.f-label { min-width: 0; font-size: 13.5px; line-height: 1.3; color: #36404a; overflow-wrap: anywhere; }
-.formula-book .screen-field { width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid #d3cdc0; border-radius: 7px; outline: 0;
-  background: #fff; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .07); font: 16px/1 var(--book-math); color: var(--ink); caret-color: var(--pen); direction: ltr; text-align: left; }
-.formula-book .screen-field::placeholder { color: #a6acb2; font: 13px var(--ui); }
-.formula-book .screen-field:focus { border-color: var(--pen); box-shadow: 0 0 0 3px rgba(31, 79, 163, .15); }
-.formula-book .screen-field.bad { border-color: #c0392b; box-shadow: 0 0 0 3px rgba(192, 57, 43, .14); }
+.f-var { all: unset; display: flex; align-items: baseline; gap: 8px; min-width: 0; cursor: pointer; padding: 2px 0; }
+.f-var:focus-visible { outline: 1px dotted var(--pen); outline-offset: 2px; }
+.f-sym { flex: none; min-width: 26px; font: italic 18px/1 var(--book-math); color: var(--ink); text-align: center; direction: ltr; }
+.f-label { min-width: 0; font-size: 14.5px; line-height: 1.3; color: var(--ink-soft); overflow-wrap: anywhere; }
+.f-var:hover .f-label, .f-var:hover .f-sym { color: var(--pen); }
+.f-row.target .f-sym, .f-row.target .f-label { color: var(--pen); }
+.formula-book .screen-field { width: 100%; min-width: 0; height: 28px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; outline: 0;
+  background: transparent; box-shadow: none; text-shadow: none; font: 17px/1 var(--book-math); color: var(--ink); caret-color: var(--pen); direction: ltr; text-align: left; }
+.formula-book .screen-field::placeholder { color: #a99f8b; font: italic 13px var(--serif); }
+.formula-book .screen-field:focus { border-bottom-color: var(--pen); box-shadow: 0 1px 0 var(--pen); }
+.formula-book .screen-field.bad { border-bottom-color: #c0392b; box-shadow: 0 1px 0 #c0392b; }
+.formula-book .screen-field.answer { border-bottom: 3px double var(--pen); color: var(--pen); cursor: default; }
+.formula-book .screen-field.answer::placeholder { color: var(--pen); font: 17px var(--book-math); }
 
-/* the answer */
-.formula-book .f-results { margin: 14px 0 0; padding: 0; border: 0; }
-.formula-book .f-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0 0 8px; padding: 10px 12px; border-radius: 10px;
-  background: linear-gradient(180deg, #edf3fc, #e3ecf9); box-shadow: inset 0 0 0 1px #c9d7ee; }
-.f-result-label { font: 600 12px/1.3 var(--ui); color: #4b5d78; }
-.formula-book .f-result .val { max-width: none; font: 600 24px/1.25 var(--book-math); color: #102a55; text-align: left; overflow-wrap: anywhere; text-shadow: none; }
-.formula-book .f-result .val i { font-weight: 400; color: #8a3a2a; }
-.formula-book .f-result .acts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-.f-waiting { margin: 0; padding: 12px; border: 1px dashed #d3cdc0; border-radius: 10px; text-align: center; font-size: 13px; color: #8a9097; }
-.formula-book .f-error { margin: 0; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; color: #962f22; background: #fbecea; }
-.book-btn { padding: 4px 10px; border: 1px solid #c3cbd8; border-radius: 6px; cursor: pointer; white-space: nowrap;
-  font: 600 12px/1.35 var(--ui); color: #24406e; background: #fff; box-shadow: 0 1px 1px rgba(0, 0, 0, .08); }
-.book-btn:hover { background: #f5f8fd; border-color: #9fb0cc; }
-.book-btn:active { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .15); }
-.book-btn.primary { color: #fff; border-color: #1a4390; background: linear-gradient(#2c5fb8, #1f4fa3); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 1px 2px rgba(0, 0, 0, .2); }
-.book-btn.primary:hover { background: linear-gradient(#3569c4, #2456ad); }
+/* the answer, ruled off below the working */
+.formula-book .f-results { margin: 16px 0 0; padding: 0; border: 0; }
+.formula-book .f-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0 0 6px; padding: 8px 0 6px; border-top: 3px double var(--ink); background: none; box-shadow: none; }
+.f-result-label { font: italic 13.5px/1.3 var(--serif); color: var(--ink-soft); }
+.formula-book .f-result .val { max-width: none; font: 25px/1.3 var(--book-math); color: var(--ink); text-align: left; overflow-wrap: anywhere; text-shadow: none; }
+.formula-book .f-result .acts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
+.f-waiting { margin: 0; padding: 8px 0 0; border-top: 1px solid var(--line); font: italic 14px var(--serif); color: #9a917f; }
+.formula-book .f-error { margin: 0; padding: 8px 0 0; border-top: 1px solid var(--line); font: italic 14px var(--serif); color: var(--pen); background: none; }
+/* actions are words in red ink, not buttons */
+.book-btn { padding: 0; border: 0; border-radius: 0; cursor: pointer; white-space: nowrap; background: none; box-shadow: none;
+  font: 14px/1.4 var(--serif); color: var(--pen); text-decoration: underline; text-decoration-color: rgba(154, 47, 31, .3); text-underline-offset: 3px; }
+.book-btn:hover { text-decoration-color: var(--pen); }
+.book-btn:focus-visible { outline: 1px dotted var(--pen); outline-offset: 2px; }
+.book-btn.primary { padding: 6px 18px; border: 1px solid var(--pen); text-decoration: none; }
+.book-btn.primary:hover { color: var(--page); background: var(--pen); }
 
-.entry-card { padding-top: 30px; text-align: center; }
-.entry-sym { font: italic 48px/1.1 var(--book-math); color: #8a3a2a; }
-.entry-title { margin: 12px 0 8px; font: 700 20px/1.25 var(--ui); color: var(--ink); }
-.entry-value { display: inline-block; margin: 4px 0; padding: 10px 16px; border-radius: 10px; font: 18px/1.4 var(--book-math); color: #15202b; background: #f1eee6; }
+/* a constant or a function: a dictionary entry */
+.entry-card { padding-top: 48px; text-align: center; }
+.entry-sym { font: italic 56px/1.1 var(--book-math); color: var(--ink); }
+.entry-title { margin: 10px 0 10px; font: 23px/1.25 var(--serif); color: var(--ink); }
+.entry-value { display: inline-block; margin: 4px 0; padding: 8px 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  font: 19px/1.4 var(--book-math); color: var(--ink); background: none; }
 .entry-unit { font-style: italic; color: var(--ink-soft); }
-.entry-actions { margin-top: 18px; }
-.entry-actions .book-btn { padding: 7px 18px; font-size: 13px; }
-.entry-note { min-height: 20px; margin: 12px 0 0; font-size: 13px; color: #2f7a43; }
+.entry-actions { margin-top: 20px; }
+.entry-note { min-height: 20px; margin: 12px 0 0; font: italic 14px var(--serif); color: #3f6a32; }
 .entry-note:not(:empty)::before { content: "✓ "; }
 
 /* ======================================================================
@@ -820,8 +857,8 @@ body[data-skin=sage] .formula-book { --cover: #2d5a52; --cover-hi: #42786d; --co
 .looks-btn:hover, .looks-btn[aria-expanded=true] { opacity: 1; background-color: rgba(20, 12, 6, .6); }
 .looks-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
 .looks-btn svg circle { fill: currentColor; stroke: none; }
-body[data-desk=oak] .looks-btn, body[data-desk=laminate] .looks-btn { color: #3d2e20; background-color: rgba(255, 250, 240, .45); }
-body[data-desk=oak] .looks-btn:hover, body[data-desk=laminate] .looks-btn:hover, body[data-desk=oak] .looks-btn[aria-expanded=true], body[data-desk=laminate] .looks-btn[aria-expanded=true] { background-color: rgba(255, 250, 240, .75); }
+body[data-desk=oak] .looks-btn, body[data-desk=teak] .looks-btn, body[data-desk=linen] .looks-btn { color: #3d2e20; background-color: rgba(255, 250, 240, .45); }
+body[data-desk=oak] .looks-btn:hover, body[data-desk=linen] .looks-btn:hover, body[data-desk=oak] .looks-btn[aria-expanded=true], body[data-desk=linen] .looks-btn[aria-expanded=true] { background-color: rgba(255, 250, 240, .75); }
 .looks { position: absolute; z-index: 10; left: 12px; bottom: 46px; width: 318px; padding: 14px 16px 12px; border-radius: 10px; cursor: default;
   font: 13px/1.4 'Segoe UI', sans-serif; color: #2e261f; transform-origin: 0 100%;
   background: var(--paper-tex, none), linear-gradient(#fbf7ee, #f1e9da);
@@ -829,6 +866,7 @@ body[data-desk=oak] .looks-btn:hover, body[data-desk=laminate] .looks-btn:hover,
 .looks h3 { margin: 0 0 8px; font: 700 12.5px/1 'Segoe UI', sans-serif; letter-spacing: .2px; color: #6b5844; }
 .looks h3 + div { margin-bottom: 14px; }
 .looks-skins, .looks-desks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.looks-desks { grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .looks button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px 5px; border: 0; border-radius: 8px; cursor: pointer;
   background: transparent; color: #3b3027; font: 12px/1.15 'Segoe UI', sans-serif; transition: background-color .12s; }
 .looks button:hover { background: rgba(120, 90, 50, .1); }
@@ -848,15 +886,20 @@ body[data-desk=oak] .looks-btn:hover, body[data-desk=laminate] .looks-btn:hover,
 .mini-keys .e { background: linear-gradient(var(--eq-1), var(--eq-2)); }
 .chip { display: block; width: 50px; height: 38px; border-radius: 6px; background: var(--chip) center / 260px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -2px 3px rgba(0, 0, 0, .25), 0 0 0 1px rgba(0, 0, 0, .25), 0 2px 3px rgba(0, 0, 0, .25); }
-.looks [data-desk=walnut] .chip { --chip: url('textures/desk-walnut.png'); }
-.looks [data-desk=oak] .chip { --chip: url('textures/desk-oak.png'); }
-.looks [data-desk=leather] .chip { --chip: url('textures/desk-leather.png'); background-size: 200px; }
-.looks [data-desk=laminate] .chip { --chip: url('textures/desk-laminate.png'); background-size: 160px; }
+.looks [data-desk=walnut] .chip { --chip: url('textures/desk-walnut.webp'); }
+.looks [data-desk=oak] .chip { --chip: url('textures/desk-oak.webp'); }
+.looks [data-desk=cherry] .chip { --chip: url('textures/desk-cherry.webp'); }
+.looks [data-desk=teak] .chip { --chip: url('textures/desk-teak.webp'); }
+.looks [data-desk=leather] .chip { --chip: url('textures/desk-leather-green.webp'); }
+.looks [data-desk=leather-brown] .chip { --chip: url('textures/desk-leather.webp'); }
+.looks [data-desk=concrete] .chip { --chip: url('textures/desk-concrete.webp'); }
+.looks [data-desk=linen] .chip { --chip: url('textures/desk-linen.webp'); }
+.looks [data-desk=wool] .chip { --chip: url('textures/desk-wool.webp'); }
 .looks-sound { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(120, 90, 50, .2); cursor: pointer; }
 .looks-sound input { width: 15px; height: 15px; margin: 0; accent-color: #b07a3c; }
 .looks-hint { margin: 8px 0 0; font-size: 11.5px; color: #8a7663; }
 .app-version { color: rgba(255, 245, 230, .45); text-shadow: 0 1px 1px rgba(0, 0, 0, .4); }
-body[data-desk=oak] .app-version, body[data-desk=laminate] .app-version { color: rgba(60, 40, 20, .55); text-shadow: none; }
+body[data-desk=oak] .app-version, body[data-desk=teak] .app-version, body[data-desk=linen] .app-version { color: rgba(60, 40, 20, .55); text-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) { .tip, .book-tabs button { transition: none; } }
 
@@ -1074,21 +1117,6 @@ body[data-skin=sage], [data-preview=sage] { --vfd-text: rgba(255, 110, 84, .95);
 .act-row .act-label { color: var(--vfd-text); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .act-row .act-text { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ---------- formula book: favourites and recent, always open on the facing page ---------- */
-.book-quick { flex: none; display: flex; flex-direction: column; gap: 4px; margin: -4px 0 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, .55); }
-.q-row { display: flex; align-items: flex-start; gap: 6px; }
-.q-label { flex: none; width: 16px; padding-top: 2px; font: 700 13px/18px var(--ui); color: #b07a12; text-align: center; }
-.q-row + .q-row .q-label { color: var(--ink-soft); }
-.q-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-height: 50px; overflow-y: auto; scrollbar-width: thin; }
-.q-chip { max-width: 150px; padding: 1px 8px; border: 1px solid #d8d1c2; border-radius: 10px; background: #fff; color: var(--ink); font: 12px/18px var(--ui);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.q-chip:hover { border-color: var(--pen); color: var(--pen); }
-.q-chip.on { border-color: var(--pen); background: var(--pen); color: #fff; }
-.q-empty { font: 12px/18px var(--ui); color: var(--ink-soft); }
-.f-title { display: flex; align-items: flex-start; gap: 8px; }
-.f-title > span { flex: 1; }
-.f-fav { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: #b07a12; font: 20px/28px var(--ui); cursor: pointer; }
-.f-fav:hover { background: rgba(176, 122, 18, .12); }
 
 /* ---------- powers drawn raised, the ×10 of exponent notation, notation switch ---------- */
 .natural sup.pow { display: inline-flex; align-items: center; align-self: flex-start; min-width: .45em; margin: -2px 1px 0 1px; font-size: .62em; line-height: 1.15; vertical-align: baseline; }
@@ -1099,7 +1127,7 @@ body[data-skin=sage], [data-preview=sage] { --vfd-text: rgba(255, 110, 84, .95);
 .digits .exp { margin-left: 2px; }
 .switch.wider { width: 118px; }
 .switch.wider .switch-labels { font-size: 9px; letter-spacing: .2px; }
-#notation-switch { width: 78px; }
+#notation-switch { width: 62px; }
 #notation-switch .switch-labels { font-size: 8.5px; letter-spacing: .2px; }
 /* whatever the system language, calculation and fields run left to right */
 .expr, .screen-field, .natural { direction: ltr; unicode-bidi: isolate; }

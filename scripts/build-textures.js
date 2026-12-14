@@ -211,38 +211,8 @@ function tabletop(name, S, seed, palette, o) {
     return [c[0] * (1 + b.warm), c[1], c[2] * (1 - b.warm)];
   });
 }
-tabletop('desk-walnut.png', 768, 157,
-  [[0, hex('#1c100a')], [.28, hex('#32200f')], [.45, hex('#4a2f1c')], [.6, hex('#5f3e27')], [.78, hex('#7a5236')], [1, hex('#946a49')]],
-  { boards: 3, stretch: .62, spacing: 6.5, warp: 16, toneVar: .08, warmVar: .05, figure: .15, streak: .1,
-    lateFrom: .6, ringDepth: .2, poreLo: .28, poreHi: .5, pore: .13, ringPorous: false });
-tabletop('desk-oak.png', 768, 161,
-  [[0, hex('#6d4a2a')], [.3, hex('#94693f')], [.48, hex('#b48659')], [.62, hex('#c69b6c')], [.8, hex('#d6b083')], [1, hex('#e5c69c')]],
-  { boards: 3, stretch: .38, spacing: 9, warp: 12, toneVar: .07, warmVar: .04, figure: .1, streak: .09,
-    lateFrom: .55, ringDepth: .19, poreLo: .3, poreHi: .52, pore: .16, ringPorous: true });
-{
-  // Green leather blotter: tanned hide with a deep grain and a soft sheen.
-  const S = 512, h = leatherHeight(71, S, 64), tone = fbm(72, S, 3, 3, 4), spot = fbm(73, S, 12, 12, 3);
-  const pal = [[0, hex('#0f1f17')], [.4, hex('#1b3427')], [.62, hex('#274634')], [1, hex('#40624c')]];
-  write('desk-leather.png', S, S, 3, (x, y) => ramp(pal, .5 + tone(x, y) * .22 + spot(x, y) * .06 + lit(h, x, y, 7) * .16));
-}
-{
-  // Speckled laminate (an old office desk top): warm grey with flecks of three colours.
-  const S = 384, r = rng(81), m = fbm(82, S, 4, 4, 4), fine = fbm(83, S, 64, 64, 2);
-  const flecks = new Map();
-  const cols = [hex('#6f665b'), hex('#f3ede2'), hex('#a3876a')];
-  for (let n = 0; n < 1700; n++) {
-    const x = Math.floor(r() * S), y = Math.floor(r() * S), c = cols[Math.floor(r() * 3)], s = r() < .12 ? 2 : 1, a = .2 + r() * .35;
-    for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) flecks.set(mod(y + dy, S) * S + mod(x + dx, S), [c, a]);
-  }
-  const base = hex('#cfc5b4');
-  write('desk-laminate.png', S, S, 3, (x, y) => {
-    const t = m(x, y) * 7 + fine(x, y) * 3;
-    let c = base.map(v => v + t);
-    const f = flecks.get(y * S + x);
-    if (f) c = c.map((v, j) => mix(v, f[0][j], f[1]));
-    return c;
-  });
-}
+/* The desk tops are not drawn here any more: they are photographs (CC0 scans from
+   Poly Haven, toned and re-encoded), in textures/desk-*.webp. See textures/SOURCES.md. */
 
 /* ---------- veneer: one long quarter-sawn board, for faceplates and book boards ---------- */
 function veneer(name, W, H, seed, palette, lines) {
