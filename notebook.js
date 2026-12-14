@@ -37,7 +37,7 @@
       if (!items.length) {
         const empty = document.createElement('div');
         empty.className = 'nb-empty';
-        empty.textContent = 'מקש ההדפסה במחשבון מעתיק לכאן את החישוב';
+        empty.textContent = 'לחיצה על הנייר שיוצא מהמחשבון מעתיקה לכאן את החישוב';
         page.appendChild(empty);
       }
       items.forEach(item => page.appendChild(renderItem(item)));

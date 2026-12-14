@@ -13,7 +13,8 @@
   const editor = new Editor(engine);
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
-  const ui = { sci: false, notes: false, book: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', sound: true, deskAt: null, texAt: null, scale: 1, displayW: 0, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
+  const PAPERS = ['white', 'yellow', 'beige'];
+  const ui = { sci: false, notes: false, book: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, deskAt: null, texAt: null, scale: 1, displayW: 0, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -22,7 +23,7 @@
     if (!saved) { ['x', 'y', 'A', 'B'].forEach(n => engine.vars.set(n, 0)); return; }
     engine.angle = saved.angle === 'RAD' ? 'RAD' : 'DEG';
     engine.ans = Number(saved.ans) || 0;
-    editor.decimals = saved.decimals || 'F';
+    editor.decimals = ['0', '1', '2', '3', '4', 'F'].includes(String(saved.decimals)) ? String(saved.decimals) : 'F';
     if (['NORM', 'SCI'].includes(saved.notation)) editor.notation = saved.notation;
     editor.memory = Number(saved.memory) || 0;
     editor.history = Array.isArray(saved.history) ? saved.history : [];
@@ -32,6 +33,7 @@
     ui.notes = !!saved.notes;
     if (SKINS.includes(saved.skin)) ui.skin = saved.skin;
     if (typeof saved.desk === 'string') ui.desk = saved.desk;
+    if (PAPERS.includes(saved.paper)) ui.paper = saved.paper;
     if (saved.sound === false) ui.sound = false;
     const point = v => v && Number.isFinite(v.x) && Number.isFinite(v.y) ? { x: v.x, y: v.y } : null;
     ui.deskAt = point(saved.deskAt); ui.texAt = point(saved.texAt);
@@ -47,7 +49,7 @@
         angle: engine.angle, ans: engine.ans, decimals: editor.decimals, notation: editor.notation, memory: editor.memory,
         history: editor.history.slice(0, 80), vars: [...engine.vars],
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
-        sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk,
+        sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk, paper: ui.paper,
         sound: ui.sound, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW,
         favs: ui.favs, recent: ui.recent
       }));
@@ -333,7 +335,6 @@
       case 'left': editor.moveCaret(-1); break;
       case 'right': editor.moveCaret(1); break;
       case 'sci': setSci(!ui.sci); break;
-      case 'print': printToNotebook(); break;
       case 'vars': togglePanel('vars'); break;
       case 'formulas': setBook(!ui.book); break;
       case 'frac': editor.fraction(); break;
@@ -371,7 +372,7 @@
     btn.addEventListener('click', () => {
       const { ins, kind = 'value', cmd } = btn.dataset;
       const field = activeField();
-      if (field && cmd !== 'sci' && cmd !== 'print' && cmd !== 'vars' && cmd !== 'formulas') {
+      if (field && cmd !== 'sci' && cmd !== 'vars' && cmd !== 'formulas') {
         fieldKey(field, ins, cmd);
         return;
       }
@@ -561,7 +562,6 @@
       let idx = Math.round((e.clientX - slot.left) / slot.width * (values.length - 1));
       idx = Math.max(0, Math.min(values.length - 1, idx));
       if (idx === cur) idx = (cur + 1) % values.length;
-      sound.snap();
       set(values[idx]);
       save();
       render();
@@ -839,8 +839,7 @@
       finishMotion(m);
       return;
     }
-    if (m.phase === 'push') { m.tPush = now; if (closing) sound.slide(m.dur * .7, .6); }
-    else sound.slide(m.enter.dur, 1);
+    if (m.phase === 'push') m.tPush = now;
     motion = m;
     lastTick = performance.now();
     wake();
@@ -937,10 +936,9 @@
       { rotate: '0deg' }, { rotate: `${push * 7}deg`, offset: .2 }, { rotate: `${-push * 4}deg`, offset: .45 },
       { rotate: `${push * 1.8}deg`, offset: .7 }, { rotate: '0deg' }
     ], { duration: 1000, easing: 'ease-in-out', composite: 'add' });
-    sound.knock(1);
   }
 
-  /* ---------- sound: plastic on wood, made on the spot ---------- */
+  /* ---------- sound: the keys, and nothing else ---------- */
   const sound = (() => {
     let ctx = null, out = null, noiseBuf = null;
     function ac() {
@@ -966,12 +964,6 @@
       src.connect(f).connect(g).connect(out);
       src.start(t, Math.random() * .5); src.stop(t + dur + .03);
     }
-    function thump(c, t, { freq, dur, gain }) {
-      const o = c.createOscillator(), g = c.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(freq * 1.7, t); o.frequency.exponentialRampToValueAtTime(freq, t + dur * .5);
-      g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g).connect(out); o.start(t); o.stop(t + dur + .03);
-    }
     return {
       // Opens the audio device ahead of time, so the first sound costs no frame.
       warm() { ac(); },
@@ -981,31 +973,6 @@
         const t = c.currentTime, v = .85 + Math.random() * .3;
         burst(c, t, { dur: .028, freq: 3300 * v, q: 2.5, gain: .16 });
         burst(c, t + .004, { dur: .06, freq: 1100 * v, q: 3, gain: .07 });
-      },
-      // a plastic case knocked across a wooden desk, and its keys rattling
-      knock(strength = 1) {
-        const c = ac(); if (!c) return;
-        const t = c.currentTime;
-        thump(c, t, { freq: 88, dur: .2, gain: .55 * strength });
-        burst(c, t, { dur: .11, freq: 1250, q: 1.4, gain: .42 * strength });
-        burst(c, t, { dur: .05, freq: 3800, q: 1, gain: .12 * strength });
-        for (let i = 0; i < 9; i++) burst(c, t + .02 + Math.random() * .14, { dur: .016, freq: 2600 + Math.random() * 2400, q: 4, gain: (.05 + Math.random() * .05) * strength });
-      },
-      // a unit sliding over the desk: a soft rasp that follows its speed
-      slide(ms, strength = 1) {
-        const c = ac(); if (!c) return;
-        const t = c.currentTime, d = Math.max(.08, ms / 1000);
-        const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-        src.buffer = noise(c); f.type = 'bandpass'; f.frequency.setValueAtTime(380, t); f.frequency.linearRampToValueAtTime(900, t + d); f.Q.value = .8;
-        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(.06 * strength, t + d * .7); g.gain.exponentialRampToValueAtTime(0.0001, t + d + .05);
-        src.connect(f).connect(g).connect(out); src.start(t, Math.random() * .3); src.stop(t + d + .1);
-      },
-      // a switch knob snapping into its detent
-      snap() {
-        const c = ac(); if (!c) return;
-        const t = c.currentTime;
-        burst(c, t, { dur: .02, freq: 2400, q: 3, gain: .12 });
-        burst(c, t + .03, { dur: .025, freq: 1800, q: 3, gain: .09 });
       }
     };
   })();
@@ -1236,15 +1203,6 @@
       focusExpr();
     }
   });
-  function printToNotebook() {
-    if (!editor.finished && editor.text.trim()) equals();
-    if (editor.error) return;
-    setNotes(true);
-    if (editor.finished && editor.result) {
-      notebook.addCalc({ expr: editor.text, src: editor.text, result: editor.result.text, value: editor.result.value });
-      flash('הועתק למחברת');
-    }
-  }
   tapeButton.addEventListener('click', () => {
     const last = editor.history.find(h => h.result !== undefined);
     if (!last) return;
@@ -1842,7 +1800,56 @@
     if (e.key === 'Enter' && (e.target.id === 'new-name' || e.target.id === 'new-value')) { e.preventDefault(); e.stopPropagation(); addVariable(); }
   });
 
-  /* ---------- looks: the calculator's colour, the desk's surface, the sound ---------- */
+  /* ---------- use and age: what a photograph of a real one shows and a drawing leaves out ----------
+     No two keys of a used machine are alike: each sits a hair off square in its socket and was
+     moulded a shade lighter or darker, and the keys pressed most are rubbed smooth and glossy in
+     the middle. The glass carries smudges and dust, and the plastic is never one even tone. A seeded
+     random keeps all of it in the same place from one start to the next. */
+  function weather() {
+    let seed = 20261214;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const busy = new Set(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '+', '−', '×']);
+    for (const key of document.querySelectorAll('.stage .key')) {
+      key.style.setProperty('--k-rot', ((rnd() - .5) * .5).toFixed(2) + 'deg');
+      key.style.setProperty('--k-tone', ((rnd() - .45) * .07).toFixed(3));
+      const worn = busy.has(key.dataset.ins) || ['equals', 'clear', 'back'].includes(key.dataset.cmd);
+      key.style.setProperty('--k-wear', worn ? (.05 + rnd() * .05).toFixed(3) : (rnd() * .02).toFixed(3));
+    }
+    const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return `url(${c.toDataURL()})`; };
+    // fingerprints, a wiped arc and dust on the glass
+    const smudge = canvas(640, 300, (g, w, h) => {
+      for (let i = 0; i < 7; i++) {
+        const x = rnd() * w, y = rnd() * h, r = 14 + rnd() * 26;
+        g.save(); g.translate(x, y); g.rotate(rnd() * Math.PI); g.scale(1, .72 + rnd() * .2);
+        for (let k = r; k > 2; k -= 2.4) { g.strokeStyle = `rgba(255,255,255,${.022 + rnd() * .02})`; g.lineWidth = 1.1; g.beginPath(); g.ellipse(0, 0, k, k * .85, 0, 0, Math.PI * 2); g.stroke(); }
+        g.restore();
+      }
+      for (let i = 0; i < 3; i++) {
+        const x = rnd() * w, y = rnd() * h, r = 90 + rnd() * 160, a0 = rnd() * Math.PI * 2;
+        g.strokeStyle = 'rgba(255,255,255,.011)'; g.lineWidth = 10 + rnd() * 14; g.lineCap = 'round';
+        g.beginPath(); g.arc(x, y, r, a0, a0 + .5 + rnd() * .7); g.stroke();
+      }
+      for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(255,255,255,${.05 + rnd() * .16})`; g.beginPath(); g.arc(rnd() * w, rnd() * h, .35 + rnd() * rnd() * 1.3, 0, Math.PI * 2); g.fill(); }
+      for (let i = 0; i < 5; i++) { g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = .6; const x = rnd() * w, y = rnd() * h; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + rnd() * 8, y + rnd() * 8, x + (rnd() - .5) * 14, y + rnd() * 10); g.stroke(); }
+    });
+    // slow, uneven tone across a moulding
+    const mottle = canvas(320, 320, (g, w, h) => {
+      const n = 9, cell = document.createElement('canvas'); cell.width = cell.height = n;
+      const cg = cell.getContext('2d');
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = rnd(); cg.fillStyle = v > .5 ? `rgba(255,255,255,${(v - .5) * .09})` : `rgba(0,0,0,${(.5 - v) * .1})`; cg.fillRect(x, y, 1, 1); }
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.filter = 'blur(14px)';
+      g.drawImage(cell, -20, -20, w + 40, h + 40);
+    });
+    document.body.style.setProperty('--smudge', smudge);
+    document.body.style.setProperty('--mottle', mottle);
+  }
+  weather();
+
+  /* ---------- looks: the calculator's colour, the desk's surface, the notebook's paper, the sound ---------- */
+  function setPaper(name) {
+    ui.paper = PAPERS.includes(name) ? name : 'white';
+    document.body.dataset.paper = ui.paper;
+  }
   const DESKS = ['walnut', 'oak', 'cherry', 'teak', 'leather', 'leather-brown', 'concrete', 'linen', 'wool'];
   const looks = $('looks'), looksBtn = $('looks-btn');
   function setDesk(name) {
@@ -1855,6 +1862,7 @@
   function renderLooks() {
     looks.querySelectorAll('[data-skin]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.skin === ui.skin)));
     looks.querySelectorAll('[data-desk]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.desk === ui.desk)));
+    looks.querySelectorAll('[data-paper]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.paper === ui.paper)));
     $('looks-sound').checked = ui.sound;
   }
   function showLooks(on) {
@@ -1873,8 +1881,10 @@
   looks.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
   looks.addEventListener('click', e => {
     const skin = e.target.closest('button[data-skin]'), desk = e.target.closest('button[data-desk]');
-    if (skin) { setSkin(skin.dataset.skin); sound.snap(); }
-    else if (desk) { setDesk(desk.dataset.desk); sound.snap(); }
+    const paper = e.target.closest('button[data-paper]');
+    if (skin) setSkin(skin.dataset.skin);
+    else if (desk) setDesk(desk.dataset.desk);
+    else if (paper) setPaper(paper.dataset.paper);
     else return;
     renderLooks();
     save();
@@ -1938,6 +1948,7 @@
   preferredScale = ui.scale;
   setSkin(ui.skin);
   setDesk(ui.desk);
+  setPaper(ui.paper);
   if (ui.book) { formulaBook.hidden = false; renderFormulas(); document.querySelectorAll('[data-cmd="formulas"]').forEach(b => b.setAttribute('aria-pressed', 'true')); }
   stage.classList.toggle('sci', ui.sci);
   stage.classList.toggle('notes', ui.notes);

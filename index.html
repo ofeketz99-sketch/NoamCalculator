@@ -18,6 +18,7 @@
         <button type="button" id="desk-close" title="סגירה" aria-label="סגירה"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
       </div>
       <button type="button" class="looks-btn" id="looks-btn" title="מראה: צבע המחשבון ומשטח השולחן" aria-expanded="false" aria-controls="looks"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5a7.5 7.5 0 1 0 0 15c1.2 0 1.8-.8 1.8-1.7 0-1.1-.9-1.4-.9-2.3 0-.9.8-1.5 1.8-1.5h1.6c2 0 3.2-1.4 3.2-3.3C17.5 5.6 14.2 2.5 10 2.5z"/><circle cx="6.3" cy="9.2" r="1.2"/><circle cx="8.6" cy="5.9" r="1.2"/><circle cx="12.6" cy="6.2" r="1.2"/></svg><span>מראה</span></button>
+      <div class="desk-brand" aria-hidden="true"><img src="icon.svg" alt=""><span>Noam</span></div>
       <i class="desk-grip" id="desk-grip" title="גרירה משנה את גודל השולחן" aria-hidden="true"></i>
     </div>
     <div class="stage" id="stage">
@@ -66,7 +67,7 @@
             <button class="key k-sci k-dark" data-cmd="left" title="סמן שמאלה">◂</button>
             <button class="key k-sci k-dark" data-cmd="right" title="סמן ימינה">▸</button>
             <button class="key k-sci k-dark" data-cmd="vars" title="משתנים">VAR</button>
-            <button class="key k-sci k-dark" data-cmd="formulas" aria-pressed="false" title="ספר נוסחאות">ƒ</button>
+            <button class="key k-sci" data-ins="nPr(" title="תמורות: nPr(n, r)">nPr</button>
             <button class="key k-sci" data-ins="solve(" title="פתרון משוואה: solve(x^2=2)">solve</button>
             <button class="key k-sci" data-ins="lim(" title="גבול: lim(ביטוי, נקודה)">lim</button>
 
@@ -131,8 +132,8 @@
               <div class="switch-labels"><span>DEG</span><span>RAD</span></div>
               <div class="switch-slot"><div class="switch-knob"></div></div>
             </div>
-            <div class="switch wider" id="fix-switch" data-values="F,6,4,3,2,1,0" title="ספרות אחרי הנקודה (F = מלא). בכתיב מדעי: ספרות אחרי הנקודה של המנטיסה">
-              <div class="switch-labels"><span>F</span><span>6</span><span>4</span><span>3</span><span>2</span><span>1</span><span>0</span></div>
+            <div class="switch wider" id="fix-switch" data-values="0,1,2,3,4,F" title="ספרות אחרי הנקודה (F = מלא). בכתיב מדעי: ספרות אחרי הנקודה של המנטיסה">
+              <div class="switch-labels"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>F</span></div>
               <div class="switch-slot"><div class="switch-knob"></div></div>
             </div>
             <div class="switch" id="notation-switch" data-values="NORM,SCI" title="כתיב התוצאה: מלא (5446939040) או מדעי (5.45×10⁹). מספר הספרות אחרי הנקודה נקבע במתג F">
@@ -148,14 +149,11 @@
 
           <div class="keyboard" id="keyboard">
             <div class="main-keys">
-              <button class="key k-light" data-cmd="print" style="grid-area:1/1" title="העתקה למחברת">
-                <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 17V6l4-3h6v14z"/><path d="M8 9h5M8 12h5M10 5.2V3"/></svg>
-              </button>
-              <button class="key k-light k-sci-toggle" data-cmd="sci" style="grid-area:2/1" title="מצב מדעי">SCI<i class="led"></i></button>
-              <button class="key k-light" data-cmd="back" style="grid-area:3/1" title="מחיקת תו (Backspace)">
+              <button class="key k-light k-sci-toggle" data-cmd="sci" style="grid-area:1/1" title="מצב מדעי">SCI<i class="led"></i></button>
+              <button class="key k-light" data-cmd="back" style="grid-area:2/1" title="מחיקת תו (Backspace)">
                 <svg class="icon" viewBox="0 0 22 16" aria-hidden="true"><path d="M7 2h13v12H7L1 8z"/><path d="M11 5.5l5 5M16 5.5l-5 5"/></svg>
               </button>
-              <button class="key k-light" data-cmd="clear" style="grid-area:4/1" title="CE מוחק את המספר האחרון, לחיצה נוספת מאפסת (Esc)">CE<span class="slash">/</span>C</button>
+              <button class="key k-light" data-cmd="clear" style="grid-area:3/1/5/2" title="CE מוחק את המספר האחרון, לחיצה נוספת מאפסת (Esc)">CE<span class="slash">/</span>C</button>
 
               <button class="key k-num" data-ins="7" data-kind="digit" style="grid-area:1/3">7</button>
               <button class="key k-num" data-ins="8" data-kind="digit" style="grid-area:1/4">8</button>
@@ -220,7 +218,6 @@
           <button type="button" class="nb-btn nb-close" id="nb-close" title="סגירת המחברת">×</button>
         </div>
         <div class="nb-sheet">
-          <div class="nb-rings" aria-hidden="true"></div>
           <div class="nb-scroll" id="nb-scroll">
             <div class="nb-page" id="nb-page">
               <svg class="nb-arrows" id="nb-arrows"><defs><marker id="nb-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs></svg>
@@ -253,7 +250,9 @@
       <div class="looks-skins"><button type="button" data-skin="ivory" aria-pressed="false"><span class="mini" data-preview="ivory" aria-hidden="true"><i class="mini-screen"></i><i class="mini-keys"><b class="n"></b><b class="n"></b><b class="f"></b><b class="n"></b><b class="n"></b><b class="e"></b></i></span><span class="looks-name">שנהב</span></button><button type="button" data-skin="espresso" aria-pressed="false"><span class="mini" data-preview="espresso" aria-hidden="true"><i class="mini-screen"></i><i class="mini-keys"><b class="n"></b><b class="n"></b><b class="f"></b><b class="n"></b><b class="n"></b><b class="e"></b></i></span><span class="looks-name">אספרסו</span></button><button type="button" data-skin="mocha" aria-pressed="false"><span class="mini" data-preview="mocha" aria-hidden="true"><i class="mini-screen"></i><i class="mini-keys"><b class="n"></b><b class="n"></b><b class="f"></b><b class="n"></b><b class="n"></b><b class="e"></b></i></span><span class="looks-name">מוקה</span></button><button type="button" data-skin="sage" aria-pressed="false"><span class="mini" data-preview="sage" aria-hidden="true"><i class="mini-screen"></i><i class="mini-keys"><b class="n"></b><b class="n"></b><b class="f"></b><b class="n"></b><b class="n"></b><b class="e"></b></i></span><span class="looks-name">מנטה</span></button></div>
       <h3>משטח השולחן</h3>
       <div class="looks-desks"><button type="button" data-desk="walnut" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">אגוז</span></button><button type="button" data-desk="oak" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">אלון</span></button><button type="button" data-desk="cherry" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">דובדבן</span></button><button type="button" data-desk="teak" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">טיק</span></button><button type="button" data-desk="leather" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">עור ירוק</span></button><button type="button" data-desk="leather-brown" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">עור חום</span></button><button type="button" data-desk="concrete" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">בטון</span></button><button type="button" data-desk="linen" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">פשתן</span></button><button type="button" data-desk="wool" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">צמר</span></button></div>
-      <label class="looks-sound"><input type="checkbox" id="looks-sound"> צלילי מקשים ותנועה</label>
+      <h3>נייר המחברת</h3>
+      <div class="looks-papers"><button type="button" data-paper="white" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">לבן</span></button><button type="button" data-paper="yellow" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">צהוב</span></button><button type="button" data-paper="beige" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">בז' דהוי</span></button></div>
+      <label class="looks-sound"><input type="checkbox" id="looks-sound"> צלילי מקשים</label>
       <p class="looks-hint">גוררים את השולחן כדי להזיז אותו, ואת הפינה כדי לשנות גודל.</p>
     </div>
     <div class="tip" id="tip" role="tooltip" aria-hidden="true"></div>
