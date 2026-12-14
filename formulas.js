@@ -21,6 +21,7 @@
     { id: 'calc', name: 'חדו״א' },
     { id: 'phys', name: 'פיזיקה' },
     { id: 'chem', name: 'כימיה' },
+    { id: 'climate', name: 'אקלים' },
     { id: 'stat', name: 'סטטיסטיקה' },
     { id: 'econ', name: 'כלכלה' },
     { id: 'conv', name: 'המרות' },
@@ -173,6 +174,89 @@
   eq('chem', 'pH ו־pOH (25°C)', 'pH + pOH = 14', { pH: 'pH', pOH: 'pOH' });
   eq('chem', 'אחוז מסה', 'w = m1/m·100', { w: 'אחוז מסה', m1: 'מסת הרכיב', m: 'מסה כוללת' });
   eq('chem', 'נצילות תגובה', 'Y = actual/theory·100', { Y: 'נצילות [%]', actual: 'תוצר בפועל', theory: 'תוצר תאורטי' });
+
+  /* ---- climate and weather ---- */
+  // Magnus coefficients over water (Alduchov & Eskridge 1996): good from −40 to 50 °C.
+  const MA = 17.625, MB = 243.04;
+  const saturation = T => 6.1094 * Math.exp(MA * T / (T + MB));   // hPa
+  eq('climate', 'לחץ אדים רווי (מגנוס)', 'es = 6.1094·exp(17.625·T/(T + 243.04))', { es: 'לחץ אדים רווי [hPa]', T: 'טמפרטורה [°C]' });
+  compute('climate', 'נקודת טל ולחות מוחלטת', [{ name: 'T', label: 'טמפרטורה [°C]' }, { name: 'RH', label: 'לחות יחסית [%]' }], ({ T, RH }) => {
+    if (RH <= 0 || RH > 100) throw new Noam.CalcError('לחות יחסית: בין 0 ל־100');
+    const g = Math.log(RH / 100) + MA * T / (MB + T), es = saturation(T), e = es * RH / 100;
+    return [
+      { label: 'נקודת טל [°C]', value: MB * g / (MA - g) },
+      { label: 'לחץ אדים [hPa]', value: e },
+      { label: 'לחץ אדים רווי [hPa]', value: es },
+      { label: 'לחות מוחלטת [g/m³]', value: 216.7 * e / (T + 273.15) }
+    ];
+  });
+  eq('climate', 'לחות יחסית מנקודת טל', 'RH = 100·exp(17.625·Td/(243.04 + Td))/exp(17.625·T/(243.04 + T))',
+    { RH: 'לחות יחסית [%]', T: 'טמפרטורה [°C]', Td: 'נקודת טל [°C]' });
+  compute('climate', 'מדד חום (טמפרטורה מורגשת בחום)', [{ name: 'T', label: 'טמפרטורה [°C]' }, { name: 'RH', label: 'לחות יחסית [%]' }], ({ T, RH }) => {
+    // NOAA: Steadman's simple form, Rothfusz's regression above 80 °F, with its two corrections.
+    const F = T * 9 / 5 + 32;
+    let hi = .5 * (F + 61 + (F - 68) * 1.2 + RH * .094);
+    if ((hi + F) / 2 >= 80) {
+      hi = -42.379 + 2.04901523 * F + 10.14333127 * RH - .22475541 * F * RH - .00683783 * F * F - .05481717 * RH * RH
+        + .00122874 * F * F * RH + .00085282 * F * RH * RH - .00000199 * F * F * RH * RH;
+      if (RH < 13 && F >= 80 && F <= 112) hi -= (13 - RH) / 4 * Math.sqrt((17 - Math.abs(F - 95)) / 17);
+      if (RH > 85 && F >= 80 && F <= 87) hi += (RH - 85) / 10 * ((87 - F) / 5);
+    }
+    const c = (hi - 32) * 5 / 9;
+    const level = c < 27 ? 'נוח' : c < 32 ? 'זהירות' : c < 41 ? 'זהירות מוגברת' : c < 54 ? 'סכנה' : 'סכנה חמורה';
+    return [{ label: 'מדד חום [°C]', value: c }, { label: 'דרגת עומס', text: level }];
+  }, 'לפי שירות מזג האוויר האמריקאי. מתאים בעיקר מעל 27°C.');
+  eq('climate', 'צינת רוח', 'W = 13.12 + 0.6215·T - 11.37·V^0.16 + 0.3965·T·V^0.16',
+    { W: 'טמפרטורה מורגשת [°C]', T: 'טמפרטורת אוויר [°C]', V: 'מהירות רוח [km/h]' }, 'תקף עד 10°C ובמהירות רוח מעל 4.8 קמ״ש.');
+  compute('climate', 'מדד הומידקס', [{ name: 'T', label: 'טמפרטורה [°C]' }, { name: 'Td', label: 'נקודת טל [°C]' }], ({ T, Td }) => {
+    const e = 6.11 * Math.exp(5417.753 * (1 / 273.16 - 1 / (273.15 + Td)));
+    const h = T + .5555 * (e - 10);
+    const level = h < 30 ? 'נוח' : h < 40 ? 'אי־נוחות מסוימת' : h < 46 ? 'אי־נוחות רבה' : 'סכנה';
+    return [{ label: 'הומידקס', value: h }, { label: 'תחושה', text: level }];
+  }, 'המדד הקנדי לתחושת החום.');
+  eq('climate', 'טמפרטורה בגובה', 'T = T0 - Γ·h/1000', { T: 'טמפרטורה בגובה [°C]', T0: 'טמפרטורה בגובה הקרקע [°C]', Γ: 'קצב ירידה [°C/km]', h: 'הפרש גובה [m]' },
+    'ממוצע באטמוספרה: 6.5°C לק״מ. אוויר יבש: 9.8°C לק״מ.');
+  eq('climate', 'לחץ אטמוספרי בגובה', 'P = P0·(1 - 0.0000225577·h)^5.25588', { P: 'לחץ [hPa]', P0: 'לחץ בגובה פני הים [hPa]', h: 'גובה [m]' },
+    'לחץ תקני בגובה פני הים: 1013.25 hPa.');
+  eq('climate', 'טמפרטורה פוטנציאלית', 'θ = (T + 273.15)·(1000/P)^0.2857', { θ: 'טמפרטורה פוטנציאלית [K]', T: 'טמפרטורה [°C]', P: 'לחץ [hPa]' });
+  eq('climate', 'קרינת גוף (סטפן־בולצמן)', 'j = ε·σ_SB·T^4', { j: 'שטף קרינה [W/m²]', ε: 'פליטות (0–1)', T: 'טמפרטורה [K]' });
+  eq('climate', 'טמפרטורת שיווי משקל של כוכב לכת', 'T = (S·(1 - α/100)/(4·σ_SB))^0.25', { T: 'טמפרטורה [K]', S: 'קבוע השמש [W/m²]', α: 'אלבדו [%]' },
+    'כדור הארץ: S ≈ 1361, אלבדו ≈ 30%, ומתקבלים כ־255K, בלי אפקט החממה.');
+  eq('climate', 'חוק ההעתקה של וין', 'λ = 0.002897771955/T', { λ: 'אורך גל בשיא [m]', T: 'טמפרטורה [K]' });
+  eq('climate', 'כוח קרינתי של CO₂', 'ΔF = 5.35·ln(C/C0)', { ΔF: 'כוח קרינתי [W/m²]', C: 'ריכוז CO₂ [ppm]', C0: 'ריכוז ייחוס [ppm]' },
+    'ריכוז טרום־תעשייתי: 280 ppm.');
+  eq('climate', 'התחממות בשיווי משקל', 'ΔT = S·ln(C/C0)/ln(2)', { ΔT: 'שינוי טמפרטורה [°C]', S: 'רגישות אקלימית [°C להכפלה]', C: 'ריכוז CO₂ [ppm]', C0: 'ריכוז ייחוס [ppm]' },
+    'הערכת IPCC לרגישות: כ־3°C להכפלת הריכוז (טווח סביר 2.5–4).');
+  compute('climate', 'CO₂ באטמוספרה: ppm ⇄ גיגהטון', [{ name: 'ppm', label: 'ריכוז [ppm]' }], ({ ppm }) => [
+    { label: 'פחמן [GtC]', value: ppm * 2.124 },
+    { label: 'פחמן דו־חמצני [GtCO₂]', value: ppm * 2.124 * 44.009 / 12.011 }
+  ], '1 ppm של CO₂ באטמוספרה ≈ 2.124 גיגהטון פחמן.');
+  eq('climate', 'פליטת CO₂ מבעירת דלק', 'M = L·k', { M: 'CO₂ [kg]', L: 'כמות דלק [ליטר]', k: 'מקדם פליטה [kg/L]' }, 'בנזין: 2.31, סולר: 2.68 ק״ג לליטר.');
+  compute('climate', 'ימי מעלה לחימום ולקירור', [{ name: 'temps', label: 'טמפרטורות יומיות ממוצעות', type: 'text', placeholder: '12, 15, 21, 26, 19' },
+    { name: 'base', label: 'טמפרטורת בסיס [°C]', default: '18' }], v => {
+    const ts = list(v.temps), base = Number(v.base);
+    if (!ts.length) throw new Noam.CalcError('הזינו טמפרטורות');
+    return [
+      { label: 'ימי מעלה לחימום (HDD)', value: ts.reduce((a, t) => a + Math.max(0, base - t), 0) },
+      { label: 'ימי מעלה לקירור (CDD)', value: ts.reduce((a, t) => a + Math.max(0, t - base), 0) },
+      { label: 'טמפרטורה ממוצעת', value: stats.mean(ts) }
+    ];
+  });
+  compute('climate', 'אורך היום וגובה השמש', [{ name: 'lat', label: 'קו רוחב [°] (דרום שלילי)' }, { name: 'N', label: 'יום בשנה (1–365)' }], ({ lat, N }) => {
+    const rad = Math.PI / 180;
+    const decl = 23.44 * Math.sin(2 * Math.PI * (284 + N) / 365);
+    const cosH = -Math.tan(lat * rad) * Math.tan(decl * rad);
+    const hours = cosH <= -1 ? 24 : cosH >= 1 ? 0 : 2 * Math.acos(cosH) / rad / 15;
+    const minutes = Math.min(59, Math.round((hours % 1) * 60));
+    return [
+      { label: 'נטיית השמש δ [°]', value: decl },
+      { label: 'אורך היום [שעות]', value: hours },
+      { label: 'אורך היום', text: Math.floor(hours) + ':' + String(minutes).padStart(2, '0') },
+      { label: 'גובה השמש בצהריים [°]', value: 90 - Math.abs(lat - decl) }
+    ];
+  }, 'תל אביב: קו רוחב 32.1. היום הארוך בשנה: יום 172.');
+  eq('climate', 'סולם בופור', 'v = 0.836·B^1.5', { v: 'מהירות רוח [m/s]', B: 'דרגת בופור' });
+  eq('climate', 'עוצמת גשם', 'I = P/t', { I: 'עוצמה [mm/h]', P: 'כמות משקעים [mm]', t: 'משך [שעות]' });
 
   /* ---- statistics ---- */
   compute('stat', 'סטטיסטיקה תיאורית', [{ name: 'data', label: 'נתונים (מופרדים בפסיקים)', type: 'text', placeholder: '4, 8, 15, 16, 23, 42' }], v => {

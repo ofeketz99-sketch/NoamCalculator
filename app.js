@@ -13,7 +13,7 @@
   const editor = new Editor(engine);
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
-  const ui = { sci: false, notes: false, book: false, skin: 'ivory', panel: null, formula: null, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1 };
+  const ui = { sci: false, notes: false, book: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1 };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -30,6 +30,8 @@
     ui.sci = !!saved.sci;
     ui.notes = !!saved.notes;
     if (SKINS.includes(saved.skin)) ui.skin = saved.skin;
+    if (typeof saved.desk === 'string') ui.desk = saved.desk;
+    ui.book = !!saved.book;
   }
   function save() {
     try {
@@ -37,7 +39,7 @@
         angle: engine.angle, ans: engine.ans, decimals: editor.decimals, memory: editor.memory,
         history: editor.history.slice(0, 80), vars: [...engine.vars],
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
-        sci: ui.sci, notes: ui.notes, skin: ui.skin
+        sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk
       }));
     } catch { /* storage full or unavailable */ }
   }
@@ -381,219 +383,328 @@
     document.body.dataset.skin = ui.skin;
   }
 
-  /* ---------- side units and window layout ---------- */
+  /* ---------- desk layout: the units, where they stand and how they dock ---------- */
   const sciModule = $('sci-module');
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const motions = new Map();
+  const PAD = { l: 40, r: 40, t: 22, b: 50 };   // desk margin around everything
+  const PRINTER = 82;                            // the paper roll above the case: side units line up with the case top
+  const PANEL_HEIGHT = 340;
+  const UNITS = [
+    { key: 'sci', el: sciModule, side: 'left' },
+    { key: 'machine', el: machine },
+    { key: 'notes', el: notebookEl, side: 'right' },
+    { key: 'book', el: formulaBook, side: 'right' }
+  ];
+  // Space in front of a unit, box to box. The notebook's spiral reaches 10px into its gap.
+  const GAP = { machine: 28, notes: 40, book: 28 };
+  const unitOf = key => UNITS.find(u => u.key === key);
+  const isOpen = key => key === 'machine' || (key === 'sci' ? ui.sci : key === 'notes' ? ui.notes : ui.book);
+  const shown = u => !u.el.hidden;
+  const desk = $('desk');
+  let panelTarget = 0, panelMotion = null, preferredScale = 1, deskX = 0;
 
-  // Physical docking: a heavy calculator attachment and a lighter notebook
-  // have distinct inertia. Both enter from the outside and transfer momentum
-  // to the main housing before settling. No fades or scaling.
-  const impacts = new Map();
-  function dockingPose(x, angle = 0) {
-    return 'translate3d(' + x.toFixed(3) + 'px,0,0) rotate(' + angle.toFixed(3) + 'deg)';
-  }
-  function dockingProfile(side, travel, x, angle, gap, opening) {
-    const dir = side === 'left' ? -1 : 1;
-    const paper = side === 'right';
-    const tilt = paper ? 1.8 : .42;
-    const push = paper ? 5 : 8;
-    const contact = Math.max(0, gap) + push;
-    const frame = (x, angle, offset, easing) => ({ transform: dockingPose(x, angle), offset, easing });
-    const distance = Math.min(1, Math.abs(x) / travel);
-    if (!opening) {
-      const duration = Math.round(180 + 210 * Math.min(1, Math.abs(dir * travel - x) / travel));
-      return { duration, hit: null, frames: [
-        frame(x, angle, 0, 'cubic-bezier(.23,.1,.55,.95)'),
-        frame(dir * travel, dir * tilt, 1, 'linear')
-      ] };
+  function layout() {
+    const machineH = machine.offsetHeight - (panel.hidden ? 0 : panel.offsetHeight) + panelTarget;
+    const pos = {};
+    let x = PAD.l, first = true, bottom = PAD.t + machineH;
+    for (const u of UNITS) {
+      if (!isOpen(u.key)) continue;
+      if (!first) x += GAP[u.key] ?? 28;
+      first = false;
+      const y = u.key === 'machine' ? PAD.t : PAD.t + PRINTER;
+      pos[u.key] = { x, y };
+      x += u.el.offsetWidth;
+      if (u.key !== 'machine') bottom = Math.max(bottom, y + u.el.offsetHeight);
     }
-    // An interruption close to the docking point should settle without
-    // replaying the collision or suddenly jumping away from the housing.
-    if (x * dir <= 10) return { duration: 220, hit: null, frames: [
-      frame(x, angle, 0, 'cubic-bezier(.18,.72,.23,1)'),
-      frame(0, 0, 1, 'linear')
-    ] };
-    const duration = Math.round((paper ? 350 : 370) + 310 * distance);
-    const hit = .62;
-    return { duration, hit, push, dir, frames: [
-      frame(x, angle, 0, 'cubic-bezier(.2,.04,.72,.58)'),
-      frame(dir * Math.min(Math.abs(x) * .23, 78), dir * tilt * .28, .45, 'cubic-bezier(.24,.34,.78,.86)'),
-      frame(-dir * Math.max(0, gap), 0, hit, 'cubic-bezier(.1,.55,.35,1)'),
-      frame(-dir * contact, -dir * tilt * .2, .68, 'cubic-bezier(.12,.65,.28,1)'),
-      frame(dir * (paper ? 13 : 10), dir * tilt * .32, .81, 'cubic-bezier(.35,0,.65,1)'),
-      frame(-dir * 2.5, -dir * tilt * .10, .91, 'cubic-bezier(.16,.7,.3,1)'),
-      frame(0, 0, 1, 'linear')
-    ] };
+    return { pos, w: x + PAD.r, h: bottom + PAD.b };
+  }
+  // Side units stand exactly as tall as the case, so their tops and bottoms share its lines.
+  function sizeSideUnits() {
+    const h = machine.offsetHeight - (panel.hidden ? 0 : panel.offsetHeight) - PRINTER;
+    if (h > 200) stage.style.setProperty('--side-h', h + 'px');
+    // The solar window on the scientific unit is exactly as tall as the display.
+    const d = machine.querySelector('.window').offsetHeight - (panel.hidden ? 0 : panel.offsetHeight);
+    if (d > 60) stage.style.setProperty('--display-h', d + 'px');
+  }
+  function targetsFor(lay, cw, ch) {
+    const s = Math.min(1, cw / lay.w, ch / lay.h);
+    const tx = (cw - lay.w * s) / 2, ty = Math.max(0, (ch - lay.h * s) / 2);
+    const out = {};
+    for (const [key, p] of Object.entries(lay.pos)) out[key] = { x: tx + p.x * s, y: ty + p.y * s, s, a: 0 };
+    return out;
   }
 
-  function moveUnit(el, side, opening, done = () => {}) {
-    const active = motions.get(el);
-    const dir = side === 'left' ? -1 : 1;
-    const paper = side === 'right';
-    const scale = view?.scale || 1;
-    const viewportWidth = pendingFit?.width || window.innerWidth;
-    // Use the final viewport, not the previous native window's dimensions.
-    // This also places the unit genuinely outside an oversized/maximized window.
-    const stageLeft = Math.max(0, (viewportWidth - stage.offsetWidth * scale) / 2);
-    const travel = Math.ceil(Math.max(el.offsetWidth + 48, paper
-      ? (viewportWidth - stageLeft) / scale - el.offsetLeft + 28
-      : stageLeft / scale + el.offsetLeft + el.offsetWidth + 28));
-    const current = active ? getComputedStyle(el).transform : null;
-    const matrix = current && current !== 'none' ? new DOMMatrixReadOnly(current) : null;
-    const x = active ? (matrix?.m41 || 0) : (opening ? dir * travel : 0);
-    const angle = active ? (matrix ? Math.atan2(matrix.m12, matrix.m11) * 180 / Math.PI : 0)
-      : opening ? dir * (paper ? 1.8 : .42) : 0;
-    if (active) active.cancel();
-    motions.delete(el);
-
-    // If a reversal happens before impact, cancel the pending housing kick.
-    // A collision that has already happened is allowed to dissipate naturally.
-    const previousHit = impacts.get(el);
-    if (previousHit && (previousHit.motion.currentTime ?? 0) < previousHit.delay) {
-      previousHit.motion.cancel();
-      impacts.delete(el);
+  /* Drawing: every unit is placed by one transform, written once per frame. */
+  const poses = new Map();   // key → { x, y, s, a }: where the unit stands, before any shake
+  const shakes = [];         // short damped wobbles after an impact
+  function shakeOf(key, now) {
+    let dx = 0, dy = 0, da = 0;
+    for (const k of shakes) {
+      if (k.key !== key) continue;
+      const t = (now - k.t0) / 1000;
+      if (t < 0) continue;
+      const v = Math.exp(-t / k.decay) * Math.sin(t * Math.PI * 2 / k.period);
+      dx += k.dir * k.amp * v; dy -= Math.abs(v) * k.lift; da += k.dir * k.rot * v;
     }
-    el.inert = true;
+    return { dx, dy, da };
+  }
+  function paint(now = performance.now()) {
+    for (let i = shakes.length - 1; i >= 0; i--) if (now - shakes[i].t0 > shakes[i].decay * 6000) shakes.splice(i, 1);
+    for (const u of UNITS) {
+      const p = poses.get(u.key);
+      if (!p || !shown(u)) continue;
+      const { dx, dy, da } = shakeOf(u.key, now), a = p.a + da;
+      let t = `translate3d(${(p.x + dx).toFixed(2)}px,${(p.y + dy).toFixed(2)}px,0) scale(${p.s.toFixed(4)})`;
+      // Tilt about the middle of the unit's foot, as a box sliding on a desk would.
+      if (Math.abs(a) > .001) {
+        const cx = u.el.offsetWidth / 2, cy = u.el.offsetHeight;
+        t += ` translate(${cx}px,${cy}px) rotate(${a.toFixed(3)}deg) translate(${-cx}px,${-cy}px)`;
+      }
+      u.el.style.transform = t;
+    }
+    desk.style.transform = `translate3d(${(((deskX % 768) + 768) % 768 - 768).toFixed(1)}px,0,0)`;
+    return shakes.length > 0;
+  }
+  // Without a motion running: stand where the current window size puts everything.
+  function settle() {
+    const target = targetsFor(layout(), window.innerWidth, window.innerHeight);
+    for (const u of UNITS) if (target[u.key]) poses.set(u.key, target[u.key]);
+    paint();
+    renderDigits(editor.readout());
+  }
+
+  /* The native window. fit: one jump at start-up; plan + step: an animated change. */
+  function fitNow() {
+    sizeSideUnits();
+    const lay = layout();
+    if (window.desktop?.fitWindow) {
+      const anchorX = (lay.pos.machine.x + machine.offsetWidth / 2);
+      try { window.desktop.fitWindow({ width: lay.w, height: lay.h, anchorX, anchorY: lay.pos.machine.y, previousAnchorX: null, previousAnchorY: null, preferredScale }); }
+      catch { /* the browser keeps its viewport */ }
+    }
+    if (!motion) settle();
+  }
+  function planNative(lay, keep) {
+    const here = { width: window.innerWidth, height: window.innerHeight };
+    let plan = null;
+    if (window.desktop?.planWindow) {
+      try { plan = window.desktop.planWindow({ width: lay.w, height: lay.h, keep, preferredScale }); } catch { plan = null; }
+    }
+    if (!plan || !plan.from || !plan.to) return { native: false, cw0: here.width, ch0: here.height, cw1: here.width, ch1: here.height, shift: 0 };
+    return { native: true, cw0: here.width, ch0: here.height, cw1: plan.to.width, ch1: plan.to.height,
+      // How far the left edge moves on screen: the desk under everything stays where it is.
+      shift: Number.isFinite(plan.dx) ? -plan.dx : keep === 'right' ? plan.to.width - plan.from.width : 0 };
+  }
+
+  /* ---------- docking ----------
+     A unit opening slides in from its own side while the window keeps its size,
+     strikes whatever stands nearest (the calculator or the open notebook) and then
+     shoves it aside. The window grows on the far side as it is pushed: everything
+     makes room for itself. Closing, the unit is pulled out the way it came and the
+     window shrinks after it. Each frame places the units by how far the window has
+     actually grown, so what is drawn always matches the window it is drawn in.
+     A change in mid-flight starts from wherever everything is: nothing jumps. */
+  let motion = null, rafId = 0;
+  const ease = {
+    shove: k => k * (.35 + .65 * k),                 // gathers speed until it hits
+    push: k => 1 - Math.pow(1 - k, 2.2),             // momentum spent against the desk
+    pull: k => k * k * k,                            // pulled out, faster and faster
+    swing: k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
+  };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const lerpPose = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), s: lerp(a.s, b.s, t), a: lerp(a.a || 0, b.a || 0, t) });
+  const clamp01 = v => Math.min(1, Math.max(0, v));
+  // The open unit a side unit leans against: towards the calculator.
+  function innerNeighbour(key) {
+    const order = UNITS.map(u => u.key), i = order.indexOf(key);
+    const side = unitOf(key).side;
+    for (let j = side === 'left' ? i + 1 : i - 1; j >= 0 && j < order.length; j += side === 'left' ? 1 : -1) {
+      if (isOpen(order[j])) return order[j];
+    }
+    return 'machine';
+  }
+
+  function startMotion(change = {}) {
+    const now = performance.now();
+    sizeSideUnits();
+    const lay = layout();
+    const changing = change.key ? unitOf(change.key) : null;
+    const keep = changing ? changing.side : 'left';
+    const plan = planNative(lay, keep);
+    const target = targetsFor(lay, plan.cw1, plan.ch1);
+    const start = {};
+    for (const u of UNITS) if (shown(u) && poses.has(u.key)) start[u.key] = { ...poses.get(u.key) };
+    if (!start.machine) start.machine = target.machine;
+
+    const m = { t0: now, plan, target, start, phase: 'push', enter: null, leaving: [], lastStep: -1, done: change.done,
+      deskFrom: deskX, ending: 0 };
+
+    // Opening: first the slide that ends against the neighbour, then the push.
+    if (changing && change.opening) {
+      const nb = innerNeighbour(changing.key), base = start[nb] || target[nb], s0 = base.s;
+      const touch = { x: base.x + (lay.pos[changing.key].x - lay.pos[nb].x) * s0, y: base.y + (lay.pos[changing.key].y - lay.pos[nb].y) * s0, s: s0, a: 0 };
+      const dir = changing.side === 'left' ? -1 : 1;
+      let from = start[changing.key], fresh = false;
+      if (!from) {
+        fresh = true;
+        // Just out of sight, beyond the window's edge on the unit's own side.
+        const width = changing.el.offsetWidth * s0;
+        from = { x: dir > 0 ? Math.max(plan.cw0 + 24, touch.x + 24) : Math.min(-width - 24, touch.x - 24), y: touch.y, s: s0, a: dir * 2.4 };
+      }
+      m.start[changing.key] = touch;
+      if ((from.x - touch.x) * dir > 12) {
+        m.enter = { key: changing.key, from, touch, dir, fresh, dist: Math.abs(from.x - touch.x) };
+        m.phase = 'slide';
+      }
+      changing.el.inert = true;
+    }
+    // Everything shown but no longer open leaves, riding along with its neighbour.
+    for (const u of UNITS) {
+      if (u.key === 'machine' || !shown(u) || isOpen(u.key) || !m.start[u.key]) continue;
+      const dir = u.side === 'left' ? -1 : 1, nb = innerNeighbour(u.key);
+      u.el.inert = true;
+      m.leaving.push({ key: u.key, dir, nb, from: m.start[u.key] });
+    }
+    // How long the push (or the pull) lasts: by how far things have to move.
+    const moved = Math.max(1, ...Object.keys(target).map(k => m.start[k] ? Math.abs(target[k].x - m.start[k].x) : 0),
+      Math.abs(plan.cw1 - plan.cw0), Math.abs(plan.ch1 - plan.ch0));
+    m.dur = change.duration || (m.leaving.length && !m.enter && !(changing && change.opening)
+      ? Math.min(620, 340 + moved * .32) : Math.min(820, 440 + moved * .5));
+    m.curve = change.curve || (m.leaving.length && !(changing && change.opening) ? ease.swing : ease.push);
+    // The unit arrives faster than the push it hands on: two masses share its momentum.
+    if (m.enter) {
+      const pushSpeed = 2.2 * moved / m.dur;           // px per ms at the start of the push
+      const arrival = Math.max(.9, pushSpeed * 1.7);
+      // A unit coming from outside starts far enough out to be at full speed when it strikes,
+      // even when only the last few pixels of its run are inside the window.
+      if (m.enter.fresh) {
+        const run = arrival * 110 / 1.65;
+        if (m.enter.dist < run) { m.enter.from.x = m.enter.touch.x + m.enter.dir * run; m.enter.dist = run; }
+      }
+      m.enter.dur = Math.min(360, Math.max(70, 1.65 * m.enter.dist / arrival));
+    }
+    for (const l of m.leaving) {
+      // Out past the edge of the window it ends in.
+      const nbEnd = target[l.nb] || m.start[l.nb], nbStart = m.start[l.nb] || nbEnd;
+      const endX = l.from.x + (nbEnd.x - nbStart.x), width = unitOf(l.key).el.offsetWidth * l.from.s;
+      l.out = l.dir > 0 ? Math.max(0, plan.cw1 + 30 - endX) : Math.min(0, -width - 30 - endX);
+    }
     if (calm.matches) {
-      el.inert = !opening;
-      done();
+      if (plan.native) window.desktop.stepWindow(1);
+      motion = null;
+      deskX = m.deskFrom + plan.shift;
+      finishMotion(m);
       return;
     }
-
-    // The paper rings protrude 10px past the left edge of the notebook.
-    const gap = paper ? el.offsetLeft - machine.offsetLeft - machine.offsetWidth - 10
-      : machine.offsetLeft - el.offsetLeft - el.offsetWidth;
-    const profile = dockingProfile(side, travel, x, angle, gap, opening);
-    const animation = el.animate(profile.frames, { duration: profile.duration, fill: 'both' });
-    motions.set(el, animation);
-    if (profile.hit !== null) {
-      const delay = profile.duration * profile.hit;
-      const p = -profile.dir * profile.push;
-      // Additive transforms let two simultaneous attachments transfer momentum
-      // independently without replacing the other one's running animation.
-      const hit = machine.animate([
-        { transform: dockingPose(0), offset: 0, easing: 'cubic-bezier(.13,.62,.35,1)' },
-        { transform: dockingPose(p, p * .018), offset: .18, easing: 'cubic-bezier(.2,.55,.4,1)' },
-        { transform: dockingPose(-p * .30, -p * .007), offset: .48, easing: 'ease-in-out' },
-        { transform: dockingPose(p * .10), offset: .73, easing: 'ease-out' },
-        { transform: dockingPose(0), offset: 1 }
-      ], { delay, duration: Math.round(profile.duration * .38), composite: 'add', fill: 'none' });
-      const record = { motion: hit, delay };
-      impacts.set(el, record);
-      hit.finished.then(() => { if (impacts.get(el) === record) impacts.delete(el); }, () => {});
-    }
-    animation.finished.then(() => {
-      if (motions.get(el) !== animation) return;
-      motions.delete(el);
-      el.inert = !opening;
-      done();
-      animation.cancel();
-    }, () => {});
+    if (m.phase === 'push') m.tPush = now;
+    motion = m;
+    wake();
   }
 
-  // One native bounds change per logical transition, never one IPC per animation frame.
-  // Keep the target geometry stable while an internal panel is animating.
-  let view = null, preferredScale = 1, pendingFit = null, layoutFrame = 0, resizeFrame = 0;
-  let layoutSize = null, fitGeneration = 0, panelMotion = null;
-  const PANEL_HEIGHT = 340;
-
-  function measureLayout() {
-    const currentPanelHeight = panel.hidden ? 0 : panel.offsetHeight;
-    const targetPanelHeight = panel.hidden ? 0 : PANEL_HEIGHT;
-    const machineHeight = machine.offsetHeight + targetPanelHeight - currentPanelHeight;
-    const noteHeight = Math.max(420, machineHeight - 30);
-    notebookEl.style.height = noteHeight + 'px';
-    const sciHeight = sciModule.offsetHeight;
-    const stageStyle = getComputedStyle(stage);
-    const pad = parseFloat(stageStyle.paddingTop) + parseFloat(stageStyle.paddingBottom);
-    return {
-      width: stage.offsetWidth,
-      height: Math.ceil(Math.max(machineHeight, sciHeight, notebookEl.hidden ? 0 : noteHeight + 30, formulaBook.hidden ? 0 : formulaBook.offsetHeight + 20) + pad),
-      anchorX: machine.offsetLeft + machine.offsetWidth / 2,
-      anchorY: machine.offsetTop
-    };
+  function wake() { if (!rafId) rafId = requestAnimationFrame(tick); }
+  function tick(now) {
+    rafId = 0;
+    let busy = false;
+    if (motion) busy = stepMotion(motion, now);
+    if (paint(now)) busy = true;
+    if (busy) wake();
   }
 
-  function fit(width = window.innerWidth, height = window.innerHeight) {
-    const { width: w, height: h, anchorX, anchorY } = layoutSize || measureLayout();
-    if (!w || !h || width <= 0 || height <= 0) return;
-    const scale = Math.min(1, width / w, height / h);
-    const left = Math.max(0, (width - w * scale) / 2);
-    const top = Math.max(0, (height - h * scale) / 2);
-    stage.style.transform = `translate3d(${left}px,${top}px,0) scale(${scale})`;
-    view = { scale, anchorX: left + anchorX * scale, anchorY: top + anchorY * scale };
+  function stepMotion(m, now) {
+    if (m.phase === 'slide') {
+      const k = clamp01((now - m.t0) / m.enter.dur), e = ease.shove(k);
+      poses.set(m.enter.key, { ...lerpPose(m.enter.from, m.enter.touch, e), a: m.enter.from.a * (1 - e) });
+      for (const [key, p] of Object.entries(m.start)) if (key !== m.enter.key) poses.set(key, p);
+      if (k < 1) return true;
+      impact(m.enter.dir, m.enter.key, now);
+      m.phase = 'push';
+      // The push began the moment the unit touched, not at this frame: no standstill at the blow.
+      m.tPush = m.t0 + m.enter.dur;
+    }
+    const k = clamp01((now - m.tPush) / m.dur), e = m.curve(k);
+    // A native window takes a frame to answer, so it is asked one frame ahead.
+    const ahead = m.plan.native ? m.curve(clamp01((now + 16 - m.tPush) / m.dur)) : e;
+    if (m.plan.native && ahead !== m.lastStep) { m.lastStep = ahead; window.desktop.stepWindow(ahead); }
+    // Progress as the window really is in this frame, so content and window stay together.
+    let w = e;
+    if (m.plan.native) {
+      const dw = m.plan.cw1 - m.plan.cw0, dh = m.plan.ch1 - m.plan.ch0;
+      if (Math.abs(dw) >= 2) w = clamp01((window.innerWidth - m.plan.cw0) / dw);
+      else if (Math.abs(dh) >= 2) w = clamp01((window.innerHeight - m.plan.ch0) / dh);
+    }
+    for (const [key, to] of Object.entries(m.target)) poses.set(key, lerpPose(m.start[key] || to, to, w));
+    for (const l of m.leaving) {
+      const nbStart = m.start[l.nb], nbNow = poses.get(l.nb) || nbStart;
+      const tug = Math.sin(Math.min(1, k / .22) * Math.PI) * 6 * (1 - k);
+      poses.set(l.key, { x: l.from.x + (nbNow.x - nbStart.x) + l.out * ease.pull(k) - l.dir * tug, y: l.from.y + (nbNow.y - nbStart.y),
+        s: l.from.s, a: l.dir * 2.4 * ease.pull(k) });
+    }
+    deskX = m.deskFrom + m.plan.shift * w;
+    if (k < 1) return true;
+    // The window may still be catching up with its last step.
+    const arrived = !m.plan.native || (Math.abs(window.innerWidth - m.plan.cw1) <= 1 && Math.abs(window.innerHeight - m.plan.ch1) <= 1);
+    if (!arrived && (m.ending ||= now) && now - m.ending < 300) return true;
+    motion = null;
+    finishMotion(m);
+    return shakes.length > 0;
   }
 
-  function applyLayout() {
-    if (layoutFrame) { cancelAnimationFrame(layoutFrame); layoutFrame = 0; }
-    const previousAnchorX = view?.anchorX ?? null, previousAnchorY = view?.anchorY ?? null;
-    layoutSize = measureLayout();
-    const generation = ++fitGeneration;
-    let size = null;
-    if (window.desktop?.fitWindow) {
-      try {
-        size = window.desktop.fitWindow({
-          ...layoutSize, previousAnchorX, previousAnchorY, preferredScale
-        });
-      } catch { /* Browser fallback uses the current viewport. */ }
+  function finishMotion(m) {
+    for (const u of UNITS) {
+      if (u.key === 'machine') continue;
+      if (!isOpen(u.key) && shown(u)) {
+        if (u.key === 'notes') notebook.setOpen(false); else u.el.hidden = true;
+        poses.delete(u.key);
+      }
+      u.el.inert = !isOpen(u.key);
     }
-    if (size && Number.isFinite(size.width) && Number.isFinite(size.height)) {
-      pendingFit = { width: size.width, height: size.height, generation };
-      fit(size.width, size.height);
-      // Native resize events may arrive in several batches on Windows. They
-      // are never interpreted as a manual change in user scale during this fit.
-      setTimeout(() => {
-        if (pendingFit?.generation !== generation) return;
-        pendingFit = null;
-        fit();
-      }, 320);
-    } else {
-      pendingFit = null;
-      fit();
-    }
-    renderDigits(editor.readout());
+    settle();
+    m.done?.();
     if (notebook.isOpen()) notebook.resize();
   }
 
-  function requestLayout() {
-    if (!layoutFrame) layoutFrame = requestAnimationFrame(() => { layoutFrame = 0; applyLayout(); });
+  /* The blow: the units struck give way and wobble, every key rattles in its
+     socket, the display flickers and the paper tape swings. */
+  function impact(dir, source, now) {
+    const push = -dir;
+    for (const u of UNITS) {
+      if (!shown(u) || !poses.has(u.key)) continue;
+      if (u.key === source) shakes.push({ key: u.key, t0: now, dir: dir, amp: 2.5, lift: 0, rot: .25, decay: .07, period: .16 });
+      else shakes.push({ key: u.key, t0: now, dir: push, amp: u.key === 'machine' ? 5 : 3, lift: 1.5, rot: u.key === 'machine' ? .45 : .3, decay: .1, period: .19 });
+    }
+    for (const key of document.querySelectorAll('.stage .key')) {
+      if (unitOf(source).el.contains(key)) continue;
+      const lift = 1 + Math.random() * 2.2;
+      key.animate([
+        { translate: '0 0' }, { translate: `${(push * .6).toFixed(1)}px ${-lift.toFixed(1)}px`, offset: .3 }, { translate: '0 .5px', offset: .6 }, { translate: '0 0' }
+      ], { duration: 240 + Math.random() * 140, delay: Math.random() * 60, easing: 'ease-out', composite: 'add' });
+    }
+    screen.animate([
+      { filter: 'none' }, { filter: 'brightness(1.6)', offset: .08 }, { filter: 'brightness(.55)', offset: .22 },
+      { filter: 'brightness(1.2)', offset: .4 }, { filter: 'brightness(.88)', offset: .6 }, { filter: 'none' }
+    ], { duration: 420 });
+    tapeButton.animate([
+      { rotate: '0deg' }, { rotate: `${push * 6}deg`, offset: .2 }, { rotate: `${-push * 3.5}deg`, offset: .45 },
+      { rotate: `${push * 1.5}deg`, offset: .7 }, { rotate: '0deg' }
+    ], { duration: 950, easing: 'ease-in-out', composite: 'add' });
   }
 
   window.addEventListener('resize', () => {
-    if (resizeFrame) return;
-    resizeFrame = requestAnimationFrame(() => {
-      resizeFrame = 0;
-      if (pendingFit) {
-        if (Math.abs(window.innerWidth - pendingFit.width) <= 1 &&
-            Math.abs(window.innerHeight - pendingFit.height) <= 1) fit();
-        return;
-      }
-      fit();
-      // Only a genuine user/OS resize changes the preference; constrained
-      // automatic fits on small screens do not permanently shrink the app.
-      if (view && window.desktop) preferredScale = view.scale;
-    });
+    if (motion) return;   // our own change: the running motion places everything
+    settle();
+    // Only a genuine user resize changes the preferred size.
+    const p = poses.get('machine');
+    if (p && window.desktop) preferredScale = p.s;
+    if (notebook.isOpen()) notebook.resize();
   });
 
   function setSci(on) {
     if (ui.sci === on) return;
     ui.sci = on;
     save();
-    if (on) {
-      const wasVisible = stage.classList.contains('sci') || sciModule.classList.contains('leaving');
-      stage.classList.add('sci');
-      sciModule.classList.remove('leaving');
-      if (!wasVisible) applyLayout();
-      moveUnit(sciModule, 'left', true);
-    } else {
-      sciModule.classList.add('leaving');
-      stage.classList.remove('sci');
-      moveUnit(sciModule, 'left', false, () => {
-        sciModule.classList.remove('leaving');
-        applyLayout();
-      });
-    }
+    stage.classList.toggle('sci', on);
+    if (on) sciModule.hidden = false;
+    startMotion({ key: 'sci', opening: on });
   }
 
   function setNotes(on) {
@@ -602,59 +713,33 @@
     stage.classList.toggle('notes', on);
     save();
     renderSwitch($('note-switch'), on ? 'on' : 'off');
-    if (on) {
-      if (!notebook.isOpen()) {
-        notebook.setOpen(true);
-        applyLayout();
-      }
-      moveUnit(notebookEl, 'right', true);
-    } else if (notebook.isOpen()) {
-      moveUnit(notebookEl, 'right', false, () => {
-        notebook.setOpen(false);
-        applyLayout();
-      });
-    }
+    if (on && !notebook.isOpen()) notebook.setOpen(true);
+    startMotion({ key: 'notes', opening: on });
   }
 
   /* ---------- reference book ---------- */
-  let bookMotion = null, bookLeafMotion = null;
+  let bookLeafMotion = null;
   function setBook(on) {
     if (ui.book === on) return;
     ui.book = on;
+    save();
     stage.classList.toggle('book', on);
     document.querySelectorAll('[data-cmd="formulas"]').forEach(b => b.setAttribute('aria-pressed', String(on)));
-    const wasHidden = formulaBook.hidden;
-    const current = bookMotion ? getComputedStyle(formulaBook).transform : null;
-    if (bookMotion) { bookMotion.cancel(); bookMotion = null; }
     if (on) {
+      const wasHidden = formulaBook.hidden;
       formulaBook.hidden = false;
-      formulaBook.inert = false;
       renderFormulas();
-      if (wasHidden) applyLayout();
-    } else {
-      formulaBook.inert = true;
-      if (formulaBook.contains(document.activeElement)) { document.activeElement.blur(); focusExpr(); }
-    }
-    const finish = () => { if (!on) { formulaBook.hidden = true; applyLayout(); } };
-    if (calm.matches) { finish(); return; }
-    const scale = view?.scale || 1;
-    const travel = Math.ceil(Math.max(formulaBook.offsetWidth + 45, (window.innerWidth / scale) - formulaBook.offsetLeft + 45));
-    const outside = 'translate3d(' + travel + 'px,0,0) rotate(2deg)';
-    const resting = 'translate3d(0,0,0) rotate(0deg)';
-    const from = current && current !== 'none' ? current : (on ? outside : resting);
-    const frames = on ? [{ transform: from }, { transform: 'translate3d(-7px,0,0) rotate(-.45deg)', offset: .78 }, { transform: resting }] : [{ transform: from }, { transform: outside }];
-    const animation = formulaBook.animate(frames, { duration: on ? 540 : 340, easing: on ? 'cubic-bezier(.22,.68,.32,1)' : 'cubic-bezier(.4,0,.75,1)', fill: 'both' });
-    bookMotion = animation;
-    if (on && wasHidden) turnBookPage(true);
-    animation.finished.then(() => { if (bookMotion !== animation) return; bookMotion = null; finish(); animation.cancel(); }, () => {});
+      if (wasHidden) turnBookPage(true);
+    } else if (formulaBook.contains(document.activeElement)) { document.activeElement.blur(); focusExpr(); }
+    startMotion({ key: 'book', opening: on });
   }
   function turnBookPage(opening = false) {
     if (calm.matches) return;
     bookLeafMotion?.cancel();
     bookLeafMotion = bookDetail.animate([
-      { transform: 'perspective(900px) rotateY(' + (opening ? '-14' : '-8') + 'deg)', opacity: .65 },
-      { transform: 'perspective(900px) rotateY(0deg)', opacity: 1 }
-    ], { duration: opening ? 380 : 230, delay: opening ? 190 : 0, easing: 'cubic-bezier(.2,.65,.3,1)', fill: 'backwards' });
+      { transform: 'perspective(1100px) rotateY(' + (opening ? '-12' : '-7') + 'deg)', transformOrigin: 'right center', opacity: .7 },
+      { transform: 'perspective(1100px) rotateY(0deg)', transformOrigin: 'right center', opacity: 1 }
+    ], { duration: opening ? 420 : 260, delay: opening ? 260 : 0, easing: 'cubic-bezier(.2,.65,.3,1)', fill: 'backwards' });
   }
   $('book-close').addEventListener('click', () => setBook(false));
 
@@ -700,41 +785,47 @@
   /* ---------- expanded display ---------- */
   function togglePanel(tab) { if (ui.panel === tab) closePanel(); else openPanel(tab); }
   function animatePanel(opening) {
-    const closed = { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 };
-    const expanded = { height: PANEL_HEIGHT + 'px', paddingTop: '10px', paddingBottom: '8px', opacity: 1 };
+    const closed = { height: 0, padTop: 0, padBottom: 0, opacity: 0 };
+    const expanded = { height: PANEL_HEIGHT, padTop: 10, padBottom: 8, opacity: 1 };
     let from = opening ? closed : expanded;
     if (panelMotion) {
-      const current = getComputedStyle(panel);
-      from = { height: current.height, paddingTop: current.paddingTop, paddingBottom: current.paddingBottom, opacity: current.opacity };
+      const c = getComputedStyle(panel);
+      from = { height: parseFloat(c.height) || 0, padTop: parseFloat(c.paddingTop) || 0, padBottom: parseFloat(c.paddingBottom) || 0, opacity: Number(c.opacity) };
       panelMotion.cancel();
       panelMotion = null;
     }
+    const to = opening ? expanded : closed;
     if (opening) {
-      const wasHidden = panel.hidden;
       panel.hidden = false;
       panel.inert = false;
       screen.classList.add('expanded');
-      if (wasHidden) applyLayout();
     } else panel.inert = true;
     const finish = () => {
       if (!opening) {
         panel.hidden = true;
         screen.classList.remove('expanded');
-        applyLayout();
       }
-      if (opening && notebook.isOpen()) notebook.resize();
+      if (notebook.isOpen()) notebook.resize();
     };
-    if (calm.matches) { finish(); return; }
-    const motion = panel.animate([from, opening ? expanded : closed], {
-      duration: opening ? 300 : 240, easing: 'cubic-bezier(.22,.75,.22,1)', fill: 'both'
-    });
-    panelMotion = motion;
-    motion.finished.then(() => {
-      if (panelMotion !== motion) return;
+    const duration = opening ? 340 : 280;
+    panelTarget = opening ? PANEL_HEIGHT : 0;
+    if (calm.matches) { finish(); startMotion(); return; }
+    // Sampled from the same curve the window follows, so the display and the
+    // window's bottom edge grow together.
+    const frames = [];
+    for (let i = 0; i <= 16; i++) {
+      const e = ease.push(i / 16), v = k => (from[k] + (to[k] - from[k]) * e);
+      frames.push({ height: v('height') + 'px', paddingTop: v('padTop') + 'px', paddingBottom: v('padBottom') + 'px', opacity: v('opacity') });
+    }
+    const anim = panel.animate(frames, { duration, easing: 'linear', fill: 'both' });
+    panelMotion = anim;
+    startMotion({ duration, curve: ease.push });
+    anim.finished.then(() => {
+      if (panelMotion !== anim) return;
       panelMotion = null;
-      // Keep the closed frame until its DOM slot has been removed.
       finish();
-      motion.cancel();
+      anim.cancel();
+      if (!motion) settle();
     }, () => {});
   }
   function openPanel(tab) {
@@ -821,7 +912,7 @@
     }
   }
 
-  /* formulas */
+  /* ---------- the reference book ---------- */
   function formState(i) {
     if (!ui.forms[i]) {
       const f = FORMULAS[i];
@@ -832,39 +923,141 @@
     return ui.forms[i];
   }
   const prettyEq = s => s.replace(/\^2(?![\d.])/g, '²').replace(/\^3(?![\d.])/g, '³').replace(/\*/g, '·').replace(/ - /g, ' − ');
+  const catIndex = id => CATEGORIES.findIndex(c => c.id === id);
+  const catName = id => CATEGORIES[catIndex(id)].name;
+  const entriesOf = cat => cat === 'const' ? CONSTANT_LIST : cat === 'func' ? FUNCTION_LIST : FORMULAS.filter(f => f.cat === cat);
+  // Printed page numbers: every chapter opens on a new spread, every formula has its own.
+  const chapterPage = (() => {
+    const start = {}; let p = 3;
+    for (const c of CATEGORIES) { start[c.id] = p; p += 2 * (Math.ceil(entriesOf(c.id).length / (c.id === 'const' || c.id === 'func' ? 8 : 1)) + 1); }
+    return id => start[id];
+  })();
+  const formulaPage = i => chapterPage(FORMULAS[i].cat) + 2 * (entriesOf(FORMULAS[i].cat).indexOf(FORMULAS[i]) + 1);
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
   function renderFormulas() {
     $('f-query').value = ui.formulaQuery;
-    $('book-tabs').innerHTML = CATEGORIES.map((c, i) => `<button type="button" style="--tab-index:${i}" data-cat="${c.id}" class="${c.id === ui.formulaCat && !ui.formulaQuery ? 'active' : ''}">${esc(c.name)}</button>`).join('');
+    $('book-tabs').innerHTML = CATEGORIES.map((c, i) => {
+      const on = c.id === ui.formulaCat && !ui.formulaQuery;
+      return `<button type="button" role="tab" style="--tab-i:${i}" data-cat="${c.id}" aria-selected="${on}" class="${on ? 'active' : ''}">${esc(c.name)}</button>`;
+    }).join('');
     renderFormulaList();
     if (ui.formula !== null) renderFormulaForm(ui.formula);
-    else {
-      $('book-chapter').textContent = CATEGORIES.find(c => c.id === ui.formulaCat).name;
-      bookDetail.innerHTML = '<div class="book-intro"><div class="book-monogram" dir="ltr">ƒ(x)</div><h2>ספר הנוסחאות</h2><p>בחר נוסחה מהאינדקס כדי לפתוח את עמוד החישוב שלה.</p><p>אפשר גם לבחור קבוע או פונקציה ולהכניס אותם ישירות למחשבון.</p></div>';
-    }
+    else if (ui.entry) renderEntry(ui.entry);
+    else renderChapterOpening();
   }
+  function setFolios(right, left) {
+    $('folio-index').textContent = right;
+    $('folio-detail').textContent = left;
+  }
+  function renderChapterOpening() {
+    const c = CATEGORIES[catIndex(ui.formulaCat)];
+    const n = entriesOf(c.id).length;
+    $('book-chapter').textContent = `פרק ${catIndex(c.id) + 1}`;
+    const kind = c.id === 'const' ? 'קבועים' : c.id === 'func' ? 'פונקציות' : 'נוסחאות';
+    const how = c.id === 'const' || c.id === 'func'
+      ? 'לחיצה על שורה באינדקס מכניסה אותה לשורת החישוב, או לשדה הנוסחה שבו נמצא הסמן.'
+      : 'בחרו נוסחה מהאינדקס: מסמנים מה לחשב, ממלאים את השאר, והתוצאה מתעדכנת תוך כדי הקלדה.';
+    bookDetail.innerHTML = `<div class="chapter-opening">
+        <div class="chapter-numeral" dir="ltr">${ROMAN[catIndex(c.id)]}</div>
+        <div class="chapter-rule" aria-hidden="true"></div>
+        <h2>${esc(c.name)}</h2>
+        <p class="chapter-count">${n} ${kind}</p>
+        <p class="chapter-how">${esc(how)}</p>
+      </div>`;
+    const p = chapterPage(c.id);
+    setFolios(p, p + 1);
+  }
+
   function renderFormulaList() {
     const list = $('f-list');
     if (!list) return;
     const q = ui.formulaQuery.trim().toLowerCase();
+    $('book-index-head').textContent = q ? 'חיפוש' : catName(ui.formulaCat);
+    const constRow = c => `<li><button type="button" data-insert="${esc(c.symbol)}" data-entry="c:${esc(c.symbol)}" class="${ui.entry === 'c:' + c.symbol ? 'selected' : ''}" title="הכנסת ${esc(c.symbol)} לחישוב">
+        <span class="toc-line"><span class="toc-name">${esc(c.label)}</span><i class="leader"></i><span class="toc-sym" dir="ltr">${esc(c.symbol)}</span></span>
+        <span class="toc-eq" dir="ltr">${c.value === Infinity ? '∞' : esc(fmt(c.value))}${c.unit ? ' ' + esc(c.unit) : ''}</span></button></li>`;
+    const funcRow = f => `<li><button type="button" data-insert="${esc(f.insert)}" data-entry="f:${esc(f.insert)}" class="${ui.entry === 'f:' + f.insert ? 'selected' : ''}" title="הכנסת ${esc(f.insert)} לחישוב">
+        <span class="toc-line"><span class="toc-name">${esc(f.label)}</span><i class="leader"></i><span class="toc-sym" dir="ltr">${esc(f.insert)}</span></span></button></li>`;
+    const formulaRow = ({ f, i }) => `<li><button type="button" data-formula="${i}" class="${ui.formula === i ? 'selected' : ''}" aria-pressed="${ui.formula === i}">
+        <span class="toc-line"><span class="toc-name">${esc(f.name)}</span><i class="leader"></i><span class="toc-page">${formulaPage(i)}</span></span>
+        ${f.eq ? `<span class="toc-eq" dir="ltr">${esc(prettyEq(f.eq))}</span>` : ''}</button></li>`;
     let html = '';
-    if (!q && ui.formulaCat === 'const') {
-      html = CONSTANT_LIST.map(c => `<li><button data-insert="${esc(c.symbol)}"><span>${esc(c.label)}</span><span class="ltr">${esc(c.symbol)} = ${esc(fmt(c.value))} ${esc(c.unit || '')}</span></button></li>`).join('');
-    } else if (!q && ui.formulaCat === 'func') {
-      html = FUNCTION_LIST.map(f => `<li><button data-insert="${esc(f.insert)}"><span>${esc(f.label)}</span><span class="ltr">${esc(f.insert)}</span></button></li>`).join('');
-    } else {
+    if (!q && ui.formulaCat === 'const') html = CONSTANT_LIST.map(constRow).join('');
+    else if (!q && ui.formulaCat === 'func') html = FUNCTION_LIST.map(funcRow).join('');
+    else {
       const matches = FORMULAS.map((f, i) => ({ f, i })).filter(({ f }) => q
-        ? (f.name + ' ' + (f.eq || '') + ' ' + CATEGORIES.find(c => c.id === f.cat).name).toLowerCase().includes(q)
+        ? (f.name + ' ' + (f.eq || '') + ' ' + catName(f.cat)).toLowerCase().includes(q)
         : f.cat === ui.formulaCat);
-      html = matches.map(({ f, i }) => `<li><button data-formula="${i}" class="${ui.formula === i ? 'selected' : ''}" aria-pressed="${ui.formula === i}"><span>${esc(f.name)}</span><span class="ltr">${esc(f.eq ? prettyEq(f.eq) : '')}</span></button></li>`).join('');
+      html = matches.map(formulaRow).join('');
       if (q) {
-        html += CONSTANT_LIST.filter(c => (c.label + c.symbol).toLowerCase().includes(q))
-          .map(c => `<li><button data-insert="${esc(c.symbol)}"><span>${esc(c.label)}</span><span class="ltr">${esc(c.symbol)}</span></button></li>`).join('');
-        html += FUNCTION_LIST.filter(f => (f.label + ' ' + f.insert).toLowerCase().includes(q)).map(f => `<li><button data-insert="${esc(f.insert)}"><span>${esc(f.label)}</span><span class="ltr">${esc(f.insert)}</span></button></li>`).join('');
+        html += CONSTANT_LIST.filter(c => (c.label + ' ' + c.symbol).toLowerCase().includes(q)).map(constRow).join('');
+        html += FUNCTION_LIST.filter(f => (f.label + ' ' + f.insert).toLowerCase().includes(q)).map(funcRow).join('');
       }
-      if (!html) html = '<li class="muted">לא נמצאו נוסחאות.</li>';
+      if (!html) html = '<li class="toc-empty">לא נמצא דבר בשם הזה.</li>';
     }
     list.innerHTML = html;
   }
+
+  /* A constant or a function: its own card on the facing page. */
+  function entryOf(id) {
+    const [kind, key] = [id.slice(0, 1), id.slice(2)];
+    if (kind === 'c') { const c = CONSTANT_LIST.find(c => c.symbol === key); return c && { kind, insert: c.symbol, title: c.label, c }; }
+    const f = FUNCTION_LIST.find(f => f.insert === key);
+    return f && { kind, insert: f.insert, title: f.label, f };
+  }
+  function renderEntry(id, note = '') {
+    const en = entryOf(id);
+    if (!en) { ui.entry = null; renderChapterOpening(); return; }
+    $('book-chapter').textContent = catName(en.kind === 'c' ? 'const' : 'func');
+    let body;
+    if (en.kind === 'c') {
+      const v = en.c.value === Infinity ? '∞' : fmt(en.c.value);
+      body = `<div class="entry-sym" dir="ltr">${esc(en.c.symbol)}</div>
+        <h3 class="entry-title">${esc(en.title)}</h3>
+        <div class="entry-value" dir="ltr">${esc(en.c.symbol)} = ${esc(v)}${en.c.unit ? ` <span class="entry-unit">${esc(en.c.unit)}</span>` : ''}</div>`;
+    } else {
+      const name = openFunctionBefore(en.insert + ')') || en.insert.replace(/\W+$/, '');
+      const h = functionHint(name);
+      body = `<div class="entry-sym" dir="ltr">${esc(en.insert.replace(/\($/, '( )').replace(/\("$/, '(" ")'))}</div>
+        <h3 class="entry-title">${esc(en.title)}</h3>
+        ${h ? `<div class="entry-value" dir="ltr">${esc(h[0])}</div>` : ''}`;
+    }
+    bookDetail.innerHTML = `<div class="entry-card">${body}
+        <div class="entry-actions"><button type="button" class="book-btn primary" data-insert="${esc(en.insert)}" data-entry="${esc(id)}">הכנסה לחישוב</button></div>
+        <p class="entry-note" id="entry-note" role="status">${esc(note)}</p>
+      </div>`;
+    const p = chapterPage(en.kind === 'c' ? 'const' : 'func');
+    setFolios(p, p + 1);
+  }
+  // The formula field the caret was last in. Clicking a tab or the search box takes the focus
+  // away, so it is remembered by name and found again on the open formula page.
+  let lastField = null;
+  function rememberedField() {
+    if (!lastField || ui.formula !== lastField.formula || document.activeElement === exprInput) return null;
+    const el = bookDetail.querySelector(`[data-fvar="${CSS.escape(lastField.name)}"]`);
+    if (!el || el.readOnly) return null;
+    if (el.selectionStart == null || lastField.start == null) el.setSelectionRange(el.value.length, el.value.length);
+    else el.setSelectionRange(Math.min(lastField.start, el.value.length), Math.min(lastField.end, el.value.length));
+    return el;
+  }
+  // Into the field the caret is in (a formula field or a variable), else into the calculation.
+  function insertReference(text) {
+    const field = activeField() || rememberedField();
+    if (field && !field.readOnly) {
+      field.focus({ preventScroll: true });
+      field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      return 'שדה';
+    }
+    syncCaret();
+    editor.insert(text, 'value');
+    save();
+    render();
+    focusExpr();
+    return 'חישוב';
+  }
+
   function renderFormulaForm(i) {
     const f = FORMULAS[i], st = formState(i);
     const angleNote = (f.cat === 'calc' && engine.angle === 'DEG') ? 'מצב הזוויות הוא DEG. לחדו״א עם sin ו־cos עדיף RAD (מתג DEG/RAD).' : '';
@@ -872,27 +1065,31 @@
     if (f.type === 'eq') {
       rows = Object.entries(f.vars).map(([v, label]) => {
         const isTarget = st.target === v;
-        return `<div class="f-row ${isTarget ? 'target' : ''}">
+        return `<label class="f-row ${isTarget ? 'target' : ''}">
           <input type="radio" name="f-target" value="${esc(v)}" ${isTarget ? 'checked' : ''} title="לחשב את ${esc(label)}">
-          <label>${esc(label)}</label>
-          <input class="screen-field" data-fvar="${esc(v)}" value="${isTarget ? '' : esc(st.values[v] ?? '')}" ${isTarget ? 'readonly placeholder="?"' : ''}>
-        </div>`;
+          <span class="f-sym" dir="ltr">${esc(v)}</span>
+          <span class="f-label">${esc(label)}</span>
+          <input class="screen-field" data-fvar="${esc(v)}" value="${isTarget ? '' : esc(st.values[v] ?? '')}" ${isTarget ? 'readonly placeholder="?"' : ''} spellcheck="false" autocomplete="off">
+        </label>`;
       }).join('');
     } else {
-      rows = f.inputs.map(inp => `<div class="f-row">
-          <span></span><label>${esc(inp.label)}</label>
-          <input class="screen-field" data-fvar="${esc(inp.name)}" value="${esc(st.values[inp.name] ?? '')}" placeholder="${esc(inp.placeholder || (inp.optional ? 'לא חובה' : ''))}">
-        </div>`).join('');
+      rows = f.inputs.map(inp => `<label class="f-row">
+          <span></span>
+          <span class="f-sym" dir="ltr">${inp.type === 'expr' || inp.type === 'text' ? '' : esc(inp.name.length < 4 ? inp.name : '')}</span>
+          <span class="f-label">${esc(inp.label)}</span>
+          <input class="screen-field ${inp.type === 'expr' || inp.type === 'text' ? 'wide' : ''}" data-fvar="${esc(inp.name)}" value="${esc(st.values[inp.name] ?? '')}" placeholder="${esc(inp.placeholder || (inp.optional ? 'לא חובה' : ''))}" spellcheck="false" autocomplete="off">
+        </label>`).join('');
     }
-    $('book-chapter').textContent = CATEGORIES.find(c => c.id === f.cat).name;
+    $('book-chapter').textContent = `פרק ${catIndex(f.cat) + 1} · ${catName(f.cat)}`;
     bookDetail.innerHTML = `
-      <div class="f-head"><h3>${esc(f.name)}</h3></div>
-      ${f.eq ? `<div class="f-eq">${esc(prettyEq(f.eq))}</div>` : ''}
-      ${f.type === 'eq' ? '<div class="muted">מסמנים מה לחשב וממלאים את השאר. אפשר להזין ביטויים ומשתנים.</div>' : ''}
-      ${f.note ? `<div class="muted">${esc(f.note)}</div>` : ''}
-      ${angleNote ? `<div class="muted">${esc(angleNote)}</div>` : ''}
-      <div style="margin-top:8px">${rows}</div>
-      <div class="f-results" id="f-results"></div>`;
+      <h3 class="f-title">${esc(f.name)}</h3>
+      ${f.eq ? `<div class="f-eq" dir="ltr">${esc(prettyEq(f.eq))}</div>` : '<div class="f-eq-rule" aria-hidden="true"></div>'}
+      ${f.type === 'eq' ? '<p class="f-how">מסמנים בעיגול מה לחשב וממלאים את השאר. אפשר להקליד גם ביטויים, משתנים וקבועים.</p>' : ''}
+      ${f.note ? `<p class="f-how">${esc(f.note)}</p>` : ''}
+      ${angleNote ? `<p class="f-how">${esc(angleNote)}</p>` : ''}
+      <div class="f-rows">${rows}</div>
+      <div class="f-results" id="f-results" aria-live="polite"></div>`;
+    setFolios(formulaPage(i) - 1, formulaPage(i));
     computeFormula(i);
   }
   function computeFormula(i) {
@@ -901,6 +1098,7 @@
     ui.lastResults = null;
     const oldTarget = bookDetail.querySelector('.f-row.target .screen-field');
     if (oldTarget) oldTarget.value = '';
+    const waiting = '<p class="f-waiting">ממתין לערכים…</p>';
     const results = [];
     try {
       if (f.type === 'eq') {
@@ -909,7 +1107,7 @@
         for (const v of Object.keys(f.vars)) {
           if (v === st.target) continue;
           const raw = (st.values[v] ?? '').trim();
-          if (!raw) { out.innerHTML = '<div class="muted">ממתין לערכים…</div>'; return; }
+          if (!raw) { out.innerHTML = waiting; return; }
           scope.set(v, parseField(raw));
         }
         const value = f.node.left.type === 'var' && f.node.left.name === st.target
@@ -924,7 +1122,7 @@
           const raw = (st.values[inp.name] ?? '').trim();
           if (!raw) {
             if (inp.optional) continue;
-            out.innerHTML = '<div class="muted">ממתין לערכים…</div>';
+            out.innerHTML = waiting;
             return;
           }
           vals[inp.name] = inp.type === 'expr' || inp.type === 'text' ? raw : parseField(raw);
@@ -932,16 +1130,16 @@
         results.push(...f.run(vals, engine));
       }
     } catch (err) {
-      out.innerHTML = `<div class="f-error">${esc(err instanceof CalcError ? err.message : 'ביטוי לא תקין')}</div>`;
+      out.innerHTML = `<p class="f-error">${esc(err instanceof CalcError ? err.message : 'ביטוי לא תקין')}</p>`;
       return;
     }
     out.innerHTML = results.map((r, k) => `<div class="f-result">
-        <span>${esc(r.label)}</span>
-        <span class="val">${esc(r.text ?? fmt(r.value))}</span>
+        <span class="f-result-label">${esc(r.label)}</span>
+        <span class="val" dir="ltr">${esc(r.text ?? fmt(r.value))}</span>
         <span class="acts">
-          ${r.value !== undefined ? `<button class="pbtn" data-act="r-use" data-k="${k}" title="הכנסה לשורת החישוב">הכנסה</button>` : ''}
-          ${r.name ? `<button class="pbtn" data-act="r-store" data-k="${k}" title="שמירה כמשתנה ${esc(r.name)}">→ ${esc(r.name)}</button>` : ''}
-          <button class="pbtn" data-act="r-note" data-k="${k}" title="העתקה למחברת">מחברת</button>
+          ${r.value !== undefined ? `<button type="button" class="book-btn" data-act="r-use" data-k="${k}" title="הכנסת התוצאה לשורת החישוב">לחישוב</button>` : ''}
+          ${r.name ? `<button type="button" class="book-btn" data-act="r-store" data-k="${k}" title="שמירה כמשתנה ${esc(r.name)}">שמירה כ־<span dir="ltr">${esc(r.name)}</span></button>` : ''}
+          <button type="button" class="book-btn" data-act="r-note" data-k="${k}" title="העתקה למחברת">למחברת</button>
         </span>
       </div>`).join('');
     ui.lastResults = { i, results };
@@ -977,9 +1175,31 @@
     const b = e.target.closest('button');
     if (!b) return;
     const act = b.dataset.act;
-    if (b.dataset.cat) { ui.formulaCat = b.dataset.cat; ui.formulaQuery = ''; ui.formula = null; renderFormulas(); $('f-list').scrollTop = 0; turnBookPage(); return; }
-    if (b.dataset.formula !== undefined) { ui.formula = Number(b.dataset.formula); renderFormulaList(); renderFormulaForm(ui.formula); bookDetail.scrollTop = 0; turnBookPage(); return; }
-    if (b.dataset.insert !== undefined) { editor.insert(b.dataset.insert, 'value'); render(); flash(`נוסף: ${b.dataset.insert}`); focusExpr(); return; }
+    if (b.dataset.cat) {
+      // An open formula stays on the facing page while you look up a constant or function for it.
+      const lookup = b.dataset.cat === 'const' || b.dataset.cat === 'func';
+      ui.formulaCat = b.dataset.cat; ui.formulaQuery = ''; ui.entry = null;
+      const keep = lookup && ui.formula !== null;
+      if (!keep) ui.formula = null;
+      renderFormulas(); $('f-list').scrollTop = 0;
+      if (!keep) turnBookPage();
+      return;
+    }
+    if (b.dataset.formula !== undefined) { ui.formula = Number(b.dataset.formula); ui.entry = null; renderFormulaList(); renderFormulaForm(ui.formula); bookDetail.scrollTop = 0; turnBookPage(); return; }
+    if (b.dataset.insert !== undefined) {
+      const where = insertReference(b.dataset.insert);
+      flash(`נוסף: ${b.dataset.insert}`);
+      if (b.dataset.entry && formulaBook.contains(b) && where !== 'שדה') {
+        const changed = ui.entry !== b.dataset.entry || ui.formula !== null;
+        ui.entry = b.dataset.entry; ui.formula = null;
+        renderFormulaList();
+        renderEntry(ui.entry, where === 'שדה' ? 'נוסף לשדה שבו נמצא הסמן.' : 'נוסף לשורת החישוב.');
+        if (changed) turnBookPage();
+        const row = $('f-list').querySelector(`[data-entry="${CSS.escape(b.dataset.entry)}"]`);
+        if (row && !calm.matches) row.animate([{ backgroundColor: 'rgba(196, 140, 60, .45)' }, { backgroundColor: 'rgba(196, 140, 60, 0)' }], { duration: 700, easing: 'ease-out' });
+      }
+      return;
+    }
     if (b.dataset.hist !== undefined) {
       const h = editor.history[Number(b.dataset.hist)];
       editor.clearAll(); editor.setText(h.expr);
@@ -992,17 +1212,25 @@
       case 'del': engine.vars.delete(b.dataset.name); save(); renderVars(); break;
       case 'delf': engine.funcs.delete(b.dataset.name); save(); renderVars(); break;
       case 'add': addVariable(); break;
-      case 'r-use': { const r = ui.lastResults.results[Number(b.dataset.k)]; editor.insert(formatNumber(r.value), 'value'); render(); flash('נוסף לשורת החישוב'); if (activeField()) activeField().blur(); focusExpr(); break; }
+      case 'r-use': { const r = ui.lastResults.results[Number(b.dataset.k)]; if (activeField()) activeField().blur(); syncCaret(); editor.insert(formatNumber(r.value), 'value'); save(); render(); flash('נוסף לשורת החישוב'); focusExpr(); break; }
       case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; engine.vars.set(r.name, r.value); save(); flash(`${r.name} = ${fmt(r.value)}`); break; }
       case 'r-note': formulaNote(Number(b.dataset.k)); break;
       case 'h-note': { const h = editor.history[Number(b.dataset.k)]; noteFromPanel({ expr: h.expr, src: h.expr, result: h.result, value: h.value }); break; }
       case 'h-clear': editor.history = []; save(); renderHistory(); render(); break;
     }
   });
+  // Remember where the caret was in a formula field, for constants picked from the index.
+  const noteCaret = e => {
+    const t = e.target;
+    if (t.classList?.contains('screen-field') && t.dataset.fvar !== undefined && ui.formula !== null && bookDetail.contains(t))
+      lastField = { formula: ui.formula, name: t.dataset.fvar, start: t.selectionStart, end: t.selectionEnd };
+  };
+  for (const type of ['focusin', 'focusout', 'keyup', 'mouseup', 'input']) bookDetail.addEventListener(type, noteCaret);
+  exprInput.addEventListener('focus', () => { lastField = null; });
   for (const surface of [panelBody, formulaBook]) surface.addEventListener('input', e => {
     const t = e.target;
     t.classList.remove('bad');
-    if (t.id === 'f-query') { ui.formulaQuery = t.value; formulaBook.querySelectorAll('.chips button').forEach(c => c.classList.toggle('active', !t.value && c.dataset.cat === ui.formulaCat)); renderFormulaList(); return; }
+    if (t.id === 'f-query') { ui.formulaQuery = t.value; formulaBook.querySelectorAll('#book-tabs button').forEach(c => c.classList.toggle('active', !t.value && c.dataset.cat === ui.formulaCat)); renderFormulaList(); return; }
     if (t.dataset.fvar !== undefined && ui.formula !== null) {
       formState(ui.formula).values[t.dataset.fvar] = t.value;
       computeFormula(ui.formula);
@@ -1030,6 +1258,71 @@
     if (e.key === 'Enter' && (e.target.id === 'new-name' || e.target.id === 'new-value')) { e.preventDefault(); e.stopPropagation(); addVariable(); }
   });
 
+  /* ---------- desk surface ---------- */
+  const DESKS = ['walnut', 'oak', 'leather', 'laminate'];
+  const deskPicker = $('desk-picker');
+  // The window's background shows for a moment wherever the window grows faster than it is painted.
+  const DESK_TONE = { walnut: '#4b3020', oak: '#b48b5d', leather: '#203a2b', laminate: '#cfc5b4' };
+  function setDesk(name) {
+    ui.desk = DESKS.includes(name) ? name : 'walnut';
+    document.body.dataset.desk = ui.desk;
+    deskPicker.querySelectorAll('[data-desk]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.desk === ui.desk)));
+    window.desktop?.setBackground?.(DESK_TONE[ui.desk]);
+  }
+  deskPicker.addEventListener('mousedown', e => e.preventDefault());
+  deskPicker.addEventListener('click', e => {
+    const b = e.target.closest('[data-desk]');
+    if (!b) return;
+    setDesk(b.dataset.desk);
+    save();
+    focusExpr();
+  });
+
+  /* ---------- tooltips: slips of paper tape instead of the system's ---------- */
+  const tip = $('tip');
+  let tipFor = null, tipTimer = 0;
+  // The title stays the element's accessible description; only the system bubble is replaced.
+  function adoptTitle(el) {
+    if (el.hasAttribute('title')) {
+      const t = el.getAttribute('title');
+      el.removeAttribute('title');
+      if (t) { el.dataset.tip = t; if (!el.hasAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', t); }
+    }
+    return el.dataset.tip;
+  }
+  function placeTip(el) {
+    const r = el.getBoundingClientRect();
+    tip.style.setProperty('--tilt', ((r.left * 7 + r.top * 3) % 13 / 10 - .6).toFixed(2) + 'deg');
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = r.left + r.width / 2 - w / 2, y = r.top - h - 10;
+    if (y < 6) y = r.bottom + 10;
+    x = Math.max(6, Math.min(window.innerWidth - w - 6, x));
+    y = Math.max(6, Math.min(window.innerHeight - h - 6, y));
+    tip.style.left = Math.round(x) + 'px';
+    tip.style.top = Math.round(y) + 'px';
+  }
+  function hideTip() {
+    clearTimeout(tipTimer);
+    tipFor = null;
+    tip.classList.remove('on');
+  }
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest?.('[title], [data-tip]');
+    if (el === tipFor) return;
+    hideTip();
+    if (!el || !adoptTitle(el)) return;
+    tipFor = el;
+    tipTimer = setTimeout(() => {
+      if (tipFor !== el || !el.isConnected) return;
+      tip.textContent = el.dataset.tip;
+      placeTip(el);
+      tip.classList.add('on');
+    }, 520);
+  });
+  document.addEventListener('mouseout', e => { if (tipFor && !tipFor.contains(e.relatedTarget)) hideTip(); });
+  for (const type of ['mousedown', 'keydown', 'wheel']) document.addEventListener(type, hideTip, true);
+  window.addEventListener('blur', hideTip);
+
   /* ---------- start ---------- */
   const versionLabel = $('app-version');
   if (typeof window.desktop?.version === 'string' && window.desktop.version) {
@@ -1038,13 +1331,39 @@
   }
   load();
   setSkin(ui.skin);
+  setDesk(ui.desk);
+  if (ui.book) { formulaBook.hidden = false; renderFormulas(); document.querySelectorAll('[data-cmd="formulas"]').forEach(b => b.setAttribute('aria-pressed', 'true')); }
   stage.classList.toggle('sci', ui.sci);
   stage.classList.toggle('notes', ui.notes);
   notebook.setOpen(ui.notes);
+  stage.classList.toggle('book', ui.book);
   render();
-  applyLayout();
+  for (const u of UNITS) if (u.key !== 'machine') { u.el.hidden = !isOpen(u.key); u.el.inert = !isOpen(u.key); }
+  fitNow();
   focusExpr();
   window.desktop?.ready?.();
-  window.addEventListener('load', requestLayout);
-  if (document.fonts) document.fonts.ready.then(requestLayout);
+  window.addEventListener('load', fitNow);
+  if (document.fonts) document.fonts.ready.then(fitNow);
+  // The first time a closed unit is drawn costs its fonts, textures and layout. Pay that once,
+  // unseen, while the desk is idle, so the first docking does not stutter.
+  function warmUp() {
+    const cold = UNITS.filter(u => u.key !== 'machine' && u.el.hidden && !isOpen(u.key));
+    if (!cold.length || motion) return;
+    if (cold.some(u => u.el === formulaBook)) renderFormulas();
+    // and the blow's effects, which are set up the first time they play
+    if (!calm.matches) {
+      screen.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(.999)' }], { duration: 48 });
+      for (const key of document.querySelectorAll('.stage .key')) key.animate([{ translate: '0 0' }, { translate: '0 0' }], { duration: 48, composite: 'add' });
+    }
+    // Drawn for three frames at 1% opacity inside the window: hidden or off-screen layers are never painted.
+    const s0 = poses.get('machine')?.s || 1;
+    for (const u of cold) { u.el.style.opacity = '.01'; u.el.style.transform = `translate3d(0,0,0) scale(${s0})`; u.el.hidden = false; }
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+      for (const u of cold) {
+        u.el.style.opacity = '';
+        if (!isOpen(u.key) && !poses.has(u.key)) u.el.hidden = true;
+      }
+    })));
+  }
+  (window.requestIdleCallback || (f => setTimeout(f, 600)))(warmUp, { timeout: 1500 });
 })();

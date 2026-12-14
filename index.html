@@ -8,12 +8,17 @@
   <link rel="icon" type="image/svg+xml" sizes="any" href="icon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
-<body data-skin="ivory">
+<body data-skin="ivory" data-desk="walnut">
   <div class="viewport" id="viewport">
+    <div class="desk" id="desk" aria-hidden="true"></div>
+    <div class="desk-light" aria-hidden="true"></div>
     <div class="stage" id="stage">
-      <section class="sci-module" id="sci-module" aria-label="מקשים מדעיים">
+      <section class="sci-module" id="sci-module" aria-label="מקשים מדעיים" hidden>
         <div class="module-case">
-          <div class="module-plate" aria-hidden="true"><span>SCIENTIFIC</span><i class="module-led"></i></div>
+          <div class="module-window" aria-hidden="true">
+            <div class="solar"><i></i><i></i><i></i><i></i></div>
+            <div class="module-plate"><span>SCIENTIFIC</span><small>NS-2 · FUNCTION UNIT</small><i class="module-led"></i></div>
+          </div>
           <div class="sci-bank" id="sci-bank">
             <button class="key k-sci" data-ins="sin(" title="סינוס">sin</button>
             <button class="key k-sci" data-ins="cos(" title="קוסינוס">cos</button>
@@ -164,7 +169,6 @@
         </div>
         <div class="case-lip" aria-hidden="true"></div>
         <span class="app-version" id="app-version" aria-label="גרסת התוכנה" hidden></span>
-        <svg class="cord" aria-hidden="true" viewBox="0 0 220 80" preserveAspectRatio="none"><path d="M0 18 C 60 16, 110 22, 220 40"/></svg>
       </section>
 
       <aside class="notebook" id="notebook" hidden aria-label="מחברת">
@@ -206,25 +210,36 @@
         </div>
       </aside>
       <aside class="formula-book" id="formula-book" hidden aria-label="ספר נוסחאות">
-        <div class="book-cover">
-          <header class="book-mast"><span class="book-imprint">NOAM · REFERENCE</span><span dir="rtl">ספר נוסחאות</span><button type="button" class="book-close" id="book-close" aria-label="סגירת ספר הנוסחאות">×</button></header>
-          <nav class="book-tabs chips" id="book-tabs" dir="rtl" aria-label="תחומי נוסחאות"></nav>
-          <div class="book-spread">
-            <section class="book-page book-index" dir="rtl">
-              <div class="book-kicker">אינדקס</div>
-              <div class="f-search"><input type="search" id="f-query" placeholder="חיפוש נוסחה או קבוע…" aria-label="חיפוש נוסחאות" autocomplete="off"></div>
-              <ul class="f-list" id="f-list"></ul>
-              <footer class="book-folio"><span>01</span><span>INDEX</span></footer>
-            </section>
-            <section class="book-page book-detail" dir="rtl">
-              <div class="book-kicker" id="book-chapter">נוסחה</div>
-              <div class="book-detail-body" id="book-detail"></div>
-              <footer class="book-folio"><span>02</span><span>REFERENCE</span></footer>
-            </section>
+        <div class="book-board">
+          <i class="book-corner tl" aria-hidden="true"></i><i class="book-corner tr" aria-hidden="true"></i><i class="book-corner bl" aria-hidden="true"></i><i class="book-corner br" aria-hidden="true"></i>
+          <button type="button" class="book-close" id="book-close" aria-label="סגירת ספר הנוסחאות" title="סגירת הספר"></button>
+          <nav class="book-tabs" id="book-tabs" dir="rtl" aria-label="פרקים"></nav>
+          <div class="book-block">
+            <div class="book-spread" dir="rtl">
+              <section class="book-page book-index">
+                <header class="running-head"><span>ספר נוסחאות</span><span id="book-index-head">תוכן</span></header>
+                <div class="f-search"><input type="search" id="f-query" placeholder="חיפוש נוסחה, קבוע או פונקציה" aria-label="חיפוש בספר" autocomplete="off" spellcheck="false"></div>
+                <ul class="f-list" id="f-list"></ul>
+                <footer class="folio" id="folio-index">1</footer>
+              </section>
+              <section class="book-page book-detail">
+                <header class="running-head"><span id="book-chapter">נוסחה</span><span dir="ltr">NOAM · REFERENCE</span></header>
+                <div class="book-detail-body" id="book-detail"></div>
+                <footer class="folio" id="folio-detail">2</footer>
+              </section>
+            </div>
           </div>
+          <i class="book-ribbon" aria-hidden="true"></i>
         </div>
       </aside>
     </div>
+    <div class="desk-picker" id="desk-picker" role="group" aria-label="משטח השולחן">
+      <button type="button" data-desk="walnut" title="שולחן עץ אגוז" aria-pressed="false"></button>
+      <button type="button" data-desk="oak" title="שולחן עץ אלון" aria-pressed="false"></button>
+      <button type="button" data-desk="leather" title="משטח כתיבה מעור" aria-pressed="false"></button>
+      <button type="button" data-desk="laminate" title="פורמייקה משרדית ישנה" aria-pressed="false"></button>
+    </div>
+    <div class="tip" id="tip" role="tooltip" aria-hidden="true"></div>
   </div>
   <script src="engine.js"></script>
   <script src="formulas.js"></script>

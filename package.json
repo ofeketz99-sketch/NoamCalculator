@@ -1,6 +1,6 @@
 {
   "name": "noam-calculator",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "private": true,
   "description": "Noam: a desk calculator that opens into a scientific calculator",
   "main": "main.js",
@@ -10,6 +10,8 @@
     "test": "node --test test/*.test.js",
     "package:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1",
     "build:font": "node scripts/build-font.js",
+    "build:noise": "node scripts/build-noise.js",
+    "build:textures": "node scripts/build-textures.js",
     "make-exe": "node scripts/make-exe.js"
   },
   "devDependencies": {

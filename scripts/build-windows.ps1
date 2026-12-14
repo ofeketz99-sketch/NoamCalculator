@@ -16,6 +16,7 @@ foreach ($file in $files) { Copy-Item -LiteralPath (Join-Path $project $file) -D
 $version = (Get-Content (Join-Path $project 'package.json') -Raw | ConvertFrom-Json).version
 @{ version = $version } | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $app 'portable-release.json') -Encoding ASCII
 Copy-Item -LiteralPath (Join-Path $project 'fonts') -Destination $app -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $project 'textures') -Destination $app -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $project 'README.md') -Destination $portable -Force
 Copy-Item -LiteralPath (Join-Path $project 'icon.ico') -Destination (Join-Path $portable 'Noam.ico') -Force
 Remove-Item -LiteralPath (Join-Path $portable 'resources\default_app.asar') -Force -ErrorAction SilentlyContinue

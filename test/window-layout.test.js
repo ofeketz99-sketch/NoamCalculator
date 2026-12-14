@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { planWindow } = require('../window-layout');
+const { planWindow, stepBounds } = require('../window-layout');
 
 const area = { x: 0, y: 0, width: 1920, height: 1040 };
 const minSize = [420, 480];
@@ -46,4 +46,32 @@ test('vertical expansion preserves the content anchor unless it reaches the work
   const limited = plan({ ...base, height: 1000, anchorY: 18, previousAnchorY: 18 });
   assert.equal(limited.y, 0);
   assert.equal(limited.height, 1040);
+});
+
+test('a unit docking on the right keeps the right edge and grows to the left', () => {
+  const actual = plan({ width: 1200, height: 700, keep: 'right', preferredScale: 1 });
+  assert.equal(actual.x + actual.width, before.x + before.width);
+  assert.equal(actual.width, 1216);
+  assert.equal(actual.y, before.y);
+});
+test('the scientific unit keeps the left edge and grows to the right', () => {
+  const actual = plan({ width: 1100, height: 700, keep: 'left', preferredScale: 1 });
+  assert.equal(actual.x, before.x);
+  assert.equal(actual.width, 1116);
+});
+test('a kept edge still gives way at the edge of the work area', () => {
+  const nearLeft = { ...before, x: 100 };
+  const actual = plan({ width: 1200, height: 700, keep: 'right', preferredScale: 1 }, { before: nearLeft });
+  assert.equal(actual.x, 0);
+});
+test('stepping a planned change never moves the edge that stays', () => {
+  const from = { x: 600, y: 100, width: 716, height: 740 }, to = { x: 100, y: 100, width: 1216, height: 740 };
+  for (let i = 0; i <= 20; i++) {
+    const b = stepBounds(from, to, i / 20);
+    assert.equal(b.x + b.width, 1316, 'right edge fixed at step ' + i);
+    assert.equal(b.y, 100);
+  }
+  assert.deepEqual(stepBounds(from, to, 0), from);
+  assert.deepEqual(stepBounds(from, to, 1), to);
+  assert.deepEqual(stepBounds(from, to, 7), to, 'progress is clamped');
 });

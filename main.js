@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, clipboard, ipcMain, screen, shell, nativeImage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { planWindow } = require('./window-layout');
+const { planWindow, stepBounds } = require('./window-layout');
 const version = require('./package.json').version;
 const updater = require('./portable-updater');
 const isPortable = updater.portable(__dirname, process.resourcesPath, process.execPath);
@@ -58,7 +58,7 @@ function createWindow() {
     show: false,
     minWidth: 420,
     minHeight: 480,
-    backgroundColor: '#e6e2db',
+    backgroundColor: '#4b3020',
     ...(icon.isEmpty() ? {} : { icon }),
     title: 'Noam',
     autoHideMenuBar: true,
@@ -90,26 +90,71 @@ function createWindow() {
 /* Apply a complete native rectangle once, keeping the calculator itself anchored
    on screen. Returning the measured content size avoids a stale renderer viewport. */
 ipcMain.on('fit-window', (event, layout) => {
-  event.returnValue = null;
-  const window = BrowserWindow.fromWebContents(event.sender);
+  // Assigning event.returnValue sends the reply at once, so it is assigned
+  // exactly once, at the end. (An early "= null" here answered every call
+  // with null, and the renderer never learnt the new size.)
+  event.returnValue = fitWindow(BrowserWindow.fromWebContents(event.sender), layout);
+});
+function fitWindow(window, layout) {
   if (!window || !layout || ![layout.width, layout.height, layout.anchorX, layout.preferredScale].every(Number.isFinite)
-    || layout.width <= 0 || layout.height <= 0 || layout.width > 10000 || layout.height > 10000) return;
+    || layout.width <= 0 || layout.height <= 0 || layout.width > 10000 || layout.height > 10000) return null;
   try {
+    if (window.isMaximized() || window.isFullScreen()) {
+      const [width, height] = window.getContentSize();
+      return { width, height };
+    }
     const before = window.getBounds();
     const content = window.getContentBounds();
-    if (!window.isMaximized() && !window.isFullScreen()) {
-      const area = screen.getDisplayMatching(before).workArea;
-      const minSize = window.getMinimumSize();
-      const bounds = planWindow({ before, content, area, minSize, layout });
-      if (['x', 'y', 'width', 'height'].some(key => bounds[key] !== before[key])) {
-        window.setBounds(bounds);
-      }
-    }
-    const [width, height] = window.getContentSize();
-    event.returnValue = { width, height };
+    const area = screen.getDisplayMatching(before).workArea;
+    const bounds = planWindow({ before, content, area, minSize: window.getMinimumSize(), layout });
+    if (['x', 'y', 'width', 'height'].some(key => bounds[key] !== before[key])) window.setBounds(bounds);
+    // The size the content is about to get: read back right after setBounds,
+    // getContentSize() can still report the old one.
+    return {
+      width: Math.max(1, bounds.width - (before.width - content.width)),
+      height: Math.max(1, bounds.height - (before.height - content.height))
+    };
   } catch (error) {
     console.warn('Could not fit Noam window:', error);
+    return null;
   }
+}
+/* Animated changes: the renderer asks once for a plan (where the window starts
+   and ends), then moves it one step per display frame, in step with what it
+   draws. Content sizes are returned so the renderer can measure progress. */
+const windowPlans = new WeakMap();
+ipcMain.on('plan-window', (event, layout) => {
+  event.returnValue = planWindowMotion(BrowserWindow.fromWebContents(event.sender), layout);
+});
+function planWindowMotion(window, layout) {
+  if (!window || !layout || ![layout.width, layout.height, layout.preferredScale].every(Number.isFinite)
+    || layout.width <= 0 || layout.height <= 0 || layout.width > 10000 || layout.height > 10000) return null;
+  try {
+    const content = window.getContentBounds();
+    const size = { width: content.width, height: content.height };
+    if (window.isMaximized() || window.isFullScreen()) { windowPlans.delete(window); return { from: size, to: size, dx: 0 }; }
+    const before = window.getBounds();
+    const area = screen.getDisplayMatching(before).workArea;
+    const to = planWindow({ before, content, area, minSize: window.getMinimumSize(), layout });
+    windowPlans.set(window, { from: before, to, last: null });
+    return { from: size, to: {
+      width: Math.max(1, to.width - (before.width - content.width)),
+      height: Math.max(1, to.height - (before.height - content.height))
+    },
+    // How far the left edge travels on screen; the work area can make either edge give way.
+    dx: to.x - before.x };
+  } catch (error) {
+    console.warn('Could not plan the Noam window:', error);
+    return null;
+  }
+}
+ipcMain.on('step-window', (event, progress) => {
+  const window = BrowserWindow.fromWebContents(event.sender), plan = window && windowPlans.get(window);
+  if (!plan || !Number.isFinite(progress) || window.isMaximized() || window.isFullScreen()) return;
+  const bounds = stepBounds(plan.from, plan.to, progress);
+  if (plan.last && ['x', 'y', 'width', 'height'].every(k => plan.last[k] === bounds[k])) return;
+  plan.last = bounds;
+  try { window.setBounds(bounds); } catch (error) { console.warn('Could not move the Noam window:', error); }
 });
 ipcMain.on('renderer-ready', async event => {
   const window = BrowserWindow.fromWebContents(event.sender);
@@ -127,6 +172,10 @@ ipcMain.on('renderer-ready', async event => {
       app.quit();
     }
   } catch (error) { reportStartupError(error); }
+});
+ipcMain.on('set-background', (event, color) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (window && typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) window.setBackgroundColor(color);
 });
 ipcMain.on('get-app-version', event => { event.returnValue = version; });
 ipcMain.on('copy-result', (_event, value) => clipboard.writeText(String(value)));
