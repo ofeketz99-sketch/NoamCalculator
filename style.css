@@ -180,9 +180,11 @@ button:focus-visible { outline: 2px solid #d9902f; outline-offset: 2px; }
 
 /* clip, not hidden: a focused field must never scroll the desk sideways */
 .viewport { position: fixed; inset: 0; overflow: hidden; overflow: clip; }
-/* Every unit is placed on the desk by app.js, one transform each. The stage spans the
-   whole sheet but only its units take the mouse. */
-.stage { position: absolute; inset: 0; --side-h: 595px; pointer-events: none; }
+/* Every unit is placed on the desk by app.js, one transform each. The stage is laid over
+   the desk, its size and place, and clips them: a unit is only ever seen over the desk.
+   Only the units take the mouse. */
+.stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; --side-h: 595px; pointer-events: none;
+  overflow: clip; transform-origin: 0 0; will-change: transform; }
 .stage > * { pointer-events: auto; }
 .stage > .machine, .stage > .sci-module, .stage > .notebook, .stage > .formula-book { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; }
 .stage > .sci-module { z-index: 1; }

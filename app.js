@@ -673,11 +673,15 @@
     deskEl.style.width = frame.w.toFixed(2) + 'px';
     deskEl.style.height = frame.h.toFixed(2) + 'px';
     deskTex.style.transform = `translate3d(${(mod(tex.x - frame.x, texTile) - texTile).toFixed(2)}px,${(mod(tex.y - frame.y, texTile) - texTile).toFixed(2)}px,0)`;
+    // The units stand on the desk and are seen only over it: a unit sliding off goes out at its edge.
+    stage.style.transform = deskEl.style.transform;
+    stage.style.width = deskEl.style.width;
+    stage.style.height = deskEl.style.height;
     for (const u of UNITS) {
       const p = poses.get(u.key);
       if (!p || !shown(u)) continue;
       const { dx, dy, da, sq } = shakeOf(u.key, now), a = p.a + da;
-      let t = `translate3d(${(frame.x + p.x + dx).toFixed(2)}px,${(frame.y + p.y + dy).toFixed(2)}px,0) scale(${p.s.toFixed(4)})`;
+      let t = `translate3d(${(p.x + dx).toFixed(2)}px,${(p.y + dy).toFixed(2)}px,0) scale(${p.s.toFixed(4)})`;
       // Tilt about the middle of the unit's foot, as a box sliding on a desk would.
       if (Math.abs(a) > .001 || Math.abs(sq) > .0005) {
         const cx = u.el.offsetWidth / 2, cy = u.el.offsetHeight;
@@ -733,6 +737,7 @@
     swing: k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
   };
   const PUSH_V0 = 4.5;
+  const OUT = .46;                                   // closing: the share of the time the unit takes to clear the desk's edge
   const lerp = (a, b, t) => a + (b - a) * t;
   const lerpPose = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), s: lerp(a.s, b.s, t), a: lerp(a.a || 0, b.a || 0, t), o: lerp(a.o ?? 1, b.o ?? 1, t) });
   const lerpRect = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), w: lerp(a.w, b.w, t), h: lerp(a.h, b.h, t), s: lerp(a.s, b.s, t) });
@@ -774,11 +779,21 @@
     const target = targetsFor(lay, to.s);
     if (!start.machine) start.machine = target.machine;
 
-    const m = { t0: now, from: { ...frame }, to, target, start, phase: 'push', enter: null, leaving: [], done: change.done };
+    const m = { t0: now, from: { ...frame }, to, target, start, phase: 'push', enter: null, leaving: [], lag: 0, done: change.done };
     if (exFrom !== extraNow) { m.extra = { from: exFrom, to: extraNow }; showExtra(exFrom); }
+    // Below the desk's front edge, where a unit going between two others comes from and goes to.
+    const below = Math.max(frame.h, to.h) + 24;
 
-    // Opening: first the slide that ends against the neighbour, then the push.
-    if (opening) {
+    // A unit that goes between two others (the notebook with the formula computer open) cannot
+    // come in from the side: its neighbours part and it rises in from the front of the desk.
+    if (opening && outerOpen(changing.key)) {
+      const from = start[changing.key] || { ...target[changing.key], y: below, a: 0, o: 1 };
+      m.start[changing.key] = from;
+      m.curve = ease.settle;
+      m.dur = 660;
+      changing.el.inert = true;
+    } else if (opening) {
+      // Opening: first the slide that ends against the neighbour, then the push.
       const nb = innerNeighbour(changing.key), base = start[nb] || target[nb], s0 = base.s;
       const touch = { x: base.x + (lay.pos[changing.key].x - lay.pos[nb].x) * s0, y: base.y + (lay.pos[changing.key].y - lay.pos[nb].y) * s0, s: s0, a: 0, o: 1 };
       const dir = changing.side === 'left' ? -1 : 1;
@@ -788,12 +803,28 @@
         fresh = true;
         const width = changing.el.offsetWidth * s0;
         const edge = dir > 0 ? Math.max(frame.w, touch.x) : Math.min(0, touch.x + width) - width;
-        from = { x: edge + dir * (60 + width * .22), y: touch.y - 6 * s0, s: s0, a: dir * 3, o: 0 };
+        from = { x: edge + dir * (60 + width * .22), y: touch.y - 6 * s0, s: s0, a: dir * 3, o: 1 };
+        // Where it strikes its neighbour it is still almost all past the desk's edge: a slide there
+        // would happen out of sight. It comes in pushing instead, the blow at once.
+        const inView = dir > 0 ? frame.w - touch.x : touch.x + width;
+        // on screen: a desk that grows past the neighbour carries it along with it
+        const nbMoves = Math.abs((to.x + target[nb].x) - (frame.x + base.x)) > 4;
+        if (!nbMoves) {
+          // Nothing to shove (the desk can only grow on this unit's side, at the edge of the
+          // display): the desk opens outward and the unit glides in through the opening edge.
+          const grow = Math.abs(to.w - frame.w);
+          m.start[changing.key] = { ...target[changing.key], x: target[changing.key].x + dir * Math.max(width * .5, grow * .6), a: 0, o: 1 };
+          m.curve = ease.settle;
+          m.dur = 700;
+          from = null;
+        } else if (inView < width * .3) { from = touch; m.blowNow = dir; }
       }
-      m.start[changing.key] = touch;
-      if ((from.x - touch.x) * dir > 12) {
-        m.enter = { key: changing.key, from, touch, dir, fresh, dist: Math.abs(from.x - touch.x) };
-        m.phase = 'slide';
+      if (from) {
+        m.start[changing.key] = touch;
+        if ((from.x - touch.x) * dir > 12) {
+          m.enter = { key: changing.key, from, touch, dir, fresh, dist: Math.abs(from.x - touch.x) };
+          m.phase = 'slide';
+        }
       }
       changing.el.inert = true;
     }
@@ -802,15 +833,18 @@
       if (u.key === 'machine' || !shown(u) || isOpen(u.key) || !m.start[u.key]) continue;
       const dir = u.side === 'left' ? -1 : 1, nb = innerNeighbour(u.key);
       u.el.inert = true;
-      m.leaving.push({ key: u.key, dir, nb, from: m.start[u.key] });
+      // Between two open units it drops off the front of the desk; at the end of the row it slides off the side.
+      m.leaving.push({ key: u.key, dir, nb, from: m.start[u.key], drop: outerOpen(u.key) ? below - m.start[u.key].y : 0 });
     }
     // How long the push (or the pull) lasts: by how far things have to move.
     const moved = Math.max(1, ...Object.keys(target).map(k => m.start[k] ? Math.abs(target[k].x - m.start[k].x) : 0),
       Math.abs(to.w - frame.w), Math.abs(to.h - frame.h), Math.abs(to.x - frame.x));
     const closing = m.leaving.length && !opening;
     // The push is fastest at the blow (about 50px a frame at most) and spends the rest of its time settling.
-    m.dur = change.duration || (closing ? Math.min(760, 440 + moved * .34) : Math.min(1200, Math.max(620, moved * 1.44)));
-    m.curve = change.curve || (closing ? ease.settle : ease.push);
+    // Closing, the unit is first out past the desk's edge and only then does the desk draw in after it.
+    if (closing) m.lag = OUT;
+    m.dur = change.duration || m.dur || (closing ? Math.min(940, 600 + moved * .34) : Math.min(1200, Math.max(620, moved * 1.44)));
+    m.curve = change.curve || m.curve || (closing ? ease.settle : ease.push);
     // The unit arrives faster than the push it hands on: two masses share its momentum.
     if (m.enter) {
       const pushSpeed = PUSH_V0 * moved / m.dur;       // px per ms at the start of the push
@@ -823,10 +857,10 @@
       }
     }
     for (const l of m.leaving) {
-      // Off past the edge of the desk it ends on.
+      // Off past the edge of the desk, wherever that edge is while it goes.
       const nbEnd = target[l.nb] || m.start[l.nb], nbStart = m.start[l.nb] || nbEnd;
       const endX = l.from.x + (nbEnd.x - nbStart.x), width = unitOf(l.key).el.offsetWidth * l.from.s;
-      l.out = l.dir > 0 ? Math.max(0, to.w + 60 + width * .2 - endX) : Math.min(0, -width - 60 - width * .2 - endX);
+      l.out = l.drop ? 0 : l.dir > 0 ? Math.max(0, Math.max(frame.w, to.w) + 24 - endX) : Math.min(0, -width - 24 - endX);
     }
     if (calm.matches) {
       motion = null;
@@ -837,8 +871,20 @@
     }
     if (m.phase === 'push') m.tPush = now;
     motion = m;
+    // The first frame is set now, before anything is drawn: a unit just shown never
+    // appears for a frame where it stood the last time it was open.
+    stepMotion(m, now);
+    paint(now);
+    if (m.blowNow) impact(m.blowNow, changing.key, now);
     lastTick = performance.now();
     wake();
+  }
+  // Whether a unit further out on the same side is open: then this one stands between two.
+  function outerOpen(key) {
+    const order = UNITS.map(u => u.key), i = order.indexOf(key), side = unitOf(key).side;
+    if (!side) return false;
+    const outer = side === 'left' ? order.slice(0, i) : order.slice(i + 1);
+    return outer.some(k => isOpen(k));
   }
 
   function wake() { if (!rafId) rafId = requestAnimationFrame(tick); }
@@ -864,7 +910,7 @@
       const k = clamp01((now - m.t0) / m.enter.dur), e = ease.shove(k);
       const p = lerpPose(m.enter.from, m.enter.touch, e);
       p.a = m.enter.from.a * (1 - e);
-      p.o = m.enter.fresh ? Math.min(1, k * 3.2) : m.enter.from.o ?? 1;
+      p.o = 1;
       poses.set(m.enter.key, p);
       for (const [key, q] of Object.entries(m.start)) if (key !== m.enter.key) poses.set(key, q);
       if (k < 1) return true;
@@ -873,7 +919,7 @@
       // The push began the moment the unit touched, not at this frame: no standstill at the blow.
       m.tPush = m.t0 + m.enter.dur;
     }
-    const k = clamp01((now - m.tPush) / m.dur), e = m.curve(k);
+    const k = clamp01((now - m.tPush) / m.dur), e = m.curve(clamp01((k - m.lag) / (1 - m.lag)));
     frame = lerpRect(m.from, m.to, e);
     if (m.extra) {
       showExtra(lerp(m.extra.from, m.extra.to, e));
@@ -882,10 +928,12 @@
     for (const [key, to] of Object.entries(m.target)) poses.set(key, lerpPose(m.start[key] || to, to, e));
     for (const l of m.leaving) {
       const nbStart = m.start[l.nb], nbNow = poses.get(l.nb) || nbStart;
-      const tug = Math.sin(Math.min(1, k / .2) * Math.PI) * 7 * (1 - k);
-      const out = ease.pull(Math.min(1, k * 1.25));
-      poses.set(l.key, { x: l.from.x + (nbNow.x - nbStart.x) + l.out * out - l.dir * tug, y: l.from.y + (nbNow.y - nbStart.y) - 5 * out,
-        s: l.from.s, a: l.dir * 3 * out, o: 1 - clamp01((out - .35) / .65) });
+      // a small tug towards the middle as it is taken hold of, then it glides off, gathering speed and easing out of sight
+      const tug = Math.sin(Math.min(1, k / .14) * Math.PI) * 6 * (1 - k);
+      const out = ease.swing(Math.min(1, k / OUT));
+      const x = l.from.x + (nbNow.x - nbStart.x);
+      if (l.drop) poses.set(l.key, { x, y: l.from.y + (nbNow.y - nbStart.y) + l.drop * out - tug, s: l.from.s, a: 0, o: 1 });
+      else poses.set(l.key, { x: x + l.out * out - l.dir * tug, y: l.from.y + (nbNow.y - nbStart.y) - 4 * out, s: l.from.s, a: l.dir * 2 * out, o: 1 });
     }
     if (k < 1) return true;
     motion = null;

@@ -46,7 +46,7 @@ function setup({ calm = false, sheet = { w: 3000, h: 1400 }, at = null } = {}) {
         const cb = frame; frame = null; cb(now);
         const f = api.frame;
         const shot = { at: now, phase: api.motion?.phase ?? 'done', x: f.x, w: f.w, right: f.x + f.w };
-        for (const k of ['sci', 'machine', 'notes', 'book']) if (api.poses.has(k)) { shot[k] = screenX(k); shot[k + 'O'] = api.poses.get(k).o ?? 1; }
+        for (const k of ['sci', 'machine', 'notes', 'book']) if (api.poses.has(k)) { shot[k] = screenX(k); shot[k + 'Y'] = api.poses.get(k).y; shot[k + 'O'] = api.poses.get(k).o ?? 1; }
         frames.push(shot);
         if (!api.motion && !frame) break;
       }
@@ -62,32 +62,30 @@ function setup({ calm = false, sheet = { w: 3000, h: 1400 }, at = null } = {}) {
 
 const steps = (frames, key) => frames.slice(1).map((f, i) => f[key] - frames[i][key]).filter(d => Number.isFinite(d));
 
-test('an opening unit slides in onto a desk that keeps its size, then pushes the desk wider', () => {
+test('an opening unit comes in at the edge of the desk and pushes the desk wider', () => {
   for (const key of ['book', 'sci', 'notes']) {
-    const s = setup(), w0 = s.frame.w, x0 = s.frame.x, machine0 = s.screenX('machine');
+    const s = setup(), w0 = s.frame.w, x0 = s.frame.x;
+    const width = s.unitOf(key).el.offsetWidth;
     s.open(key);
     const frames = s.run();
-    const slide = frames.filter(f => f.phase === 'slide');
-    assert.ok(slide.length >= 6, `${key}: a slide of ${slide.length} frames before the push`);
-    for (const f of slide) {
-      assert.equal(f.w, w0, `${key}: the desk keeps its size while the unit slides in`);
-      assert.equal(f.x, x0);
-      assert.equal(f.machine, machine0, `${key}: nothing else moves before the blow`);
-    }
+    // Where it would strike its neighbour it is still almost all past the edge, so it strikes at once.
+    const f0 = frames[0], inView = key === 'sci' ? f0[key] + width - f0.x : f0.right - f0[key];
+    assert.ok(inView < width * .35, `${key}: ${inView.toFixed(0)}px in view at the start`);
     assert.ok(s.frame.w > w0, `${key}: the desk grew`);
+    assert.ok(Math.abs(s.frame.x - x0) > 1 || key === 'sci', `${key}: and was pushed`);
     assert.equal(Math.round(s.frame.w), s.layout().w, `${key}: to exactly what everything needs`);
   }
 });
 
-test('the unit comes in from off the desk, out of nothing, and is solid by the time it strikes', () => {
-  const s = setup(); const right0 = s.frame.x + s.frame.w;
-  s.open('book');
-  const frames = s.run();
-  assert.ok(frames[0].book > right0, 'starts beyond the right edge of the desk');
-  assert.ok(frames[0].bookO < .5, 'faded in, not popped in');
-  const slide = frames.filter(f => f.phase === 'slide');
-  assert.equal(slide.at(-1).bookO, 1);
-  assert.equal(s.el.book.style.opacity, '');
+test('a unit is solid all the way: the edge of the desk hides it, not a fade', () => {
+  for (const key of ['book', 'sci', 'notes']) {
+    const s = setup(); s.open(key);
+    const frames = s.run();
+    assert.ok(frames.every(f => f[key + 'O'] === 1), `${key}: never faded`);
+    assert.equal(s.unitOf(key).el.style.opacity, '');
+    s.close(key);
+    assert.ok(s.run().every(f => f[key + 'O'] === undefined || f[key + 'O'] === 1), `${key}: not faded on the way out either`);
+  }
 });
 
 test('the struck calculator is shoved away, runs on a little past its place and springs back', () => {
@@ -98,13 +96,13 @@ test('the struck calculator is shoved away, runs on a little past its place and 
   assert.ok(start - end > 500, 'pushed left a long way');
   const overshoot = (end - far) / (start - end);
   assert.ok(overshoot > .01 && overshoot < .09, `runs on ${(overshoot * 100).toFixed(1)}% past its place`);
-  // first only away, then only back
+  // first only away, then only back (to a tenth of a pixel: the spring's last ripple is smaller)
   const turn = xs.indexOf(far);
-  assert.ok(xs.slice(0, turn).every((x, i) => i === 0 || x <= xs[i - 1] + .01));
-  assert.ok(xs.slice(turn).every((x, i, a) => i === 0 || x >= a[i - 1] - .01));
+  assert.ok(xs.slice(0, turn).every((x, i) => i === 0 || x <= xs[i - 1] + .1));
+  assert.ok(xs.slice(turn).every((x, i, a) => i === 0 || x >= a[i - 1] - .1));
 });
 
-test('nothing jumps, and the unit does not speed up after the blow', () => {
+test('nothing jumps, and nothing speeds up after the blow', () => {
   for (const key of ['book', 'notes', 'sci']) {
     const s = setup(); s.open(key);
     const frames = s.run();
@@ -112,10 +110,10 @@ test('nothing jumps, and the unit does not speed up after the blow', () => {
       const d = steps(frames, k).map(Math.abs);
       assert.ok(Math.max(...d) < 70, `${key}/${k}: largest step ${Math.max(...d).toFixed(1)}px`);
     }
-    const v = steps(frames, key).map(Math.abs), contact = frames.findIndex(f => f.phase !== 'slide');
-    const into = v[contact - 2], after = Math.max(...v.slice(contact));
-    assert.ok(into >= after, `${key}: arrives at ${into.toFixed(1)}px/frame, pushes at up to ${after.toFixed(1)}`);
-    assert.ok(v[contact] > .5, `${key}: still moving right after the blow`);
+    // The blow is the fastest moment: from then on the unit only slows down (give or take the spring).
+    const v = steps(frames, key).map(Math.abs), peak = v.indexOf(Math.max(...v));
+    assert.ok(peak <= 3, `${key}: fastest at frame ${peak}`);
+    assert.ok(v[0] > .5, `${key}: moving from the first frame`);
   }
 });
 
@@ -152,13 +150,15 @@ test('the desk never leaves the sheet: a desk at the edge grows the other way', 
   assert.ok(frames.every(f => f.x > -60), 'at most a small spring past the edge');
 });
 
-test('closing pulls the unit off and the desk draws in after it, without a slide', () => {
+test('closing slides the unit off past the edge of the desk, and only then the desk draws in', () => {
   const s = setup(); s.open('book'); s.run();
   const w1 = s.frame.w;
   s.close('book');
   const frames = s.run();
   assert.ok(frames.every(f => f.phase !== 'slide'));
-  assert.ok(frames.at(-2).bookO < .2, 'it fades as it leaves the desk');
+  const drawn = frames.filter(f => f.w < w1 - 5 && f.book !== undefined);
+  assert.ok(drawn.length > 3, 'the desk draws in while the unit is still being taken off');
+  assert.ok(drawn.every(f => f.book >= f.right - .5), 'by then the unit is past the edge');
   assert.ok(s.frame.w < w1);
   assert.equal(s.el.book.hidden, true);
   assert.equal(s.el.book.inert, true);
@@ -195,4 +195,30 @@ test('closing: what stays on the desk stays where it is on screen', () => {
   const notesAt = s.screenX('notes');
   s.close('book'); s.run();
   assert.ok(Math.abs(s.screenX('notes') - notesAt) < 1, 'the notebook beside it stays too');
+});
+
+test('a unit going between two others rises in from the front of the desk, and drops out the same way', () => {
+  const s = setup(); s.open('book'); s.run();
+  const h0 = s.frame.h;
+  s.open('notes');
+  const frames = s.run(), ys = frames.map(f => f.notesY);
+  assert.ok(ys[0] >= h0, 'starts below the front edge of the desk');
+  assert.ok(ys.slice(1).some((y, i) => y < ys[i]), 'and comes up');
+  assert.ok(frames.every(f => Math.abs(f.notes - f.machine - (frames[0].notes - frames[0].machine)) < .5), 'in its own column, beside the calculator');
+  assert.ok(Math.abs(ys.at(-1) - s.layout().pos.notes.y * s.frame.s) < 1, 'and ends in its place');
+  const h = s.frame.h;
+  s.close('notes');
+  const out = s.run().filter(f => f.notesY !== undefined);
+  assert.ok(out.at(-1).notesY > h, 'it drops out past the front edge');
+  assert.equal(s.el.notes.hidden, true);
+});
+
+test('at the edge of the display, where nothing can be pushed, the unit glides in through the opening edge', () => {
+  const s = setup({ sheet: { w: 1600, h: 900 }, at: { x: 0, y: 40 } });
+  const right0 = s.frame.x + s.frame.w;
+  s.open('notes');
+  const frames = s.run();
+  assert.ok(frames[0].notes >= right0, 'starts past the edge of the desk');
+  assert.ok(frames.at(-1).notes < right0, 'and comes onto it');
+  assert.ok(Math.max(...steps(frames, 'notes').map(Math.abs)) < 70);
 });
