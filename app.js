@@ -309,13 +309,33 @@
     editor.clearAll();
     editor.setText(items[ui.historyIndex].expr);
   }
+  /* Esc takes back one thing, always the nearest: first what is being typed where the caret
+     is (the book's search, the calculation), and only when there is nothing left to clear
+     there, the thing that is open around it. Returns false when the calculation is to be
+     cleared (by the clear key, as before). */
+  function escapeFrom(t) {
+    if (t.id === 'f-query') {
+      if (t.value) {
+        t.value = ''; ui.formulaQuery = '';
+        formulaBook.querySelectorAll('#book-tabs button').forEach(c => c.classList.toggle('active', c.dataset.cat === ui.formulaCat));
+        renderFormulaList();
+        return true;
+      }
+      setBook(false); focusExpr(); return true;
+    }
+    if (ui.book && formulaBook.contains(t)) { setBook(false); focusExpr(); return true; }
+    if (ui.panel && panel.contains(t)) { closePanel(); return true; }
+    if (editor.text || editor.error) return false;
+    if (ui.panel) { closePanel(); return true; }
+    if (ui.book) { setBook(false); return true; }
+    return false;
+  }
   document.addEventListener('keydown', e => {
     if (notebook.handleKey(e)) return;
     const t = e.target;
     if (t.isContentEditable) return;
-    if (e.key === 'Escape' && ui.book && (formulaBook.contains(t) || !ui.panel)) { e.preventDefault(); setBook(false); return; }
+    if (e.key === 'Escape' && escapeFrom(t)) { e.preventDefault(); return; }
     if ((t === tapeButton || formulaBook.contains(t) || t.dataset?.cmd === 'formulas') && (t.tagName === 'BUTTON' || t.type === 'radio') && ['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
-    if (e.key === 'Escape' && ui.panel) { e.preventDefault(); closePanel(); return; }
     if (t.classList && t.classList.contains('screen-field')) {
       if (e.key === 'Enter') { e.preventDefault(); nextField(t); }
       return;
@@ -412,6 +432,7 @@
   const L = window.NoamLayout;
   let panelTarget = 0, panelMotion = null, preferredScale = 1;
   let frame = null;            // the desk on the sheet: { x, y, w, h, s }
+  let homeY = null;            // the height the person left the desk at; pushed off it, it comes back
   let tex = { x: 0, y: 0 };    // where the grain of the desk is anchored on the sheet
   let texTile = 768;
   const area = () => ({ w: window.innerWidth, h: window.innerHeight });
@@ -446,7 +467,7 @@
     for (const [key, p] of Object.entries(lay.pos)) out[key] = { x: p.x * s, y: p.y * s, s, a: 0, o: 1 };
     return out;
   }
-  const planFor = (lay, keep) => L.planFrame({ frame, area: area(), layout: { width: lay.w, height: lay.h }, keep, preferredScale });
+  const planFor = (lay, keep) => L.planFrame({ frame, area: area(), layout: { width: lay.w, height: lay.h }, keep, preferredScale, home: homeY == null ? null : { y: homeY } });
 
   /* Drawing: every unit is placed by one transform, written once per frame. */
   const poses = new Map();   // key → { x, y, s, a, o }: where the unit stands on the desk, before any shake
@@ -504,6 +525,7 @@
     frame = L.planFrame({ frame: at ? { x: at.x, y: at.y, w: 0, h: 0 } : null, area: area(),
       layout: { width: lay.w, height: lay.h }, keep: 'left', preferredScale });
     tex = ui.texAt || { x: frame.x, y: frame.y };
+    homeY = at ? at.y : frame.y;
     if (!motion) settle();
   }
 
@@ -835,6 +857,7 @@
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     $('desk-grip').setPointerCapture(e.pointerId);
+    homeY = frame.y;
     deskDrag = { id: e.pointerId, kind: 'scale', x0: e.clientX, y0: e.clientY, f0: { ...frame }, s0: preferredScale, lay: layout() };
   });
   function dragMove(e) {
@@ -862,7 +885,8 @@
       const inside = sheet && e.screenX >= sheet.x && e.screenX < sheet.x + sheet.width && e.screenY >= sheet.y && e.screenY < sheet.y + sheet.height;
       if (sheet && !inside) hopDisplay(e, d); else rememberWhere();
     }
-    ui.deskAt = { x: Math.round(frame.x), y: Math.round(frame.y) };
+    if (d.kind === 'move') homeY = frame.y;
+    ui.deskAt = { x: Math.round(frame.x), y: Math.round(homeY ?? frame.y) };
     ui.texAt = { x: Math.round(tex.x), y: Math.round(tex.y) };
     ui.scale = preferredScale;
     save();
@@ -887,6 +911,7 @@
       if (next) {
         frame = L.containFrame({ ...frame, x: e.screenX - next.x - grabX, y: e.screenY - next.y - grabY }, area());
         ui.deskAt = { x: Math.round(frame.x), y: Math.round(frame.y) };
+        homeY = frame.y;
         save();
         settle();
       }
@@ -1007,8 +1032,9 @@
     // window's bottom edge grow together.
     const frames = [];
     for (let i = 0; i <= 16; i++) {
-      const e = ease.push(i / 16), v = k => (from[k] + (to[k] - from[k]) * e);
-      frames.push({ height: v('height') + 'px', paddingTop: v('padTop') + 'px', paddingBottom: v('padBottom') + 'px', opacity: v('opacity') });
+      // The spring runs on past its end; a closing display cannot run on below nothing.
+      const e = ease.push(i / 16), v = k => Math.max(0, from[k] + (to[k] - from[k]) * e);
+      frames.push({ height: v('height') + 'px', paddingTop: v('padTop') + 'px', paddingBottom: v('padBottom') + 'px', opacity: Math.min(1, v('opacity')) });
     }
     const anim = panel.animate(frames, { duration, easing: 'linear', fill: 'both' });
     panelMotion = anim;
@@ -1041,9 +1067,11 @@
   $('panel-close').addEventListener('click', closePanel);
   panel.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => openPanel(b.dataset.tab)));
   $('expand').addEventListener('click', e => { e.stopPropagation(); if (ui.panel) closePanel(); else openPanel('vars'); });
+  // A click on the display is a click to type: it puts the caret in the line. The expanded
+  // display opens only from its own button.
   $('readout').addEventListener('click', e => {
-    if (ui.panel || e.target.closest('#expr-line')) return;
-    openPanel('vars');
+    if (e.target.closest('#expr-line')) return;
+    focusExpr();
   });
 
   function renderPanel() {

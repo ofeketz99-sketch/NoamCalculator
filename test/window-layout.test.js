@@ -44,3 +44,10 @@ test('a smaller size chosen by the user is kept', () => {
 test('a desk moved past the edge is kept on the display', () => {
   assert.deepEqual(containFrame({ x: -50, y: 900, w: 700, h: 680 }, area), { x: 0, y: 360, w: 700, h: 680 });
 });
+test('a desk pushed up by something growing goes back down to where it was left', () => {
+  const home = { y: 300 };
+  const grown = planFrame({ frame: { x: 100, y: 300, w: 700, h: 500 }, area, layout: { width: 700, height: 900 }, keep: 'left', home });
+  assert.equal(grown.y + grown.h, area.h, 'growing past the bottom pushes it up');
+  const back = planFrame({ frame: grown, area, layout: { width: 700, height: 500 }, keep: 'left', home });
+  assert.equal(back.y, 300, 'with room again, it returns to its place');
+});

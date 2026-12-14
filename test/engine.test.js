@@ -168,3 +168,18 @@ test('computed catalog entries', () => {
   const integral = byName('אינטגרל מסוים').run({ f: 'x^2', a: 0, b: 3 }, engine);
   assert.equal(integral[0].value, 9);
 });
+test('keypad editor: a value dropped after a number is multiplied, never run on into it', () => {
+  const ed = keys(['1', '2', '+', '3']);
+  ed.insert('1', 'value');
+  assert.equal(ed.text, '12+3×1');
+  assert.equal(ed.equals().value ?? ed.result.value, 15);
+  const neg = keys(['4']);
+  neg.insert('-5', 'value');
+  assert.equal(neg.text, '4×(-5)');
+  const after = keys(['7', '+']);
+  after.insert('2.5', 'value');
+  assert.equal(after.text, '7+2.5', 'after an operator it goes in as it is');
+  const fresh = new Editor(new Engine());
+  fresh.insert('42', 'value');
+  assert.equal(fresh.text, '42');
+});

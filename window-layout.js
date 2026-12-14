@@ -12,15 +12,17 @@
      layout: the size everything needs at scale 1; keep: the edge that stays put,
      'right' when a unit docks on the right (it pushes everything, and so the left
      edge, outward) and 'left' for the scientific unit. The top edge always stays.
-     The desk never leaves the sheet: an edge that would gives way instead. */
-  function planFrame({ frame, area, layout, keep, preferredScale = 1 }) {
+     The desk never leaves the sheet: an edge that would gives way instead.
+     home: where the person put the desk. A desk pushed up off it by something
+     growing (the expanded display) goes back down to it once there is room. */
+  function planFrame({ frame, area, layout, keep, preferredScale = 1, home = null }) {
     const s = Math.max(0.05, Math.min(clamp(preferredScale, 0.05, 1), area.w / layout.width, area.h / layout.height));
     const w = layout.width * s, h = layout.height * s;
     let x, y;
     if (!frame) { x = (area.w - w) / 2; y = (area.h - h) * 0.42; }
     else {
       x = keep === 'right' ? frame.x + frame.w - w : keep === 'left' ? frame.x : frame.x + (frame.w - w) / 2;
-      y = frame.y;
+      y = home && Number.isFinite(home.y) ? home.y : frame.y;
     }
     return { x: Math.round(clamp(x, 0, area.w - w)), y: Math.round(clamp(y, 0, area.h - h)), w, h, s };
   }

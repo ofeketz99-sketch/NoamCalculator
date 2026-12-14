@@ -259,7 +259,7 @@ button:focus-visible { outline: 2px solid #d9902f; outline-offset: 2px; }
 .screen::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: var(--screen-dots);
   background-image: radial-gradient(rgba(0, 0, 0, .55) .7px, transparent .9px); background-size: 3px 3px; }
 
-.readout { position: relative; padding: 9px 16px 12px; cursor: zoom-in; }
+.readout { position: relative; padding: 9px 16px 12px; cursor: text; }
 .screen.expanded .readout { cursor: default; border-top: 1px dashed var(--vfd-line); }
 .annunciators { display: flex; gap: 16px; align-items: center; height: 16px; font: 12px/1 var(--dots); letter-spacing: 1px; }
 .annunciators span { color: var(--vfd-faint); transition: color .15s, text-shadow .15s; }

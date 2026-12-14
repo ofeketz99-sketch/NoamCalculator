@@ -978,6 +978,11 @@
         }
         if (str === 'ᴇ' && !/\d$/.test(before)) str = '1ᴇ';
       }
+      // A number dropped in right after another operand (from the book, the history, a variable)
+      // is multiplied by it, in plain sight, rather than run on into its digits: 12+3 then 1 is 12+3×1.
+      if (kind === 'value' && /^[−-]?[\d.]/.test(str) && /[\d.)A-Za-zπℯ²³!%⁻¹]$/.test(before) && !/ᴇ[−-]?$/.test(before)) {
+        str = '×' + (/^[−-]/.test(str) ? `(${str})` : str);
+      }
       if (kind === 'op') {
         if (!before && this.selStart === this.selEnd && str !== '−') {
           if (this.result) { this.seed = { text: this.result.text, value: this.result.value }; this.startFrom(this.result.text + str); return; }
