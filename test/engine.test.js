@@ -183,3 +183,22 @@ test('keypad editor: a value dropped after a number is multiplied, never run on 
   fresh.insert('42', 'value');
   assert.equal(fresh.text, '42');
 });
+
+test('climate sheet formulas solve, also at photon-energy scales', () => {
+  const e = new Engine();
+  const solve = (name, target, values, guess) => {
+    const f = FORMULAS.find(x => x.name === name);
+    assert.ok(f, name);
+    const { CONSTANTS } = require('../engine');
+    const scope = new Map(Object.entries(CONSTANTS).map(([k, c]) => [k, c.value]));
+    for (const [k, v] of Object.entries(values)) scope.set(k, v);
+    return e.solveFor(e.parse(f.eq), target, scope, guess).value;
+  };
+  close(solve('אנרגיית פוטון (פלאנק)', 'λ', { E: 6.62607015e-34 * 299792458 / 500e-9 }), 500e-9, 6);
+  close(solve('לחץ אדים ברוויה (קלאוזיוס־קלפיירון)', 'T', { es: 2.368675549825, e0: 0.6113, T0: 273.15 }, 280), 293.15, 6);
+  close(solve('טמפרטורה ממוצעת עם אלבדו וגזי חממה', 'T', { S: 1370, α: 0.3, GHG: 0.39 }), 288.5388264239, 6);
+  close(solve('כדוריות (Flattening)', 'Rp', { f: 1 / 298.257, Req: 6378.137 }), 6356.752, 3);
+  const layers = FORMULAS.find(x => x.name.startsWith('טמפרטורה לפי גובה'));
+  close(layers.run({ z: 12, T0: 15 }, e)[0].value, -63);
+  close(layers.run({ z: 48, T0: 15 }, e)[0].value, 19.8);
+});

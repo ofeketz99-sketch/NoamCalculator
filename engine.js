@@ -411,7 +411,7 @@
           if (fm === 0 || b - a <= 2e-16 * Math.max(1, Math.abs(m))) { a = b = m; break; }
           if (fa * fm < 0) b = m; else { a = m; fa = fm; }
         }
-        const r = (a + b) / 2, scale = Math.max(1e-9, Math.abs(ys[i - 1]), Math.abs(ys[i]));
+        const r = (a + b) / 2, scale = Math.max(Math.abs(ys[i - 1]), Math.abs(ys[i]));
         if (Math.abs(val(r)) <= 1e-7 * scale) roots.push(r);
       }
     }
@@ -481,7 +481,7 @@
         continue;
       }
       if (rest.startsWith('**')) { tokens.push({ t: 'op', v: '^' }); i += 2; continue; }
-      const OPS = { '+': '+', '-': '-', '−': '-', '–': '-', '*': '*', '×': '*', '·': '*', '/': '/', '÷': '/', '^': '^', '(': '(', ')': ')', ',': ',', ';': ',', '=': '=', '√': '√', '∛': '∛' };
+      const OPS = { '+': '+', '-': '-', '−': '-', '–': '-', '*': '*', '×': '*', '·': '*', '/': '/', '÷': '/', '⁄': '/', '^': '^', '(': '(', ')': ')', ',': ',', ';': ',', '=': '=', '√': '√', '∛': '∛' };
       if (ch in OPS) { tokens.push({ t: 'op', v: OPS[ch] }); i++; continue; }
       if ('!²³%°'.includes(ch)) { tokens.push({ t: 'post', v: ch }); i++; continue; }
       fail(`${MSG.syntax}: ${ch}`);
@@ -931,6 +931,37 @@
 
   /* ---------- keypad editor ---------- */
   const OPERATOR_CHARS = '+−×÷^';
+
+  /* ---------- stacked fractions ----------
+     A fraction is written (numerator)⁄(denominator) with the fraction slash U+2044,
+     which only the fraction key types: a typed "/" stays a ÷ on one line. It is drawn
+     stacked when both sides are bracketed and nothing binds tighter around it, so what
+     is drawn is always what is computed. Each fraction is returned by the indices of its
+     brackets: l0 ( numerator lc ) ⁄ r0 ( denominator rc ). */
+  function fractions(text) {
+    const match = new Map(), stack = [];
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === '(') stack.push(i);
+      else if (text[i] === ')' && stack.length) { const o = stack.pop(); match.set(o, i); match.set(i, o); }
+    }
+    const out = [];
+    for (let op = 1; op < text.length - 1; op++) {
+      if (text[op] !== '⁄' || text[op - 1] !== ')' || text[op + 1] !== '(') continue;
+      const lc = op - 1, r0 = op + 1;
+      if (!match.has(lc) || !match.has(r0)) continue;
+      const l0 = match.get(lc), rc = match.get(r0);
+      const before = text[l0 - 1] || '', after = text[rc + 1] || '';
+      if (before && !'+−×÷(,=-*/'.includes(before)) continue;   // a function call, a power or a chain
+      if (after && '^²³!%⁻°⁄'.includes(after)) continue;          // something binds tighter to the denominator
+      out.push({ l0, lc, op, r0, rc });
+    }
+    return out;
+  }
+  /* caret positions inside a fraction's own brackets that have no place on screen */
+  const deadCaret = (text, pos) => fractions(text).some(f => pos === f.op || pos === f.r0);
+  /* moving the caret alone is not a step to undo */
+  const sameState = (a, b) => a.text === b.text &&
+    a.finished === b.finished && a.result === b.result && a.memory === b.memory && a.error === b.error;
   const NUMBER_TAIL = /(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ[−-]?\d*)?$/;
   class Editor {
     constructor(engine = new Engine()) {
@@ -938,7 +969,119 @@
       this.memory = 0;
       this.history = [];
       this.decimals = 'F';
+      this.undoStack = []; this.redoStack = []; this.actions = [];
       this.clearAll();
+    }
+    /* ---- undo, redo and the log of actions ---- */
+    snapshot() {
+      return { text: this.text, selStart: this.selStart, selEnd: this.selEnd, finished: this.finished, result: this.result,
+        seed: this.seed, error: this.error, message: this.message, shown: this.shown, memory: this.memory, ans: this.engine.ans };
+    }
+    restore(s) {
+      const { ans, ...rest } = s;
+      Object.assign(this, rest);
+      if (ans !== undefined) this.engine.ans = ans;
+    }
+    logAction(label, state, merge) {
+      const entry = { label, text: state.text, result: state.finished && state.result ? state.result.text : null, state, at: Date.now(), merge };
+      this.actions.unshift(entry);
+      if (this.actions.length > 150) this.actions.length = 150;
+    }
+    /* Runs fn as one step that undo can take back. Steps with the same merge key that follow
+       each other within a second and a half (typing digits, deleting) are one step. */
+    track(label, fn, merge = null) {
+      const before = this.snapshot();
+      const out = fn();
+      const after = this.snapshot();
+      if (sameState(before, after)) return out;
+      const last = this.actions[0];
+      if (merge && last && last.merge === merge && Date.now() - last.at < 1500 && this.undoStack.length && this.undoStack[this.undoStack.length - 1].merge === merge) {
+        Object.assign(last, { text: after.text, result: null, state: after, at: Date.now() });
+      } else {
+        this.undoStack.push({ state: before, label, merge });
+        if (this.undoStack.length > 200) this.undoStack.shift();
+        this.logAction(label, after, merge);
+      }
+      this.redoStack = [];
+      return out;
+    }
+    undo() {
+      const step = this.undoStack.pop();
+      if (!step) return false;
+      this.redoStack.push({ state: this.snapshot(), label: step.label });
+      this.restore(step.state);
+      this.logAction(`ביטול: ${step.label}`, this.snapshot());
+      return true;
+    }
+    redo() {
+      const step = this.redoStack.pop();
+      if (!step) return false;
+      this.undoStack.push({ state: this.snapshot(), label: step.label });
+      this.restore(step.state);
+      this.logAction(`חזרה: ${step.label}`, this.snapshot());
+      return true;
+    }
+    /* Jumps back to how things stood after an action in the log; this too can be undone. */
+    goTo(index) {
+      const a = this.actions[index];
+      if (!a) return false;
+      this.track(`חזרה למצב: ${a.label}`, () => this.restore(a.state));
+      return true;
+    }
+    /* ---- fractions ---- */
+    fraction() {
+      this.error = ''; this.message = '';
+      if (this.finished) {
+        this.finished = false; this.seed = null;
+        const t = this.result ? this.result.text : '';
+        this.text = t ? `(${t})⁄()` : '()⁄()';
+        this.selStart = this.selEnd = t ? this.text.length - 1 : 1;
+        return;
+      }
+      const a = Math.min(this.selStart, this.selEnd), b = Math.max(this.selStart, this.selEnd);
+      const before = this.text.slice(0, a), after = this.text.slice(b);
+      if (a !== b) {
+        const sel = this.text.slice(a, b);
+        this.text = before + `(${sel})⁄()` + after;
+        this.selStart = this.selEnd = a + sel.length + 4;
+        return;
+      }
+      const num = /(?:^|[+−×÷(,=])((?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ−?\d+)?)$/.exec(before);
+      if (num) {
+        const n = num[1], start = a - n.length;
+        this.text = before.slice(0, start) + `(${n})⁄()` + after;
+        this.selStart = this.selEnd = start + n.length + 4;
+        return;
+      }
+      const pre = /[\d.)A-Za-zπ²³!%]$/.test(before) ? '×' : '';
+      this.text = before + pre + '()⁄()' + after;
+      this.selStart = this.selEnd = a + pre.length + 1;
+    }
+    /* the innermost fraction around the caret, and which part of it the caret is in */
+    fractionAt(pos = this.selEnd) {
+      let best = null;
+      for (const f of fractions(this.text)) {
+        const part = pos > f.l0 && pos <= f.lc ? 'num' : pos > f.r0 && pos <= f.rc ? 'den' : null;
+        if (part && (!best || f.l0 > best.f.l0)) best = { f, part };
+      }
+      return best;
+    }
+    /* Up and down move between numerator and denominator; false when not in a fraction. */
+    moveVertical(dir) {
+      const at = this.fractionAt();
+      if (!at || (dir > 0 && at.part === 'den') || (dir < 0 && at.part === 'num')) return false;
+      const { f } = at;
+      const offset = this.selEnd - (at.part === 'num' ? f.l0 + 1 : f.r0 + 1);
+      const pos = dir > 0 ? Math.min(f.r0 + 1 + offset, f.rc) : Math.min(f.l0 + 1 + offset, f.lc);
+      this.finished = false;
+      this.selStart = this.selEnd = pos;
+      return true;
+    }
+    /* a caret placed by a click or by the system on a hidden bracket moves to the nearest visible place */
+    snapCaret(pos, dir = 1) {
+      let p = pos;
+      while (deadCaret(this.text, p)) p += dir;
+      return Math.max(0, Math.min(this.text.length, p));
     }
     clearAll() {
       this.text = ''; this.selStart = 0; this.selEnd = 0;
@@ -1003,12 +1146,35 @@
         this.seed = this.result ? { text: this.result.text, value: this.result.value } : null;
       }
       if (this.selStart !== this.selEnd) { this.replaceSelection(''); return; }
+      if (this.fractionBackspace()) return;
       const before = this.text.slice(0, this.selEnd);
       const token = /(?:(?:sin|cos|tan)h?⁻¹\(|d²?\/d[A-Za-z]²?\(|[A-Za-z_₀-₉]{2,}\(|[A-Za-z]\(|⁻¹|Ans|[√∛∫Σ]\()$/.exec(before);
       const len = token ? token[0].length : [...before].slice(-1).join('').length;
       if (!len) return;
       this.text = before.slice(0, -len) + this.text.slice(this.selEnd);
       this.selStart = this.selEnd = before.length - len;
+    }
+    /* Backspace never breaks a fraction's brackets: at the start of the denominator it goes
+       up to the numerator, right after a fraction it goes into the denominator, and at the
+       start of the numerator it removes the fraction, keeping the numerator. */
+    fractionBackspace() {
+      const pos = this.selEnd, t = this.text;
+      for (const f of fractions(t)) {
+        if (pos === f.op || pos === f.r0) { this.selStart = this.selEnd = f.lc; return true; }
+        if (pos === f.rc + 1) { this.selStart = this.selEnd = f.rc; return true; }
+        if (pos === f.r0 + 1) {
+          if (f.rc === f.r0 + 1 && f.lc === f.l0 + 1) { this.text = t.slice(0, f.l0) + t.slice(f.rc + 1); this.selStart = this.selEnd = f.l0; }
+          else this.selStart = this.selEnd = f.lc;
+          return true;
+        }
+        if (pos === f.l0 + 1) {
+          const num = t.slice(f.l0 + 1, f.lc), den = t.slice(f.r0 + 1, f.rc);
+          this.text = t.slice(0, f.l0) + num + (den ? `÷(${den})` : '') + t.slice(f.rc + 1);
+          this.selStart = this.selEnd = f.l0;
+          return true;
+        }
+      }
+      return false;
     }
     clearEntry() {
       if (this.finished || !this.text || this.error) { this.clearAll(); return; }
@@ -1045,7 +1211,7 @@
       }
     }
     moveCaret(delta) {
-      const pos = Math.max(0, Math.min(this.text.length, this.selEnd + delta));
+      const pos = this.snapCaret(Math.max(0, Math.min(this.text.length, this.selEnd + delta)), Math.sign(delta) || 1);
       this.finished = false;
       this.selStart = this.selEnd = pos;
     }
@@ -1120,7 +1286,7 @@
   }
 
   return {
-    Engine, Editor, CalcError, CONSTANTS, MSG,
+    Engine, Editor, CalcError, CONSTANTS, MSG, fractions,
     parse, formatNumber, molarMass, parseChemical, ATOMIC_MASS,
     stats: { mean, median, quantile, variance, modes, regression, sorted },
     dist: { normcdf, normpdf, invnorm, binompdf, binomcdf, poissonpdf, poissoncdf, combinations, permutations },

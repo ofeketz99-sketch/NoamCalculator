@@ -1,19 +1,19 @@
 (function () {
   'use strict';
-  const { Engine, Editor, formatNumber, CONSTANTS, CalcError } = Noam;
+  const { Engine, Editor, formatNumber, CONSTANTS, CalcError, fractions } = Noam;
   const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST } = NoamFormulas;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const stage = $('stage'), machine = $('machine'), screen = $('screen'), panel = $('panel'), panelBody = $('panel-body');
-  const exprInput = $('expr'), exprLine = $('expr-line'), hint = $('hint'), digits = $('digits'), notebookEl = $('notebook');
+  const exprInput = $('expr'), exprLine = $('expr-line'), natural = $('natural'), hint = $('hint'), digits = $('digits'), notebookEl = $('notebook');
 
   const formulaBook = $('formula-book'), bookDetail = $('book-detail'), tapeButton = $('printed-tape');
   const engine = new Engine();
   const editor = new Editor(engine);
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
-  const ui = { sci: false, notes: false, book: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', sound: true, deskAt: null, texAt: null, scale: 1, displayW: 0, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1 };
+  const ui = { sci: false, notes: false, book: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', sound: true, deskAt: null, texAt: null, scale: 1, displayW: 0, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -37,6 +37,8 @@
     if (Number.isFinite(saved.scale)) ui.scale = Math.max(.45, Math.min(1, saved.scale));
     if (Number.isFinite(saved.displayW)) ui.displayW = Math.max(0, Math.min(720, saved.displayW));
     ui.book = !!saved.book;
+    const names = v => Array.isArray(v) ? v.filter(n => typeof n === 'string' && FORMULAS.some(f => f.name === n)) : [];
+    ui.favs = names(saved.favs); ui.recent = names(saved.recent).slice(0, 12);
   }
   function save() {
     try {
@@ -45,7 +47,8 @@
         history: editor.history.slice(0, 80), vars: [...engine.vars],
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
         sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk,
-        sound: ui.sound, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW
+        sound: ui.sound, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW,
+        favs: ui.favs, recent: ui.recent
       }));
     } catch { /* storage full or unavailable */ }
   }
@@ -188,7 +191,79 @@
     renderSwitch($('note-switch'), ui.notes ? 'on' : 'off');
     renderHint();
     renderTape();
+    renderNatural();
+    if (ui.panel === 'actions') renderActions();
   }
+
+  /* ---------- natural display: fractions drawn stacked ----------
+     The text field stays underneath for the keyboard; on top, the same text is drawn with
+     every (a)⁄(b) as a numerator over a bar over a denominator. Each character carries its
+     index, so the caret and clicks map straight back to the text. */
+  function renderNatural() {
+    const text = editor.text, list = fractions(text);
+    exprLine.classList.toggle('stacked', list.length > 0);
+    if (!list.length) { natural.innerHTML = ''; return; }
+    const byStart = new Map(list.map(f => [f.l0, f]));
+    const a = Math.min(editor.selStart, editor.selEnd), b = Math.max(editor.selStart, editor.selEnd);
+    const anc = i => `<i class="anc" data-i="${i}"></i>`;
+    const range = (from, to) => {
+      let html = '';
+      for (let i = from; i < to;) {
+        const f = byStart.get(i);
+        if (f && f.rc < to) {
+          html += `<span class="frac">${anc(f.l0)}<span class="num">${anc(f.l0 + 1)}${range(f.l0 + 1, f.lc)}${anc(f.lc)}</span><span class="bar"></span><span class="den">${anc(f.r0 + 1)}${range(f.r0 + 1, f.rc)}${anc(f.rc)}</span></span>`;
+          i = f.rc + 1;
+        } else {
+          html += `<span class="ch${i >= a && i < b ? ' sel' : ''}" data-i="${i}">${esc(text[i])}</span>`;
+          i++;
+        }
+      }
+      return html;
+    };
+    natural.innerHTML = `<span class="nat-row">${range(0, text.length)}${anc(text.length)}</span><i class="nat-caret" id="nat-caret"></i>`;
+    placeCaret();
+  }
+  function placeCaret() {
+    const caret = $('nat-caret');
+    if (!caret) return;
+    const p = editor.selEnd;
+    const el = natural.querySelector(`.anc[data-i="${p}"]`) || natural.querySelector(`.ch[data-i="${p}"]`);
+    caret.hidden = !el || document.activeElement !== exprInput || editor.selStart !== editor.selEnd;
+    if (!el) return;
+    const box = natural.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const part = el.closest('.num, .den');
+    const ref = part ? part.getBoundingClientRect() : natural.querySelector('.nat-row').getBoundingClientRect();
+    const x = r.left - box.left + natural.scrollLeft;
+    caret.style.left = x + 'px';
+    caret.style.top = (ref.top - box.top) + 'px';
+    caret.style.height = Math.max(14, ref.height) + 'px';
+    // keep the caret in sight when the line is wider than the display
+    if (x - natural.scrollLeft < 8) natural.scrollLeft = Math.max(0, x - 8);
+    else if (x - natural.scrollLeft > natural.clientWidth - 8) natural.scrollLeft = x - natural.clientWidth + 8;
+  }
+  natural.addEventListener('mousedown', e => {
+    e.preventDefault();
+    let pos = editor.text.length;
+    const ch = e.target.closest('.ch'), part = e.target.closest('.num, .den');
+    if (ch) {
+      const r = ch.getBoundingClientRect(), i = Number(ch.dataset.i);
+      pos = e.clientX > r.left + r.width / 2 ? i + 1 : i;
+    } else if (part) {
+      const ancs = part.querySelectorAll(':scope > .anc');
+      const r = part.getBoundingClientRect();
+      pos = Number((e.clientX > r.left + r.width / 2 ? ancs[ancs.length - 1] : ancs[0]).dataset.i);
+    } else {
+      const r = natural.querySelector('.nat-row').getBoundingClientRect();
+      pos = e.clientX < r.left ? 0 : editor.text.length;
+    }
+    editor.finished = false;
+    pos = editor.snapCaret(pos);
+    editor.setCaret(pos);
+    exprInput.focus({ preventScroll: true });
+    render();
+  });
+  exprInput.addEventListener('blur', () => { const c = $('nat-caret'); if (c) c.hidden = true; });
+  exprInput.addEventListener('focus', () => requestAnimationFrame(placeCaret));
   function renderTape() {
     const lines = editor.history.filter(h => h.result !== undefined).slice(0, 2).reverse().map(h => `${h.expr} = ${h.result}`);
     $('tape-text').innerHTML = lines.map(esc).join('<br>');
@@ -206,6 +281,21 @@
   function syncCaret() {
     if (document.activeElement === exprInput) editor.setCaret(exprInput.selectionStart, exprInput.selectionEnd);
   }
+
+  /* ---------- undo: what each key is called in the log ---------- */
+  const CMD_LABEL = { equals: 'חישוב', clear: 'ניקוי (CE/C)', back: 'מחיקת תו', negate: 'החלפת סימן', mplus: 'הוספה לזיכרון (M+)',
+    mminus: 'הפחתה מהזיכרון (M−)', mr: 'שליפת הזיכרון', mc: 'ניקוי הזיכרון', frac: 'שבר' };
+  /* [label, merge key]: digits typed one after another, or deletions, are one step */
+  function stepOf(ins, kind, cmd) {
+    if (ins !== undefined) {
+      if (kind === 'digit') return ['הקלדת מספר', 'digit'];
+      if (kind === 'op') return [`פעולה ${ins}`, null];
+      return [`הוספה: ${ins}`, null];
+    }
+    return [CMD_LABEL[cmd] || cmd, cmd === 'back' ? 'back' : null];
+  }
+  function undo() { if (!editor.undo()) flash('אין מה לבטל'); }
+  function redo() { if (!editor.redo()) flash('אין מה להחזיר'); }
 
   /* ---------- keypad ---------- */
   function insideCall(text) { return openFunctionBefore(text) !== null; }
@@ -238,6 +328,10 @@
       case 'print': printToNotebook(); break;
       case 'vars': togglePanel('vars'); break;
       case 'formulas': setBook(!ui.book); break;
+      case 'frac': editor.fraction(); break;
+      case 'undo': undo(); break;
+      case 'redo': redo(); break;
+      case 'actions': togglePanel('actions'); break;
     }
   }
   function fieldKey(field, ins, cmd) {
@@ -273,8 +367,11 @@
         fieldKey(field, ins, cmd);
         return;
       }
-      if (ins !== undefined) insert(ins, kind);
-      else command(cmd);
+      if (cmd === 'undo' || cmd === 'redo' || cmd === 'actions') command(cmd);
+      else {
+        const [label, merge] = stepOf(ins, kind, cmd);
+        editor.track(label, () => { if (ins !== undefined) insert(ins, kind); else command(cmd); }, merge);
+      }
       save();
       render();
       focusExpr();
@@ -307,6 +404,15 @@
     if (ch === '%' || ch === '!') return run(() => insert(ch, 'post'), keyButton(ch));
     if (ch === ' ') return () => {};
     return () => insert(ch, 'value');
+  }
+  function keyStep(key) {
+    if (/^\d$|^\.$/.test(key)) return ['הקלדת מספר', 'digit'];
+    if (key === 'Enter' || key === '=') return ['חישוב', null];
+    if (key === 'Backspace') return ['מחיקת תו', 'back'];
+    if (key === 'Escape') return ['איפוס', null];
+    if (key === 'Delete') return ['ניקוי (CE/C)', null];
+    if (key === 'ArrowUp' || key === 'ArrowDown') return ['שליפה מההיסטוריה', 'recall'];
+    return [`הקלדה: ${key}`, 'type'];
   }
   function recallHistory(step) {
     const items = editor.history.filter(h => h.expr);
@@ -349,16 +455,32 @@
     }
     if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && t !== exprInput) return;
     if (e.ctrlKey || e.metaKey) {
+      const k = e.key.toLowerCase();
+      if ((k === 'z' || e.code === 'KeyZ') && !e.altKey) { e.preventDefault(); syncCaret(); if (e.shiftKey) redo(); else undo(); render(); focusExpr(); return; }
+      if ((k === 'y' || e.code === 'KeyY') && !e.altKey) { e.preventDefault(); syncCaret(); redo(); render(); focusExpr(); return; }
+      if (e.key === '/' || e.code === 'Slash') { e.preventDefault(); syncCaret(); editor.track('שבר', () => editor.fraction()); render(); focusExpr(); return; }
       if (e.key.toLowerCase() === 'c' && !(t === exprInput && exprInput.selectionStart !== exprInput.selectionEnd)) { e.preventDefault(); copyResult(); }
       return;
     }
     if (e.altKey) return;
+    // Inside fractions the arrows step over the hidden brackets, and up and down move between
+    // numerator and denominator; elsewhere the field moves the caret itself.
+    if (t === exprInput && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && fractions(editor.text).length) {
+      e.preventDefault(); syncCaret();
+      editor.moveCaret(e.key === 'ArrowLeft' ? -1 : 1);
+      render(); return;
+    }
     if (t === exprInput && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) {
+      syncCaret();
+      if (editor.moveVertical(e.key === 'ArrowDown' ? 1 : -1)) { e.preventDefault(); render(); focusExpr(); return; }
+    }
     const action = keyAction(e, t);
     if (!action) return;
     e.preventDefault();
     syncCaret();
-    action();
+    const step = keyStep(e.key);
+    editor.track(step[0], action, step[1]);
     save();
     render();
     focusExpr();
@@ -369,11 +491,19 @@
     const raw = exprInput.value, caret = exprInput.selectionStart;
     const value = normalize(raw);
     if (value !== raw) { exprInput.value = value; exprInput.setSelectionRange(caret, caret); }
-    editor.setText(value, exprInput.selectionStart, exprInput.selectionEnd);
+    editor.track('הקלדה', () => editor.setText(value, exprInput.selectionStart, exprInput.selectionEnd), 'type');
     render();
   });
   document.addEventListener('selectionchange', () => {
-    if (document.activeElement === exprInput) { editor.setCaret(exprInput.selectionStart, exprInput.selectionEnd); renderHint(); }
+    if (document.activeElement !== exprInput) return;
+    let { selectionStart: a, selectionEnd: b } = exprInput;
+    if (a === b && fractions(editor.text).length) {
+      const p = editor.snapCaret(a, a < editor.selEnd ? -1 : 1);
+      if (p !== a) { a = b = p; exprInput.setSelectionRange(p, p); }
+    }
+    editor.setCaret(a, b);
+    renderHint();
+    if (exprLine.classList.contains('stacked')) renderNatural();
   });
   function copyResult() {
     if (editor.error) return;
@@ -1172,6 +1302,23 @@
     panel.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === ui.panel));
     if (ui.panel === 'vars') renderVars();
     else if (ui.panel === 'history') renderHistory();
+    else if (ui.panel === 'actions') renderActions();
+  }
+  /* the log of actions: newest first, each one a place to go back to */
+  function renderActions() {
+    const rows = editor.actions.map((a, k) => `
+      <div class="act-row">
+        <div class="act-label">${esc(a.label)}</div>
+        <div class="ltr act-text">${esc(a.text || '0')}${a.result ? ` = ${esc(a.result)}` : ''}</div>
+        <button class="pbtn" data-act="a-go" data-k="${k}" title="חזרה למצב הזה (אפשר לבטל)">חזרה לכאן</button>
+      </div>`).join('');
+    panelBody.innerHTML = `
+      <div class="act-tools">
+        <button class="pbtn" data-act="a-undo" title="ביטול (Ctrl+Z)" ${editor.undoStack.length ? '' : 'disabled'}>↶ ביטול</button>
+        <button class="pbtn" data-act="a-redo" title="חזרה (Ctrl+Y)" ${editor.redoStack.length ? '' : 'disabled'}>↷ חזרה</button>
+        ${editor.actions.length ? '<button class="pbtn" data-act="a-clear">ניקוי היומן</button>' : ''}
+      </div>
+      ${rows || '<div class="muted">עוד לא נעשו פעולות. כל הקלדה, חישוב ומחיקה נרשמים כאן, ו־Ctrl+Z מבטל אותם.</div>'}`;
   }
   function parseField(raw) {
     const t = String(raw).trim();
@@ -1188,7 +1335,7 @@
         <input class="screen-field" data-var="${esc(name)}" value="${esc(fmt(value))}" title="אפשר להזין מספר או ביטוי">
         <div class="actions">
           <button class="pbtn" data-act="use" data-name="${esc(name)}" title="הכנסת ${esc(name)} לשורת החישוב">הכנסה</button>
-          <button class="pbtn" data-act="store" data-name="${esc(name)}" title="שמירת התוצאה האחרונה ב־${esc(name)}">= ${esc(fmt(engine.ans))}</button>
+          <button class="pbtn" data-act="store" data-name="${esc(name)}" title="שמירת התוצאה האחרונה (${esc(fmt(engine.ans))}) ב־${esc(name)}"><span dir="ltr">← Ans</span></button>
           <button class="pbtn" data-act="del" data-name="${esc(name)}" title="מחיקה">×</button>
         </div>
       </div>`).join('');
@@ -1248,9 +1395,34 @@
       return `<button type="button" role="tab" data-cat="${c.id}" aria-selected="${on}" class="${on ? 'active' : ''}">${esc(c.name)}</button>`;
     }).join('');
     renderFormulaList();
+    renderQuick();
     if (ui.formula !== null) renderFormulaForm(ui.formula);
     else if (ui.entry) renderEntry(ui.entry);
     else renderChapterOpening();
+  }
+  /* The facing page keeps favourites and recently opened formulas at hand: names only, one click away. */
+  function renderQuick() {
+    const el = $('book-quick');
+    if (!el) return;
+    const chip = name => {
+      const i = FORMULAS.findIndex(f => f.name === name);
+      return i < 0 ? '' : `<button type="button" class="q-chip${ui.formula === i ? ' on' : ''}" data-formula="${i}" title="${esc(name)}">${esc(name)}</button>`;
+    };
+    const favs = ui.favs.map(chip).join('');
+    const recent = ui.recent.filter(n => !ui.favs.includes(n)).map(chip).join('');
+    el.innerHTML = `<div class="q-row"><span class="q-label" title="מועדפים">★</span><div class="q-chips">${favs || '<span class="q-empty">לוחצים ☆ ליד שם של נוסחה כדי להוסיף אותה לכאן</span>'}</div></div>
+      <div class="q-row"><span class="q-label" title="נפתחו לאחרונה">↺</span><div class="q-chips">${recent || '<span class="q-empty">נוסחאות שתפתחו יופיעו כאן</span>'}</div></div>`;
+  }
+  function pushRecent(name) {
+    ui.recent = [name, ...ui.recent.filter(n => n !== name)].slice(0, 12);
+    save();
+  }
+  function toggleFav(name) {
+    ui.favs = ui.favs.includes(name) ? ui.favs.filter(n => n !== name) : [...ui.favs, name];
+    save();
+    renderQuick();
+    const star = bookDetail.querySelector('.f-fav');
+    if (star) { const on = ui.favs.includes(name); star.textContent = on ? '★' : '☆'; star.setAttribute('aria-pressed', String(on)); star.title = on ? 'הסרה מהמועדפים' : 'הוספה למועדפים'; }
   }
   function setChapter(cat, text = catName(cat)) {
     const head = $('book-chapter');
@@ -1354,7 +1526,7 @@
       return 'שדה';
     }
     syncCaret();
-    editor.insert(text, 'value');
+    editor.track(`הוספה: ${text}`, () => editor.insert(text, 'value'));
     save();
     render();
     focusExpr();
@@ -1387,7 +1559,7 @@
     setChapter(f.cat);
     const notes = [f.note, angleNote].filter(Boolean);
     bookDetail.innerHTML = `
-      <h3 class="f-title">${esc(f.name)}</h3>
+      <h3 class="f-title"><span>${esc(f.name)}</span><button type="button" class="f-fav" data-act="fav" aria-pressed="${ui.favs.includes(f.name)}" title="${ui.favs.includes(f.name) ? 'הסרה מהמועדפים' : 'הוספה למועדפים'}">${ui.favs.includes(f.name) ? '★' : '☆'}</button></h3>
       ${f.eq ? `<div class="f-eq" dir="ltr">${esc(prettyEq(f.eq))}</div>` : ''}
       ${pick}
       <div class="f-rows">${rows}</div>
@@ -1495,7 +1667,14 @@
       (empty || bookDetail.querySelector('[data-fvar]'))?.focus({ preventScroll: true });
       return;
     }
-    if (b.dataset.formula !== undefined) { ui.formula = Number(b.dataset.formula); ui.entry = null; renderFormulaList(); renderFormulaForm(ui.formula); bookDetail.scrollTop = 0; turnBookPage(); return; }
+    if (b.dataset.formula !== undefined) {
+      ui.formula = Number(b.dataset.formula); ui.entry = null;
+      pushRecent(FORMULAS[ui.formula].name);
+      // from the quick strip the index turns to the formula's own chapter
+      if (b.classList.contains('q-chip')) { ui.formulaCat = FORMULAS[ui.formula].cat; ui.formulaQuery = ''; renderFormulas(); }
+      else { renderFormulaList(); renderQuick(); renderFormulaForm(ui.formula); }
+      bookDetail.scrollTop = 0; turnBookPage(); return;
+    }
     if (b.dataset.insert !== undefined) {
       const where = insertReference(b.dataset.insert);
       flash(`נוסף: ${b.dataset.insert}`);
@@ -1512,21 +1691,26 @@
     }
     if (b.dataset.hist !== undefined) {
       const h = editor.history[Number(b.dataset.hist)];
-      editor.clearAll(); editor.setText(h.expr);
+      editor.track('שליפה מההיסטוריה', () => { editor.clearAll(); editor.setText(h.expr); });
       closePanel(); render(); return;
     }
     switch (act) {
       case 'back': ui.formula = null; renderFormulas(); break;
-      case 'use': editor.insert(b.dataset.name, 'value'); render(); flash(`נוסף: ${b.dataset.name}`); break;
+      case 'use': editor.track(`הוספה: ${b.dataset.name}`, () => editor.insert(b.dataset.name, 'value')); render(); flash(`נוסף: ${b.dataset.name}`); break;
       case 'store': engine.vars.set(b.dataset.name, engine.ans); save(); renderVars(); flash(`${b.dataset.name} = ${fmt(engine.ans)}`); break;
       case 'del': engine.vars.delete(b.dataset.name); save(); renderVars(); break;
       case 'delf': engine.funcs.delete(b.dataset.name); save(); renderVars(); break;
       case 'add': addVariable(); break;
-      case 'r-use': { const r = ui.lastResults.results[Number(b.dataset.k)]; if (activeField()) activeField().blur(); syncCaret(); editor.insert(formatNumber(r.value), 'value'); save(); render(); flash('נוסף לשורת החישוב'); focusExpr(); break; }
+      case 'r-use': { const r = ui.lastResults.results[Number(b.dataset.k)]; if (activeField()) activeField().blur(); syncCaret(); editor.track('הוספת תוצאה מהספר', () => editor.insert(formatNumber(r.value), 'value')); save(); render(); flash('נוסף לשורת החישוב'); focusExpr(); break; }
       case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; engine.vars.set(r.name, r.value); save(); flash(`${r.name} = ${fmt(r.value)}`); break; }
       case 'r-note': formulaNote(Number(b.dataset.k)); break;
       case 'h-note': { const h = editor.history[Number(b.dataset.k)]; noteFromPanel({ expr: h.expr, src: h.expr, result: h.result, value: h.value }); break; }
       case 'h-clear': editor.history = []; save(); renderHistory(); render(); break;
+      case 'a-go': editor.goTo(Number(b.dataset.k)); save(); render(); break;
+      case 'a-undo': undo(); save(); render(); break;
+      case 'a-redo': redo(); save(); render(); break;
+      case 'a-clear': editor.actions = []; render(); break;
+      case 'fav': toggleFav(FORMULAS[ui.formula].name); break;
     }
   });
   // Remember where the caret was in a formula field, for constants picked from the index.

@@ -1018,3 +1018,74 @@ body[data-skin=sage] .k-num { --face: 3px 9px 7px; }
     linear-gradient(128deg, rgba(255, 255, 255, .09) 0%, rgba(255, 255, 255, 0) 38%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, .09) 100%),
     linear-gradient(180deg, transparent 70%, rgba(0, 0, 0, .05) 100%);
 }
+
+/* ---------- legibility of the expanded display (variables, history, book) ----------
+   The small dot-matrix lettering drowned under the glass, the dot mesh and the
+   faint 24% outlines. The panel sits above the glass, soft text is nearly full
+   strength, outlines are twice as strong and the type is a step larger. */
+.panel { z-index: 4; }
+.panel-body { font-size: 17px; line-height: 1.55; }
+.panel-tabs button { font-size: 16px; color: var(--vfd); border-color: var(--vfd-edge); }
+.panel-body .muted, .section-title { color: var(--vfd-text); font-size: 15px; }
+.screen-field { font-size: 17px; padding: 5px 9px 4px; border-color: var(--vfd-edge); background: var(--vfd-field); text-shadow: var(--vfd-shadow); }
+.screen-field:focus { border-color: var(--vfd); box-shadow: 0 0 0 1px var(--vfd); }
+.screen-field::placeholder { color: var(--vfd-text); opacity: .55; text-shadow: none; }
+.pbtn { font-size: 15px; padding: 4px 10px 3px; color: var(--vfd); border-color: var(--vfd-edge); }
+.pbtn:hover { background: var(--vfd-line); }
+.pbtn.primary { color: var(--vfd-ink); }
+.var-row { padding: 8px 0; border-bottom-color: var(--vfd-edge); }
+.var-row .name { font-size: 22px; }
+.var-row .store-ans { min-width: 64px; }
+.chips button, .f-list .ltr, .f-row label { color: var(--vfd-text); border-color: var(--vfd-edge); }
+.chips button { font-size: 15px; }
+.f-list li button { font-size: 17px; border-bottom-color: var(--vfd-edge); }
+.hist-row { border-bottom-color: var(--vfd-edge); }
+body, [data-preview=ivory] { --vfd-text: rgba(116, 255, 180, .93); --vfd-edge: rgba(116, 255, 180, .5); --vfd-field: rgba(116, 255, 180, .1); }
+body[data-skin=mocha], [data-preview=mocha] { --vfd-text: rgba(29, 33, 28, .9); --vfd-edge: rgba(29, 33, 28, .55); --vfd-field: rgba(255, 255, 255, .28); --vfd-shadow: none; }
+body[data-skin=sage], [data-preview=sage] { --vfd-text: rgba(255, 110, 84, .95); --vfd-edge: rgba(255, 90, 61, .55); --vfd-field: rgba(255, 90, 61, .1); --vfd: #ff6a4c; }
+/* LED and VFD: the mesh still shows on the big digits, but thins over the expanded panel */
+.screen.expanded::after { opacity: calc(var(--screen-dots) * .35); }
+
+/* ---------- natural display: stacked fractions on the expression line ---------- */
+.natural { display: none; }
+.expr-line.stacked { height: auto; min-height: 34px; }
+.expr-line.stacked .expr { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.expr-line.stacked .natural { display: flex; justify-content: flex-end; align-items: center; position: relative; flex: 1; min-width: 0;
+  overflow: hidden; white-space: nowrap; padding: 2px 1px; color: var(--vfd); font: 26px/30px var(--dots); letter-spacing: 1px; text-shadow: var(--vfd-shadow); }
+.natural .nat-row { display: inline-flex; align-items: center; flex: none; }
+.natural .ch.sel { background: var(--vfd-line); }
+.natural .anc { display: inline-block; width: 0; height: 1em; font-style: normal; }
+.natural .frac { display: inline-flex; flex-direction: column; align-items: center; margin: 0 4px; font-size: .8em; line-height: 1.12; vertical-align: middle; }
+.natural .frac .frac { font-size: .92em; }
+.natural .num, .natural .den { display: inline-flex; align-items: center; justify-content: center; min-width: .7em; padding: 0 3px; }
+.natural .num:not(:has(.ch)), .natural .den:not(:has(.ch)) { min-width: 20px; min-height: 22px; outline: 1.5px dashed var(--vfd-edge); outline-offset: -2px; }
+.natural .bar { align-self: stretch; height: 2px; margin: 2px 0; background: var(--vfd); box-shadow: var(--vfd-shadow); }
+.natural .nat-caret { position: absolute; width: 2px; background: var(--vfd); box-shadow: var(--vfd-shadow); animation: nat-blink 1.05s steps(1) infinite; pointer-events: none; }
+@keyframes nat-blink { 50% { opacity: 0; } }
+
+/* the scientific unit's seventh row: fraction, undo, redo, the log */
+.sci-module .sci-bank { grid-template-rows: repeat(7, minmax(0, 1fr)); gap: 9px 8px; }
+.k-frac svg { width: 15px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+
+/* ---------- action log (display panel) ---------- */
+.act-tools { display: flex; gap: 6px; margin-bottom: 6px; }
+.act-tools .pbtn[disabled] { opacity: .35; pointer-events: none; }
+.act-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--vfd-edge); }
+.act-row .act-label { color: var(--vfd-text); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-row .act-text { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- formula book: favourites and recent, always open on the facing page ---------- */
+.book-quick { flex: none; display: flex; flex-direction: column; gap: 4px; margin: -4px 0 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, .55); }
+.q-row { display: flex; align-items: flex-start; gap: 6px; }
+.q-label { flex: none; width: 16px; padding-top: 2px; font: 700 13px/18px var(--ui); color: #b07a12; text-align: center; }
+.q-row + .q-row .q-label { color: var(--ink-soft); }
+.q-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-height: 50px; overflow-y: auto; scrollbar-width: thin; }
+.q-chip { max-width: 150px; padding: 1px 8px; border: 1px solid #d8d1c2; border-radius: 10px; background: #fff; color: var(--ink); font: 12px/18px var(--ui);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.q-chip:hover { border-color: var(--pen); color: var(--pen); }
+.q-chip.on { border-color: var(--pen); background: var(--pen); color: #fff; }
+.q-empty { font: 12px/18px var(--ui); color: var(--ink-soft); }
+.f-title { display: flex; align-items: flex-start; gap: 8px; }
+.f-title > span { flex: 1; }
+.f-fav { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: #b07a12; font: 20px/28px var(--ui); cursor: pointer; }
+.f-fav:hover { background: rgba(176, 122, 18, .12); }

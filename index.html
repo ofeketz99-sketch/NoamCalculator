@@ -69,6 +69,13 @@
             <button class="key k-sci k-dark" data-cmd="formulas" aria-pressed="false" title="ספר נוסחאות">ƒ</button>
             <button class="key k-sci" data-ins="solve(" title="פתרון משוואה: solve(x^2=2)">solve</button>
             <button class="key k-sci" data-ins="lim(" title="גבול: lim(ביטוי, נקודה)">lim</button>
+
+            <button class="key k-sci k-frac" data-cmd="frac" title="שבר: מונה מעל מכנה (Ctrl+/). חצים למעלה ולמטה עוברים ביניהם"><svg viewBox="0 0 20 24" aria-hidden="true"><rect x="5" y="2" width="10" height="7" rx="1"/><path d="M2 12h16"/><rect x="5" y="15" width="10" height="7" rx="1"/></svg></button>
+            <button class="key k-sci k-dark" data-cmd="undo" title="ביטול הפעולה האחרונה (Ctrl+Z)">↶</button>
+            <button class="key k-sci k-dark" data-cmd="redo" title="חזרה על מה שבוטל (Ctrl+Y)">↷</button>
+            <button class="key k-sci k-dark" data-cmd="actions" title="היסטוריית פעולות">LOG</button>
+            <button class="key k-sci" data-ins="nCr(" title="צירופים: nCr(n, r)">nCr</button>
+            <button class="key k-sci" data-ins="°" data-kind="post" title="מעלות: 30° נחשב במעלות גם במצב RAD">°</button>
           </div>
         </div>
         <div class="case-lip" aria-hidden="true"></div>
@@ -93,6 +100,7 @@
                 <div class="panel-tabs" role="tablist">
                   <button type="button" role="tab" data-tab="vars">משתנים</button>
                   <button type="button" role="tab" data-tab="history">היסטוריה</button>
+                  <button type="button" role="tab" data-tab="actions">פעולות</button>
                   <button type="button" class="panel-close" id="panel-close" title="הקטנת הצג (Esc)">×</button>
                 </div>
                 <div class="panel-body" id="panel-body" dir="rtl"></div>
@@ -109,6 +117,7 @@
                 </div>
                 <div class="expr-line" id="expr-line">
                   <input id="expr" class="expr" type="text" dir="ltr" spellcheck="false" autocomplete="off" aria-label="ביטוי">
+                  <div class="natural" id="natural" dir="ltr" aria-hidden="true"></div>
                 </div>
                 <div class="hint" id="hint" dir="rtl"></div>
                 <div class="digits" id="digits" role="status" aria-live="polite"></div>
@@ -227,6 +236,7 @@
             <i class="book-coil" aria-hidden="true"></i>
             <section class="book-page book-detail">
               <header class="book-head"><span class="book-chapter" id="book-chapter">נוסחה</span></header>
+              <div class="book-quick" id="book-quick" aria-label="מועדפים ואחרונות"></div>
               <div class="book-detail-body" id="book-detail"></div>
             </section>
           </div>
