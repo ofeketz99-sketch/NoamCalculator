@@ -139,7 +139,7 @@ const ramp = (stops, t) => {
   const h = (x, y) => pits(mod(x, S), mod(y, S)) + soft(mod(x, S), mod(y, S)) * .08;
   const specks = new Float32Array(S * S);
   for (let n = 0; n < 24; n++) specks[Math.floor(r() * S * S)] = -(.35 + r() * .4);
-  write('plastic.png', S, S, 2, (x, y) => shade(clamp(lit(h, x, y, 4) * .6 + mottle(x, y) * .3 + specks[y * S + x], -1, 1), .075));
+  write('plastic.png', S, S, 2, (x, y) => shade(clamp(lit(h, x, y, 4) * .7 + mottle(x, y) * .07 + specks[y * S + x] * .5, -1, 1), .055));
 }
 
 /* ---------- brushed aluminium: long streaks, every row its own ---------- */

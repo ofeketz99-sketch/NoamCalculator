@@ -467,7 +467,7 @@
     for (const [key, p] of Object.entries(lay.pos)) out[key] = { x: p.x * s, y: p.y * s, s, a: 0, o: 1 };
     return out;
   }
-  const planFor = (lay, keep) => L.planFrame({ frame, area: area(), layout: { width: lay.w, height: lay.h }, keep, preferredScale, home: homeY == null ? null : { y: homeY } });
+  const planFor = (lay, keep, pin = null) => L.planFrame({ frame, area: area(), layout: { width: lay.w, height: lay.h }, keep, preferredScale, home: homeY == null ? null : { y: homeY }, pin });
 
   /* Drawing: every unit is placed by one transform, written once per frame. */
   const poses = new Map();   // key → { x, y, s, a, o }: where the unit stands on the desk, before any shake
@@ -573,10 +573,17 @@
     const lay = layout();
     const changing = change.key ? unitOf(change.key) : null;
     const opening = !!(changing && change.opening);
-    const to = planFor(lay, changing ? changing.side : 'left');
-    const target = targetsFor(lay, to.s);
     const start = {};
     for (const u of UNITS) if (shown(u) && poses.has(u.key)) start[u.key] = { ...poses.get(u.key) };
+    // Closing, the calculator (and so everything still beside it) keeps its place on the
+    // screen and the desk draws in around it: nothing runs off from under the pointer.
+    let pin = null;
+    if (changing && !opening && frame && start.machine) {
+      const half = machine.offsetWidth / 2;
+      pin = { lx: lay.pos.machine.x + half, sx: frame.x + start.machine.x + half * start.machine.s };
+    }
+    const to = planFor(lay, changing ? changing.side : 'left', pin);
+    const target = targetsFor(lay, to.s);
     if (!start.machine) start.machine = target.machine;
 
     const m = { t0: now, from: { ...frame }, to, target, start, phase: 'push', enter: null, leaving: [], done: change.done };

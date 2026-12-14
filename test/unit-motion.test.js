@@ -182,3 +182,17 @@ test('reduced motion: the desk takes its new size at once and nothing animates',
   assert.equal(Math.round(s.frame.w), s.layout().w);
   assert.equal(s.el.notes.inert, false);
 });
+
+test('closing: what stays on the desk stays where it is on screen', () => {
+  for (const key of ['book', 'notes', 'sci']) {
+    const s = setup(); s.open(key); s.run();
+    const machineAt = s.screenX('machine');
+    s.close(key);
+    const frames = s.run();
+    assert.ok(frames.every(f => Math.abs(f.machine - machineAt) < 1), `${key}: the calculator does not move`);
+  }
+  const s = setup(); s.open('notes'); s.run(); s.open('book'); s.run();
+  const notesAt = s.screenX('notes');
+  s.close('book'); s.run();
+  assert.ok(Math.abs(s.screenX('notes') - notesAt) < 1, 'the notebook beside it stays too');
+});
