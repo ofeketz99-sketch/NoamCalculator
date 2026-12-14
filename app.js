@@ -1943,6 +1943,7 @@
   if (typeof window.desktop?.version === 'string' && window.desktop.version) {
     versionLabel.textContent = 'v' + window.desktop.version;
     versionLabel.hidden = false;
+    versionLabel.nextElementSibling.hidden = false;
   }
   load();
   preferredScale = ui.scale;

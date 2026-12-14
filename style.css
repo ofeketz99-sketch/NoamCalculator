@@ -1205,3 +1205,16 @@ body[data-paper=beige] { --nb-paper: #e9dfc8; --nb-grid: rgba(115, 92, 60, .17);
     var(--smudge, none) 120px 40px / 640px 300px,
     linear-gradient(168deg, rgba(255, 255, 255, .1) 0%, rgba(255, 255, 255, .035) 34%, rgba(255, 255, 255, 0) 58%);
 }
+
+/* ---------- the maker's plate on the back compartment: name, version, mains frequency ---------- */
+.compartment .badge, body[data-skin=sage] .compartment .badge {
+  left: 14px; right: 14px; top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 19px; padding: 0 9px;
+  border-radius: 2px; letter-spacing: 0; text-shadow: 0 1px 0 rgba(255, 255, 255, .55);
+  font: 600 9.5px/1 Bahnschrift, 'Segoe UI', sans-serif; color: #3e3a34;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .07) 0 1px, rgba(0, 0, 0, .04) 1px 2px, transparent 2px 3px),
+    linear-gradient(180deg, #e3e2de 0%, #c3c1bb 48%, #aeaca6 52%, #cfcdc8 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .75), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 0 0 .5px rgba(0, 0, 0, .45), 0 1px 1.5px rgba(0, 0, 0, .35); }
+.compartment .badge b { font-weight: 700; font-size: 11px; letter-spacing: 3px; }
+.compartment .badge span { letter-spacing: .8px; }
+.compartment .badge i { flex: 1; height: 1px; background: rgba(0, 0, 0, .18); box-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
+.compartment .badge i[hidden] { display: none; }
