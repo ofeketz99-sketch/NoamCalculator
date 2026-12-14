@@ -386,18 +386,16 @@
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const motions = new Map();
 
-  // Physical docking: a heavy calculator attachment and a lighter notebook
-  // have distinct inertia. Both enter from the outside and transfer momentum
-  // to the main housing before settling. No fades or scaling.
+  // Every attachment travels from its own side, touches its nearest neighbor,
+  // compresses slightly, and settles. The neighbor receives the same impact.
   const impacts = new Map();
   function dockingPose(x, angle = 0) {
     return 'translate3d(' + x.toFixed(3) + 'px,0,0) rotate(' + angle.toFixed(3) + 'deg)';
   }
-  function dockingProfile(side, travel, x, angle, gap, opening) {
+  function dockingProfile(side, travel, x, angle, gap, opening, kind = side === 'right' ? 'paper' : 'science') {
     const dir = side === 'left' ? -1 : 1;
-    const paper = side === 'right';
-    const tilt = paper ? 1.8 : .42;
-    const push = paper ? 5 : 8;
+    const tilt = kind === 'paper' ? 1.1 : kind === 'book' ? .55 : .42;
+    const push = kind === 'paper' ? 5 : kind === 'book' ? 7 : 8;
     const contact = Math.max(0, gap) + push;
     const frame = (x, angle, offset, easing) => ({ transform: dockingPose(x, angle), offset, easing });
     const distance = Math.min(1, Math.abs(x) / travel);
@@ -414,36 +412,34 @@
       frame(x, angle, 0, 'cubic-bezier(.18,.72,.23,1)'),
       frame(0, 0, 1, 'linear')
     ] };
-    const duration = Math.round((paper ? 350 : 370) + 310 * distance);
-    const hit = .62;
+    const duration = Math.round(250 + 270 * distance);
+    const hit = .76;
     return { duration, hit, push, dir, frames: [
-      frame(x, angle, 0, 'cubic-bezier(.2,.04,.72,.58)'),
-      frame(dir * Math.min(Math.abs(x) * .23, 78), dir * tilt * .28, .45, 'cubic-bezier(.24,.34,.78,.86)'),
-      frame(-dir * Math.max(0, gap), 0, hit, 'cubic-bezier(.1,.55,.35,1)'),
-      frame(-dir * contact, -dir * tilt * .2, .68, 'cubic-bezier(.12,.65,.28,1)'),
-      frame(dir * (paper ? 13 : 10), dir * tilt * .32, .81, 'cubic-bezier(.35,0,.65,1)'),
-      frame(-dir * 2.5, -dir * tilt * .10, .91, 'cubic-bezier(.16,.7,.3,1)'),
+      frame(x, angle, 0, 'cubic-bezier(.22,.1,.42,.9)'),
+      frame(dir * Math.min(Math.abs(x) * .16, 70), dir * tilt * .25, .60, 'cubic-bezier(.2,.45,.4,1)'),
+      frame(-dir * Math.max(0, gap), 0, hit, 'cubic-bezier(.15,.6,.32,1)'),
+      frame(-dir * contact, -dir * tilt * .12, .82, 'cubic-bezier(.2,.65,.35,1)'),
+      frame(dir * 4, dir * tilt * .12, .92, 'cubic-bezier(.2,.7,.35,1)'),
       frame(0, 0, 1, 'linear')
     ] };
   }
 
-  function moveUnit(el, side, opening, done = () => {}) {
+  function moveUnit(el, side, opening, done = () => {}, neighbor = machine, kind = side === 'right' ? 'paper' : 'science') {
     const active = motions.get(el);
     const dir = side === 'left' ? -1 : 1;
-    const paper = side === 'right';
     const scale = view?.scale || 1;
     const viewportWidth = pendingFit?.width || window.innerWidth;
     // Use the final viewport, not the previous native window's dimensions.
     // This also places the unit genuinely outside an oversized/maximized window.
     const stageLeft = Math.max(0, (viewportWidth - stage.offsetWidth * scale) / 2);
-    const travel = Math.ceil(Math.max(el.offsetWidth + 48, paper
+    const travel = Math.ceil(Math.max(el.offsetWidth + 48, side === 'right'
       ? (viewportWidth - stageLeft) / scale - el.offsetLeft + 28
       : stageLeft / scale + el.offsetLeft + el.offsetWidth + 28));
     const current = active ? getComputedStyle(el).transform : null;
     const matrix = current && current !== 'none' ? new DOMMatrixReadOnly(current) : null;
     const x = active ? (matrix?.m41 || 0) : (opening ? dir * travel : 0);
     const angle = active ? (matrix ? Math.atan2(matrix.m12, matrix.m11) * 180 / Math.PI : 0)
-      : opening ? dir * (paper ? 1.8 : .42) : 0;
+      : opening ? dir * (kind === 'paper' ? 1.1 : kind === 'book' ? .55 : .42) : 0;
     if (active) active.cancel();
     motions.delete(el);
 
@@ -462,9 +458,9 @@
     }
 
     // The paper rings protrude 10px past the left edge of the notebook.
-    const gap = paper ? el.offsetLeft - machine.offsetLeft - machine.offsetWidth - 10
-      : machine.offsetLeft - el.offsetLeft - el.offsetWidth;
-    const profile = dockingProfile(side, travel, x, angle, gap, opening);
+    const gap = side === 'right' ? el.offsetLeft - neighbor.offsetLeft - neighbor.offsetWidth - (kind === 'paper' ? 10 : 0)
+      : neighbor.offsetLeft - el.offsetLeft - el.offsetWidth;
+    const profile = dockingProfile(side, travel, x, angle, gap, opening, kind);
     const animation = el.animate(profile.frames, { duration: profile.duration, fill: 'both' });
     motions.set(el, animation);
     if (profile.hit !== null) {
@@ -472,13 +468,12 @@
       const p = -profile.dir * profile.push;
       // Additive transforms let two simultaneous attachments transfer momentum
       // independently without replacing the other one's running animation.
-      const hit = machine.animate([
+      const hit = neighbor.animate([
         { transform: dockingPose(0), offset: 0, easing: 'cubic-bezier(.13,.62,.35,1)' },
-        { transform: dockingPose(p, p * .018), offset: .18, easing: 'cubic-bezier(.2,.55,.4,1)' },
-        { transform: dockingPose(-p * .30, -p * .007), offset: .48, easing: 'ease-in-out' },
-        { transform: dockingPose(p * .10), offset: .73, easing: 'ease-out' },
+        { transform: dockingPose(p * .65, p * .009), offset: .25, easing: 'cubic-bezier(.2,.55,.4,1)' },
+        { transform: dockingPose(-p * .12), offset: .70, easing: 'ease-out' },
         { transform: dockingPose(0), offset: 1 }
-      ], { delay, duration: Math.round(profile.duration * .38), composite: 'add', fill: 'none' });
+      ], { delay, duration: Math.round(profile.duration * .30), composite: 'add', fill: 'none' });
       const record = { motion: hit, delay };
       impacts.set(el, record);
       hit.finished.then(() => { if (impacts.get(el) === record) impacts.delete(el); }, () => {});
@@ -495,7 +490,7 @@
   // One native bounds change per logical transition, never one IPC per animation frame.
   // Keep the target geometry stable while an internal panel is animating.
   let view = null, preferredScale = 1, pendingFit = null, layoutFrame = 0, resizeFrame = 0;
-  let layoutSize = null, fitGeneration = 0, panelMotion = null;
+  let layoutSize = null, fitGeneration = 0, panelMotion = null, layoutMotion = null, bookShift = null;
   const PANEL_HEIGHT = 340;
 
   function measureLayout() {
@@ -523,6 +518,56 @@
     const top = Math.max(0, (height - h * scale) / 2);
     stage.style.transform = `translate3d(${left}px,${top}px,0) scale(${scale})`;
     view = { scale, anchorX: left + anchorX * scale, anchorY: top + anchorY * scale };
+  }
+
+  function captureLayoutAnchor() {
+    const rect = machine.getBoundingClientRect();
+    const transform = getComputedStyle(stage).transform;
+    const scale = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).a : (view?.scale || 1);
+    return { x: window.screenX + rect.left, y: window.screenY + rect.top, scale };
+  }
+
+  function animateLayout(anchor, duration = 440) {
+    if (!anchor || calm.matches) return;
+    const target = stage.style.transform;
+    const left = anchor.x - window.screenX - machine.offsetLeft * anchor.scale;
+    const top = anchor.y - window.screenY - machine.offsetTop * anchor.scale;
+    const from = `translate3d(${left}px,${top}px,0) scale(${anchor.scale})`;
+    layoutMotion?.cancel();
+    const targetMatrix = new DOMMatrixReadOnly(target);
+    if (Math.abs(left - targetMatrix.m41) < .5 &&
+        Math.abs(top - targetMatrix.m42) < .5 &&
+        Math.abs(anchor.scale - (view?.scale || 1)) < .002) return;
+    const motion = stage.animate([{ transform: from }, { transform: target }],
+      { duration, easing: 'cubic-bezier(.35,.05,.28,1)', fill: 'both' });
+    layoutMotion = motion;
+    motion.finished.then(() => {
+      if (layoutMotion !== motion) return;
+      layoutMotion = null;
+      motion.cancel();
+      fit();
+    }, () => {});
+  }
+
+  function bookPosition() {
+    if (formulaBook.hidden) return null;
+    const scale = new DOMMatrixReadOnly(getComputedStyle(stage).transform).a || 1;
+    return (formulaBook.getBoundingClientRect().left - machine.getBoundingClientRect().left) / scale;
+  }
+
+  function settleBookPosition(before) {
+    if (before === null || formulaBook.hidden || calm.matches) return;
+    bookShift?.cancel();
+    const distance = before - bookPosition();
+    if (Math.abs(distance) < .5) return;
+    const motion = formulaBook.animate([{ translate: `${distance}px 0px` }, { translate: '0px 0px' }],
+      { duration: 440, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' });
+    bookShift = motion;
+    motion.finished.then(() => {
+      if (bookShift !== motion) return;
+      bookShift = null;
+      motion.cancel();
+    }, () => {});
   }
 
   function applyLayout() {
@@ -582,16 +627,19 @@
     save();
     if (on) {
       const wasVisible = stage.classList.contains('sci') || sciModule.classList.contains('leaving');
+      const anchor = wasVisible ? null : captureLayoutAnchor();
       stage.classList.add('sci');
       sciModule.classList.remove('leaving');
-      if (!wasVisible) applyLayout();
+      if (!wasVisible) { applyLayout(); animateLayout(anchor); }
       moveUnit(sciModule, 'left', true);
     } else {
       sciModule.classList.add('leaving');
       stage.classList.remove('sci');
       moveUnit(sciModule, 'left', false, () => {
+        const anchor = captureLayoutAnchor();
         sciModule.classList.remove('leaving');
         applyLayout();
+        animateLayout(anchor, 320);
       });
     }
   }
@@ -604,49 +652,52 @@
     renderSwitch($('note-switch'), on ? 'on' : 'off');
     if (on) {
       if (!notebook.isOpen()) {
+        const anchor = captureLayoutAnchor();
+        const bookBefore = bookPosition();
         notebook.setOpen(true);
         applyLayout();
+        settleBookPosition(bookBefore);
+        animateLayout(anchor);
       }
       moveUnit(notebookEl, 'right', true);
     } else if (notebook.isOpen()) {
       moveUnit(notebookEl, 'right', false, () => {
+        const anchor = captureLayoutAnchor();
+        const bookBefore = bookPosition();
         notebook.setOpen(false);
         applyLayout();
+        settleBookPosition(bookBefore);
+        animateLayout(anchor, 320);
       });
     }
   }
 
   /* ---------- reference book ---------- */
-  let bookMotion = null, bookLeafMotion = null;
+  let bookLeafMotion = null;
   function setBook(on) {
     if (ui.book === on) return;
     ui.book = on;
     stage.classList.toggle('book', on);
     document.querySelectorAll('[data-cmd="formulas"]').forEach(b => b.setAttribute('aria-pressed', String(on)));
-    const wasHidden = formulaBook.hidden;
-    const current = bookMotion ? getComputedStyle(formulaBook).transform : null;
-    if (bookMotion) { bookMotion.cancel(); bookMotion = null; }
     if (on) {
-      formulaBook.hidden = false;
-      formulaBook.inert = false;
+      if (formulaBook.hidden) {
+        const anchor = captureLayoutAnchor();
+        formulaBook.hidden = false;
+        applyLayout();
+        animateLayout(anchor);
+      }
       renderFormulas();
-      if (wasHidden) applyLayout();
+      moveUnit(formulaBook, 'right', true, () => {}, ui.notes && notebook.isOpen() ? notebookEl : machine, 'book');
     } else {
       formulaBook.inert = true;
       if (formulaBook.contains(document.activeElement)) { document.activeElement.blur(); focusExpr(); }
+      moveUnit(formulaBook, 'right', false, () => {
+        const anchor = captureLayoutAnchor();
+        formulaBook.hidden = true;
+        applyLayout();
+        animateLayout(anchor, 320);
+      }, ui.notes && notebook.isOpen() ? notebookEl : machine, 'book');
     }
-    const finish = () => { if (!on) { formulaBook.hidden = true; applyLayout(); } };
-    if (calm.matches) { finish(); return; }
-    const scale = view?.scale || 1;
-    const travel = Math.ceil(Math.max(formulaBook.offsetWidth + 45, (window.innerWidth / scale) - formulaBook.offsetLeft + 45));
-    const outside = 'translate3d(' + travel + 'px,0,0) rotate(2deg)';
-    const resting = 'translate3d(0,0,0) rotate(0deg)';
-    const from = current && current !== 'none' ? current : (on ? outside : resting);
-    const frames = on ? [{ transform: from }, { transform: 'translate3d(-7px,0,0) rotate(-.45deg)', offset: .78 }, { transform: resting }] : [{ transform: from }, { transform: outside }];
-    const animation = formulaBook.animate(frames, { duration: on ? 540 : 340, easing: on ? 'cubic-bezier(.22,.68,.32,1)' : 'cubic-bezier(.4,0,.75,1)', fill: 'both' });
-    bookMotion = animation;
-    if (on && wasHidden) turnBookPage(true);
-    animation.finished.then(() => { if (bookMotion !== animation) return; bookMotion = null; finish(); animation.cancel(); }, () => {});
   }
   function turnBookPage(opening = false) {
     if (calm.matches) return;
@@ -700,27 +751,31 @@
   /* ---------- expanded display ---------- */
   function togglePanel(tab) { if (ui.panel === tab) closePanel(); else openPanel(tab); }
   function animatePanel(opening) {
-    const closed = { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 };
-    const expanded = { height: PANEL_HEIGHT + 'px', paddingTop: '10px', paddingBottom: '8px', opacity: 1 };
+    const closed = { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0, transform: 'translateY(-12px)' };
+    const expanded = { height: PANEL_HEIGHT + 'px', paddingTop: '10px', paddingBottom: '8px', opacity: 1, transform: 'translateY(0)' };
     let from = opening ? closed : expanded;
     if (panelMotion) {
       const current = getComputedStyle(panel);
-      from = { height: current.height, paddingTop: current.paddingTop, paddingBottom: current.paddingBottom, opacity: current.opacity };
+      from = { height: current.height, paddingTop: current.paddingTop, paddingBottom: current.paddingBottom,
+        opacity: current.opacity, transform: current.transform };
       panelMotion.cancel();
       panelMotion = null;
     }
     if (opening) {
       const wasHidden = panel.hidden;
+      const anchor = wasHidden ? captureLayoutAnchor() : null;
       panel.hidden = false;
       panel.inert = false;
       screen.classList.add('expanded');
-      if (wasHidden) applyLayout();
+      if (wasHidden) { applyLayout(); animateLayout(anchor, 300); }
     } else panel.inert = true;
     const finish = () => {
       if (!opening) {
+        const anchor = captureLayoutAnchor();
         panel.hidden = true;
         screen.classList.remove('expanded');
         applyLayout();
+        animateLayout(anchor, 300);
       }
       if (opening && notebook.isOpen()) notebook.resize();
     };
