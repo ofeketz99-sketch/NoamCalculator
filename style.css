@@ -941,3 +941,80 @@ body[data-skin=sage] .k-num { --face: 3px 9px 6px; }
     var(--plastic), linear-gradient(180deg, var(--rear-1) 0%, var(--rear-2) 100%);
 }
 .roll { background: var(--paper-tex), linear-gradient(180deg, #cfc9be 0%, #f6f3ec 24%, #f3efe7 50%, #ddd7cb 80%, #b7afa0 100%); }
+
+/* ---------- a display as wide as its numbers ----------
+   The display takes the width of the case and never asks for more itself; the case is
+   widened by --extra, set from the numbers (or by the person, at its right edge), and the
+   keyboard stays in the middle of it. */
+.window { box-sizing: border-box; width: 0; min-width: 100%; }
+.keyboard { justify-content: center; padding-inline: calc(var(--extra, 0px) / 2); }
+.case-stretch { position: absolute; z-index: 2; top: 30px; right: 3px; width: 12px; height: 120px; cursor: ew-resize; border-radius: 6px; }
+.case-stretch::before { content: ""; position: absolute; top: 34px; bottom: 34px; left: 4px; width: 4px; border-radius: 2px; opacity: 0; transition: opacity .2s;
+  background: repeating-linear-gradient(180deg, rgba(0, 0, 0, .32) 0 2px, rgba(255, 255, 255, .35) 2px 3px, transparent 3px 5px); }
+.case:hover .case-stretch::before, .desk.stretching .case-stretch::before { opacity: .9; }
+.k-exp { font-size: 19px; letter-spacing: -.5px; }
+.k-exp sup { font-size: .7em; }
+
+/* ---------- mocha: lettering of an early-80s desk calculator ---------- */
+@font-face { font-family: 'Noam Retro'; src: url('fonts/noam-retro.ttf') format('truetype'); }
+body[data-skin=mocha] { --key-font: 'Noam Retro', Bahnschrift, sans-serif; }
+body[data-skin=mocha] .k-sci, body[data-skin=mocha] .key[data-cmd=clear] { font-family: var(--key-font); }
+body[data-skin=mocha] .key { letter-spacing: .4px; }
+
+/* ======================================================================
+   Depth, after photographs of the real machines: keys stand tall on the
+   tray and show a high front wall; the case rolls over at its front edge
+   in a bright band before it falls away; recesses (the key tray, the
+   display) are sunk deep enough to throw a shadow onto their own floor;
+   and satin plastic holds a broad, soft reflection of the room's light.
+   ====================================================================== */
+.key { --face: 1px 3px 5px; transform: translateY(-5px); }
+.key::before {
+  inset: -2px -2px -10px;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 7px, transparent calc(100% - 8px), rgba(0, 0, 0, .28)),
+    /* the front wall: lit where it rolls off the face, darkening down to the tray */
+    linear-gradient(180deg, rgba(255, 255, 255, .26) 0, rgba(255, 255, 255, 0) 5px, transparent calc(100% - 15px),
+      rgba(255, 255, 255, .16) calc(100% - 14px), rgba(255, 255, 255, 0) calc(100% - 10px), rgba(0, 0, 0, .16) calc(100% - 4px), rgba(0, 0, 0, .34) 100%),
+    linear-gradient(180deg, var(--top-2) 0%, var(--skirt-1) 62%, var(--skirt-2) 100%);
+  box-shadow:
+    inset 0 -1px 0 rgba(0, 0, 0, .34),
+    0 0 0 .5px rgba(0, 0, 0, .5),
+    0 1px 1px rgba(0, 0, 0, .45),
+    2px 5px 6px -1px rgba(0, 0, 0, .38),
+    6px 12px 16px -6px rgba(0, 0, 0, .34);
+}
+.key:active, .key.pressed { transform: translateY(0); }
+.key:active::before, .key.pressed::before { inset: -2px -2px -5px; }
+body[data-skin=sage] .k-num { --face: 3px 9px 7px; }
+
+/* The key tray is sunk into the case: its far wall in shadow, the rim nearest us catching the light. */
+.main-keys, .sci-bank {
+  box-shadow:
+    inset 0 9px 12px -4px var(--tray-shadow), inset 0 2px 3px rgba(0, 0, 0, .55),
+    inset 4px 0 6px -3px var(--tray-shadow), inset -4px 0 6px -3px var(--tray-shadow),
+    inset 0 -2px 2px -1px rgba(255, 255, 255, .14),
+    0 2px 0 -.5px var(--case-hi), 0 -2px 3px -1px rgba(0, 0, 0, .18);
+}
+/* The display sits in a well too. */
+.window, .module-window {
+  box-shadow: inset 0 5px 7px rgba(0, 0, 0, .7), inset 0 -1px 0 rgba(255, 255, 255, .1),
+    0 2px 0 -.5px var(--case-hi), 0 -2px 3px -1px rgba(0, 0, 0, .25);
+}
+
+/* The case: a broad softbox reflection across the top surface, the surface dimming into the
+   corners, and the bullnose front edge — a band of light, then the turn into shade. */
+.case, .module-case {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, calc(var(--gloss) * .9)) 0, rgba(255, 255, 255, 0) 7px),
+    linear-gradient(0deg, rgba(0, 0, 0, .16) 0, rgba(0, 0, 0, .05) 7px, rgba(255, 255, 255, .1) 12px, rgba(255, 255, 255, 0) 22px),
+    radial-gradient(ellipse 120% 90% at 40% 30%, transparent 55%, rgba(0, 0, 0, .07) 100%),
+    var(--age), var(--plastic),
+    linear-gradient(180deg, var(--case-1) 0%, var(--case-2) 46%, var(--case-3) 100%);
+}
+.case::before, .module-case::before {
+  background:
+    radial-gradient(ellipse 58% 26% at 30% 6%, rgba(255, 255, 255, calc(var(--gloss) * .85)), transparent 70%),
+    linear-gradient(128deg, rgba(255, 255, 255, .09) 0%, rgba(255, 255, 255, 0) 38%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, .09) 100%),
+    linear-gradient(180deg, transparent 70%, rgba(0, 0, 0, .05) 100%);
+}

@@ -13,7 +13,7 @@
   const editor = new Editor(engine);
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
-  const ui = { sci: false, notes: false, book: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', sound: true, deskAt: null, texAt: null, scale: 1, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1 };
+  const ui = { sci: false, notes: false, book: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', sound: true, deskAt: null, texAt: null, scale: 1, displayW: 0, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1 };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -35,6 +35,7 @@
     const point = v => v && Number.isFinite(v.x) && Number.isFinite(v.y) ? { x: v.x, y: v.y } : null;
     ui.deskAt = point(saved.deskAt); ui.texAt = point(saved.texAt);
     if (Number.isFinite(saved.scale)) ui.scale = Math.max(.45, Math.min(1, saved.scale));
+    if (Number.isFinite(saved.displayW)) ui.displayW = Math.max(0, Math.min(720, saved.displayW));
     ui.book = !!saved.book;
   }
   function save() {
@@ -44,7 +45,7 @@
         history: editor.history.slice(0, 80), vars: [...engine.vars],
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
         sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk,
-        sound: ui.sound, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale
+        sound: ui.sound, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW
       }));
     } catch { /* storage full or unavailable */ }
   }
@@ -84,11 +85,17 @@
     const main = toCells(mant), small = exp ? toCells(exp) : [];
     digits.innerHTML = main.map(c => cellSVG(c.ch, c.mark)).join('') +
       (small.length ? `<span class="exp">${small.map(c => cellSVG(c.ch, c.mark)).join('')}</span>` : '');
-    const units = main.length + small.length * 0.46 + (small.length ? 0.2 : 0);
-    const width = digits.clientWidth || 480;
-    const h = Math.max(26, Math.min(62, width / Math.max(units, 1) / 0.75));
-    digits.style.setProperty('--h', h.toFixed(1) + 'px');
+    digitUnits = main.length + small.length * 0.46 + (small.length ? 0.2 : 0);
+    fitDigits();
     digits.setAttribute('aria-label', text.replace('ᴇ', 'E'));
+    if (typeof scheduleFit === 'function') scheduleFit();
+  }
+  // The digits are as tall as the display's width lets them be.
+  let digitUnits = 1;
+  function fitDigits() {
+    const width = digits.clientWidth || 480;
+    const h = Math.max(26, Math.min(62, width / Math.max(digitUnits, 1) / 0.75));
+    digits.style.setProperty('--h', h.toFixed(1) + 'px');
   }
 
   /* ---------- hints shown under the expression ---------- */
@@ -431,6 +438,21 @@
   const deskEl = $('desk'), deskTex = $('desk-tex');
   const L = window.NoamLayout;
   let panelTarget = 0, panelMotion = null, preferredScale = 1;
+  /* How much wider than its own the display is: as wide as the numbers on it need, never
+     narrower than the person stretched it. extraNow is where it is going, extraShown what
+     is drawn this frame while it gets there. */
+  let extraNow = 0, extraShown = 0;
+  function showExtra(px) {
+    extraShown = px;
+    machine.style.setProperty?.('--extra', Math.max(0, px).toFixed(1) + 'px');
+  }
+  function setExtra(px, now = false) {
+    px = Math.max(0, Math.round(px));
+    if (px === extraNow && px === extraShown) return;
+    extraNow = px;
+    if (!frame || now) { showExtra(px); if (frame) settle(); return; }
+    if (px !== extraShown) startMotion({ curve: ease.settle, duration: 420 });
+  }
   let frame = null;            // the desk on the sheet: { x, y, w, h, s }
   let homeY = null;            // the height the person left the desk at; pushed off it, it comes back
   let tex = { x: 0, y: 0 };    // where the grain of the desk is anchored on the sheet
@@ -569,6 +591,9 @@
   function startMotion(change = {}) {
     const now = performance.now();
     if (!frame) placeDesk();
+    // Everything is measured at the display's new width; it is drawn growing towards it.
+    const exFrom = extraShown;
+    if (exFrom !== extraNow) showExtra(extraNow);
     sizeSideUnits();
     const lay = layout();
     const changing = change.key ? unitOf(change.key) : null;
@@ -581,12 +606,17 @@
     if (changing && !opening && frame && start.machine) {
       const half = machine.offsetWidth / 2;
       pin = { lx: lay.pos.machine.x + half, sx: frame.x + start.machine.x + half * start.machine.s };
+    } else if (!changing && exFrom !== extraNow && frame && start.machine) {
+      // The display grows (or draws in) on both sides of the calculator's middle, which stays put.
+      const half = machine.offsetWidth / 2, halfFrom = half - (extraNow - exFrom) / 2;
+      pin = { lx: lay.pos.machine.x + half, sx: frame.x + start.machine.x + halfFrom * start.machine.s };
     }
     const to = planFor(lay, changing ? changing.side : 'left', pin);
     const target = targetsFor(lay, to.s);
     if (!start.machine) start.machine = target.machine;
 
     const m = { t0: now, from: { ...frame }, to, target, start, phase: 'push', enter: null, leaving: [], done: change.done };
+    if (exFrom !== extraNow) { m.extra = { from: exFrom, to: extraNow }; showExtra(exFrom); }
 
     // Opening: first the slide that ends against the neighbour, then the push.
     if (opening) {
@@ -641,6 +671,7 @@
     }
     if (calm.matches) {
       motion = null;
+      if (m.extra) showExtra(m.extra.to);
       frame = { ...to };
       finishMotion(m);
       return;
@@ -686,6 +717,10 @@
     }
     const k = clamp01((now - m.tPush) / m.dur), e = m.curve(k);
     frame = lerpRect(m.from, m.to, e);
+    if (m.extra) {
+      showExtra(lerp(m.extra.from, m.extra.to, e));
+      if (typeof fitDigits === 'function') fitDigits();
+    }
     for (const [key, to] of Object.entries(m.target)) poses.set(key, lerpPose(m.start[key] || to, to, e));
     for (const l of m.leaving) {
       const nbStart = m.start[l.nb], nbNow = poses.get(l.nb) || nbStart;
@@ -930,6 +965,58 @@
   $('desk-min').addEventListener('click', () => desktop?.minimize?.());
   $('desk-close').addEventListener('click', () => (desktop?.close ? desktop.close() : window.close()));
   for (const id of ['desk-min', 'desk-close']) $(id).addEventListener('mousedown', e => e.preventDefault());
+
+  /* ---------- the display grows with its numbers ----------
+     A long number or calculation widens the calculator, a step at a time, until it fits
+     at a comfortable size; when it is short again the calculator draws back in. The person
+     can stretch the display wider by its right edge: it never draws in narrower than that.
+     A double click on the edge hands the width back to the numbers. */
+  const EXTRA_STEP = 40, EXTRA_MAX = 720, DIGIT_COMFORT = 56;
+  const measureText = document.createElement('canvas').getContext('2d');
+  let fitTimer = 0;
+  function scheduleFit() { clearTimeout(fitTimer); fitTimer = setTimeout(fitDisplay, 60); }
+  function roomForExtra() {
+    // As wide as the sheet allows at the desk's scale, without shrinking anything to fit.
+    return Math.max(0, extraShown + (area().w - 24) / (frame ? frame.s : 1) - layout().w);
+  }
+  function fitDisplay() {
+    if (!frame || stretchDrag) return;
+    const own = digits.clientWidth - extraShown;
+    if (own <= 0) return;
+    const cs = getComputedStyle(exprInput);
+    measureText.font = `${cs.fontSize} ${cs.fontFamily}`;
+    const text = exprInput.value;
+    const exprW = measureText.measureText(text).width + text.length * (parseFloat(cs.letterSpacing) || 0)
+      + (exprLine.classList.contains('finished') ? 40 : 0) + 8;
+    const need = Math.max(exprW, digitUnits * DIGIT_COMFORT * .75);
+    const auto = need > own ? Math.ceil((need - own) / EXTRA_STEP) * EXTRA_STEP : 0;
+    setExtra(Math.min(Math.max(auto, ui.displayW), EXTRA_MAX, roomForExtra()));
+  }
+  const stretchEl = $('case-stretch');
+  let stretchDrag = null;
+  stretchEl.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || motion) return;
+    e.preventDefault(); e.stopPropagation();
+    stretchEl.setPointerCapture(e.pointerId);
+    stretchDrag = { id: e.pointerId, x0: e.clientX, e0: extraNow, max: Math.min(EXTRA_MAX, roomForExtra()) };
+    deskEl.classList.add('stretching');
+  });
+  stretchEl.addEventListener('pointermove', e => {
+    if (!stretchDrag || e.pointerId !== stretchDrag.id) return;
+    const want = Math.max(0, Math.min(stretchDrag.max, stretchDrag.e0 + (e.clientX - stretchDrag.x0) / frame.s));
+    setExtra(want, true);
+  });
+  const stretchEnd = e => {
+    if (!stretchDrag || e.pointerId !== stretchDrag.id) return;
+    stretchDrag = null;
+    deskEl.classList.remove('stretching');
+    ui.displayW = extraNow < 8 ? 0 : extraNow;
+    save();
+    fitDisplay();
+  };
+  stretchEl.addEventListener('pointerup', stretchEnd);
+  stretchEl.addEventListener('pointercancel', stretchEnd);
+  stretchEl.addEventListener('dblclick', () => { ui.displayW = 0; save(); fitDisplay(); });
   // Ctrl with + − 0: the same as dragging the corner.
   window.addEventListener('keydown', e => {
     if (!e.ctrlKey || e.altKey || motion) return;
@@ -1582,6 +1669,7 @@
   stage.classList.toggle('notes', ui.notes);
   notebook.setOpen(ui.notes);
   stage.classList.toggle('book', ui.book);
+  setExtra(ui.displayW);
   render();
   for (const u of UNITS) if (u.key !== 'machine') { u.el.hidden = !isOpen(u.key); u.el.inert = !isOpen(u.key); }
   placeDesk();
