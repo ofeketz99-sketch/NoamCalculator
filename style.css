@@ -1045,7 +1045,6 @@ body[data-paper=beige] { --nb-paper: #e9dfc8; --nb-grid: rgba(115, 92, 60, .17);
 .term-case { display: flex; flex-direction: column; height: calc(var(--side-h) - 14px); padding: 12px 18px 18px; border-radius: 16px 16px 9px 9px; }
 
 /* the maker's line across the top, the power light and the OFF key */
-.term-top { display: flex; align-items: center; gap: 14px; height: 24px; margin: 0 4px 8px; }
 .term-name { font: 600 12px/1 Bahnschrift, 'Segoe UI', sans-serif; letter-spacing: 3px; color: var(--label); }
 .term-name b { font-weight: 700; color: var(--label-on); }
 .term-sub { font: 500 9px/1 Bahnschrift, 'Segoe UI', sans-serif; letter-spacing: 2px; color: var(--label); opacity: .8; }
@@ -1176,3 +1175,87 @@ label.t-var .f-var { cursor: default; }
 .t-row:focus, .t-row:focus-visible { outline: none; }
 .t-eq, .t-val { margin-inline-start: 0; margin-right: auto; }
 .t-eq { overflow: visible; padding: .3em 0 .05em; }
+
+/* ======================================================================
+   One set of lines across the desk. Every unit's housing, front wall
+   included, is exactly as tall as the calculator's case (--side-h), so
+   the tops, the parting lines, the bottoms of the key trays and the
+   shadows on the desk all run straight through.
+   ====================================================================== */
+/* the front wall adds 22px less its 6px overlap */
+.sci-module .module-case, .term-case { height: calc(var(--side-h) - 16px); }
+
+/* ---------- notebook: one glued pad, as tall as the units, its controls printed on the paper ---------- */
+body { --nb-print: #41557c; --nb-rule: rgba(196, 92, 78, .55); --nb-bind: #3b3733; }
+body[data-paper=yellow] { --nb-print: #3f5174; --nb-rule: rgba(190, 80, 60, .5); }
+body[data-paper=beige] { --nb-print: #5e4a33; --nb-rule: rgba(150, 82, 52, .45); --nb-bind: #4a3b2c; }
+.notebook { display: block; }
+.nb-sheet { position: relative; height: 100%; border-radius: 3px 3px 2px 2px; }
+/* the cloth tape that glues the pad along its top */
+.nb-sheet::before { z-index: 4; height: 14px; border-radius: 3px 3px 0 0;
+  background: var(--plastic), repeating-linear-gradient(90deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, color-mix(in srgb, var(--nb-bind) 80%, white) 0, var(--nb-bind) 2px, color-mix(in srgb, var(--nb-bind) 80%, black) 100%);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .25), 0 2px 4px rgba(0, 0, 0, .18); }
+/* the header printed at the top of every page: the tools, then a double red rule */
+.nb-toolbar { position: absolute; z-index: 3; top: 14px; left: 0; right: 0; height: 46px; margin: 0; padding: 0 14px; gap: 0;
+  justify-content: space-between; background: none; }
+.nb-toolbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; pointer-events: none;
+  border-top: 1px solid var(--nb-rule); border-bottom: 1px solid var(--nb-rule); }
+.nb-group, body .nb-group { gap: 2px; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.nb-group + .nb-group { padding-right: 12px; margin-right: 12px; border-right: 1px solid color-mix(in srgb, var(--nb-print) 22%, transparent); }
+.nb-btn { min-width: 28px; height: 28px; padding: 0 5px; border-radius: 6px; color: var(--nb-print); font: 400 17px/1 'Segoe UI', sans-serif;
+  transition: background-color .12s, box-shadow .12s; }
+.nb-btn svg { width: 15px; height: 15px; stroke-width: 1.6; }
+.nb-btn:hover { background: color-mix(in srgb, var(--nb-print) 9%, transparent); }
+.nb-btn.active { color: var(--nb-print); background: color-mix(in srgb, var(--nb-print) 13%, transparent);
+  box-shadow: inset 0 0 0 1.3px color-mix(in srgb, var(--nb-print) 70%, transparent); }
+.nb-btn:disabled { opacity: .3; background: none; }
+.nb-label { min-width: 0; padding: 0 4px; font: 600 12px/1 'Segoe UI', sans-serif; letter-spacing: .2px; color: var(--nb-print);
+  font-variant-numeric: tabular-nums; }
+#nb-calc-label { min-width: 72px; }
+#nb-page-label { min-width: 38px; }
+.nb-close { margin-right: 0; margin-left: -6px; }
+.nb-close svg { width: 13px; height: 13px; }
+/* the graph paper starts under the header */
+.nb-scroll { inset: 60px 0 0 0; border-radius: 0 0 2px 2px; }
+.nb-empty { top: 36px; color: color-mix(in srgb, var(--nb-print) 55%, transparent); }
+
+/* ---------- FC-1: the calculator's order — display, a strip with its name and power, a sunk key tray ---------- */
+.term-case { padding: 22px 16px 26px; }
+.term-window { flex: 1; }
+.term-screen { padding: 10px 14px 9px; }
+.t-soft { gap: 10px; }
+.t-soft span { height: 26px; line-height: 26px; }
+/* the strip between screen and keys, grooved like the calculator's switch strip */
+.term-strip { position: relative; flex: none; display: flex; align-items: center; gap: 12px; height: 40px; margin: 10px 0 10px; padding: 6px 4px 0 8px; }
+.term-strip::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; border-radius: 2px;
+  background: var(--strip); box-shadow: inset 0 1px 1px rgba(0, 0, 0, .5), 0 1px 0 var(--case-hi); }
+.term-name { font: 600 12px/1 Bahnschrift, 'Segoe UI', sans-serif; letter-spacing: 3px; color: var(--label); }
+.term-name b { font-weight: 700; color: var(--label-on); }
+.term-sub { font: 500 9px/1 Bahnschrift, 'Segoe UI', sans-serif; letter-spacing: 2px; color: var(--label); opacity: .8; }
+.term-led { width: 7px; height: 7px; margin: 0 2px 0 auto; }
+.term-off { position: static; height: 24px; padding: 0 12px; border-radius: 12px; line-height: 24px; }
+/* the keys in a tray like the others; five columns, the soft keys straight under their labels */
+.term-keys, body .term-keys { position: relative; isolation: isolate; flex: none; display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 13px 23px 16px;
+  border-radius: 12px; background: var(--plate); box-shadow:
+    inset 0 9px 12px -4px var(--tray-shadow), inset 0 2px 3px rgba(0, 0, 0, .55),
+    inset 4px 0 6px -3px var(--tray-shadow), inset -4px 0 6px -3px var(--tray-shadow),
+    inset 0 -2px 2px -1px rgba(255, 255, 255, .14),
+    0 2px 0 -.5px var(--case-hi), 0 -2px 3px -1px rgba(0, 0, 0, .18); }
+.term-keys::before {
+  content: ""; position: absolute; inset: 3px; z-index: -1; pointer-events: none;
+  --s: radial-gradient(circle at 45% 40%, color-mix(in srgb, var(--screw) 60%, white) 0 .8px, var(--screw) 1.5px, color-mix(in srgb, var(--screw) 70%, black) 2.2px 2.6px, var(--screw-dark) 3.1px, rgba(0, 0, 0, .3) 3.6px, transparent 4.2px);
+  --slot: linear-gradient(45deg, transparent 44%, rgba(0, 0, 0, .55) 46% 54%, transparent 56%);
+  background:
+    var(--slot) left top / 9px 9px no-repeat, var(--s) left top / 9px 9px no-repeat,
+    var(--slot) right top / 9px 9px no-repeat, var(--s) right top / 9px 9px no-repeat,
+    var(--slot) left bottom / 9px 9px no-repeat, var(--s) left bottom / 9px 9px no-repeat,
+    var(--slot) right bottom / 9px 9px no-repeat, var(--s) right bottom / 9px 9px no-repeat;
+}
+body[data-skin=mocha] .term-keys::before, body[data-skin=sage] .term-keys::before { display: none; }
+.t-fkeys, .t-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; justify-content: stretch; }
+.t-nav .t-enter { grid-column: span 2; }
+.t-key { height: 38px; font-size: 14px; letter-spacing: .6px; }
+.t-key[data-tk=up], .t-key[data-tk=down] { font-size: 13px; }
+.t-key.t-back { font-size: 12.5px; letter-spacing: 1.2px; }
+.t-key.t-enter { font-size: 15px; letter-spacing: 1.5px; }

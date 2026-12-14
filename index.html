@@ -188,6 +188,7 @@
       </section>
 
       <aside class="notebook" id="notebook" hidden aria-label="מחברת">
+        <div class="nb-sheet">
         <div class="nb-toolbar" dir="rtl">
           <div class="nb-group">
             <button type="button" class="nb-btn active" data-tool="select" title="בחירה והזזה">
@@ -214,9 +215,8 @@
             <button type="button" class="nb-btn" id="nb-page-next" title="הדף הבא">›</button>
             <button type="button" class="nb-btn" id="nb-page-add" title="דף חדש">+</button>
           </div>
-          <button type="button" class="nb-btn nb-close" id="nb-close" title="סגירת המחברת">×</button>
+          <button type="button" class="nb-btn nb-close" id="nb-close" title="סגירת המחברת"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
-        <div class="nb-sheet">
           <div class="nb-scroll" id="nb-scroll">
             <div class="nb-page" id="nb-page">
               <svg class="nb-arrows" id="nb-arrows"><defs><marker id="nb-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs></svg>
@@ -226,10 +226,6 @@
       </aside>
       <aside class="formula-book" id="formula-book" hidden aria-label="ספר נוסחאות">
         <div class="module-case term-case">
-          <div class="term-top" aria-hidden="true">
-            <span class="term-name">NOAM <b>FC-1</b></span><span class="term-sub">FORMULA COMPUTER</span>
-            <i class="term-led"></i>
-          </div>
           <div class="window term-window">
             <div class="screen term-screen" id="term-screen" dir="rtl" tabindex="-1">
               <div class="t-bar"><span class="t-path" id="t-path">ספר נוסחאות</span><span class="t-pos" id="t-pos"></span></div>
@@ -238,15 +234,20 @@
               <div class="t-soft" id="t-soft" aria-hidden="true"><span id="t-soft-1"></span><span id="t-soft-2"></span><span id="t-soft-3"></span><span id="t-soft-4"></span><span id="t-soft-5"></span></div>
             </div>
           </div>
-          <div class="term-keys" dir="rtl">
-            <div class="t-fkeys"><button type="button" class="key k-sci k-dark t-key" data-tk="f1" aria-describedby="t-soft-1">F1</button><button type="button" class="key k-sci k-dark t-key" data-tk="f2" aria-describedby="t-soft-2">F2</button><button type="button" class="key k-sci k-dark t-key" data-tk="f3" aria-describedby="t-soft-3">F3</button><button type="button" class="key k-sci k-dark t-key" data-tk="f4" aria-describedby="t-soft-4">F4</button><button type="button" class="key k-sci k-dark t-key" data-tk="f5" aria-describedby="t-soft-5">F5</button></div>
+          <div class="term-strip" dir="ltr">
+            <span class="term-name" aria-hidden="true">NOAM <b>FC-1</b></span><span class="term-sub" aria-hidden="true">FORMULA COMPUTER</span>
+            <i class="term-led" aria-hidden="true"></i>
+            <button type="button" class="book-close term-off" id="book-close" aria-label="כיבוי ספר הנוסחאות" title="כיבוי">OFF</button>
+          </div>
+          <div class="term-keys">
+            <div class="t-fkeys" dir="rtl"><button type="button" class="key k-sci k-dark t-key" data-tk="f1" aria-describedby="t-soft-1">F1</button><button type="button" class="key k-sci k-dark t-key" data-tk="f2" aria-describedby="t-soft-2">F2</button><button type="button" class="key k-sci k-dark t-key" data-tk="f3" aria-describedby="t-soft-3">F3</button><button type="button" class="key k-sci k-dark t-key" data-tk="f4" aria-describedby="t-soft-4">F4</button><button type="button" class="key k-sci k-dark t-key" data-tk="f5" aria-describedby="t-soft-5">F5</button></div>
             <div class="t-nav" dir="ltr">
+              <button type="button" class="key k-sci t-key t-back" data-tk="back" title="חזרה צעד אחד (Backspace)">BACK</button>
               <button type="button" class="key k-sci t-key" data-tk="up" title="למעלה (↑)">▲</button>
               <button type="button" class="key k-sci t-key" data-tk="down" title="למטה (↓)">▼</button>
               <button type="button" class="key k-red t-key t-enter" data-tk="enter" title="בחירה (Enter)">ENTER</button>
             </div>
           </div>
-          <button type="button" class="book-close term-off" id="book-close" aria-label="כיבוי ספר הנוסחאות" title="כיבוי">OFF</button>
         </div>
         <div class="case-lip" aria-hidden="true"></div>
       </aside>

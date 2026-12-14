@@ -589,8 +589,8 @@
     { key: 'notes', el: notebookEl, side: 'right' },
     { key: 'book', el: formulaBook, side: 'right' }
   ];
-  // Space in front of a unit, box to box. The notebook's spiral reaches 10px into its gap.
-  const GAP = { machine: 28, notes: 40, book: 28 };
+  // Space in front of a unit, box to box: one gutter everywhere.
+  const GAP = { machine: 28, notes: 28, book: 28 };
   const unitOf = key => UNITS.find(u => u.key === key);
   const isOpen = key => key === 'machine' || (key === 'sci' ? ui.sci : key === 'notes' ? ui.notes : ui.book);
   const shown = u => !u.el.hidden;
@@ -1655,14 +1655,32 @@
   }
 
   /* ---- the soft keys: what each does is written on the screen right above it ---- */
+  /* F1 is always the search and F2 the bookmarks, so a hand learns them; F3 and F4 act on
+     what is on the screen; F5 goes home to the chapter menu (or, on a formula, wipes its
+     fields). Going back one step has its own key, BACK, beside the arrows. */
   function softLabels() {
-    const back = term.view === 'menu' ? 'כיבוי' : 'חזרה';
     if (term.view === 'form') {
-      const r = ui.lastResults?.i === ui.formula ? ui.lastResults.results : [];
-      return ['חיפוש', ui.favs.includes(FORMULAS[ui.formula].name) ? '★ מסומן' : '☆ סימנייה', r.some(x => x.value !== undefined) ? 'לחישוב' : '', r.length ? 'למחברת' : '', back];
+      const f = FORMULAS[ui.formula], r = ui.lastResults?.i === ui.formula ? ui.lastResults.results : [];
+      const filled = Object.values(formState(ui.formula).values).some(v => String(v ?? '').trim());
+      return ['חיפוש', ui.favs.includes(f.name) ? '★ מסומן' : '☆ סימנייה', r.some(x => x.value !== undefined) ? 'לחישוב' : '', r.length ? 'למחברת' : '', filled ? 'ניקוי' : 'תפריט'];
     }
-    if (term.view === 'entry') return ['חיפוש', '', pendingField() ? 'לנוסחה' : 'לחישוב', '', back];
-    return ['חיפוש', 'סימניות', 'אחרונות', '', back];
+    if (term.view === 'entry') return ['חיפוש', 'סימניות', pendingField() ? 'לנוסחה' : 'לחישוב', '', 'תפריט'];
+    if (term.view === 'list') return ['חיפוש', 'סימניות', 'אחרונות', '', 'תפריט'];
+    return ['חיפוש', 'סימניות', 'אחרונות', '', ''];
+  }
+  function goMenu() {
+    ui.formula = null; ui.entry = null; ui.formulaQuery = '';
+    term.sel = term.src === 'cat' ? Math.max(0, catIndex(ui.formulaCat)) : 0;
+    term.view = 'menu'; term.src = 'cat';
+    renderFormulas(); redraw(); markSel(true);
+  }
+  function clearForm(i) {
+    const target = formState(i).target;
+    delete ui.forms[i];
+    formState(i).target = target;
+    ui.lastResults = null;
+    save();
+    openFormula(i);
   }
   function renderSoft() {
     softLabels().forEach((label, k) => {
@@ -1671,22 +1689,25 @@
     });
   }
   function softKey(n) {
-    if (!softLabels()[n - 1]) return;
-    if (n === 5) { termBack(); return; }
+    const label = softLabels()[n - 1];
+    if (!label) return;
     if (n === 1) { openList('search'); return; }
+    if (n === 5) { if (label === 'ניקוי') clearForm(ui.formula); else goMenu(); return; }
     if (term.view === 'form') {
       if (n === 2) toggleFav(FORMULAS[ui.formula].name);
-      const k = ui.lastResults.results.findIndex(r => r.value !== undefined);
+      const k = ui.lastResults?.results.findIndex(r => r.value !== undefined) ?? -1;
       if (n === 3 && k >= 0) useResult(k);
       if (n === 4) formulaNote(Math.max(0, k));
       return;
     }
-    if (term.view === 'entry') { if (n === 3) bookDetail.querySelector('[data-insert]')?.click(); return; }
+    if (term.view === 'entry' && n === 3) { bookDetail.querySelector('[data-insert]')?.click(); return; }
     if (n === 2) openList('favs');
     if (n === 3) openList('recent');
   }
   function pressTermKey(k) {
     if (/^f[1-5]$/.test(k)) softKey(Number(k[1]));
+    // BACK never switches the computer off: that is the OFF key's job.
+    else if (k === 'back') { if (term.view !== 'menu') termBack(); }
     else if (k === 'up' || k === 'down') moveSel(k === 'up' ? -1 : 1);
     else if (k === 'enter') {
       if (term.view === 'form') {

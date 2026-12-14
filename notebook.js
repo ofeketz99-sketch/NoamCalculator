@@ -116,10 +116,10 @@
     }
     function renderBar() {
       const list = calcs(), idx = list.findIndex(c => c.id === activeCalc);
-      $('nb-calc-label').textContent = !list.length ? 'אין חישובים' : idx < 0 ? `${list.length} חישובים` : `חישוב ${idx + 1} מתוך ${list.length}`;
+      $('nb-calc-label').textContent = !list.length ? 'אין חישובים' : idx < 0 ? `${list.length} חישובים` : `חישוב ${idx + 1}/${list.length}`;
       $('nb-calc-prev').disabled = !list.length;
       $('nb-calc-next').disabled = !list.length;
-      $('nb-page-label').textContent = `דף ${state.current + 1} מתוך ${state.pages.length}`;
+      $('nb-page-label').textContent = `דף ${state.current + 1}/${state.pages.length}`;
       $('nb-page-prev').disabled = state.current === 0;
       $('nb-page-next').disabled = state.current === state.pages.length - 1;
       $('nb-delete').disabled = !selected;
