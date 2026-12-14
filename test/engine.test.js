@@ -202,3 +202,30 @@ test('climate sheet formulas solve, also at photon-energy scales', () => {
   close(layers.run({ z: 12, T0: 15 }, e)[0].value, -63);
   close(layers.run({ z: 48, T0: 15 }, e)[0].value, 19.8);
 });
+
+test('scientific and engineering notation, with places after the point', () => {
+  assert.equal(formatNumber(5446939040, '2', 'SCI'), '5.45ᴇ9');
+  assert.equal(formatNumber(5446939040, 'F', 'SCI'), '5.44693904ᴇ9');
+  assert.equal(formatNumber(0.000123, '4', 'SCI'), '1.2300ᴇ-4');
+  assert.equal(formatNumber(9.999, '2', 'SCI'), '1.00ᴇ1');
+  assert.equal(formatNumber(-0.00042, 'F', 'ENG'), '-420ᴇ-6');
+  assert.equal(formatNumber(999999, '1', 'ENG'), '1.0ᴇ6');
+  assert.equal(formatNumber(12, 'F', 'NORM'), '12');
+  const ed = new Editor(new Engine());
+  ed.notation = 'SCI'; ed.decimals = '2';
+  for (const k of '5446939040') ed.insert(k, 'digit');
+  ed.equals();
+  assert.equal(ed.readout(), '5.45ᴇ9');
+});
+
+test('powers are laid out raised, and backspace keeps their brackets whole', () => {
+  const { powers } = require('../engine');
+  assert.deepEqual(powers('2^10+1').map(p => [p.e0, p.e1]), [[2, 4]]);
+  assert.deepEqual(powers('e^(x+1)').map(p => [p.e0, p.e1, p.closed]), [[3, 6, true]]);
+  assert.deepEqual(powers('2^sin(x)').map(p => [p.e0, p.e1]), [[2, 8]]);
+  const ed = new Editor(new Engine());
+  ed.setText('e^()', 3); ed.backspace();
+  assert.equal(ed.text, 'e');
+  ed.setText('e^(5)', 5); ed.backspace();
+  assert.equal(ed.selEnd, 4);
+});

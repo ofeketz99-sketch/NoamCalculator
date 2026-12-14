@@ -906,9 +906,10 @@
   }
 
   /* ---------- number formatting ---------- */
-  function formatNumber(v, decimals = 'F') {
+  function formatNumber(v, decimals = 'F', notation = 'NORM') {
     if (Number.isNaN(v)) return 'Error';
     if (!isNum(v)) return v > 0 ? '∞' : '-∞';
+    if (notation === 'SCI' || notation === 'ENG') return formatExponent(v, decimals, notation === 'ENG');
     if (v === 0) return '0';
     const exp = Math.floor(Math.log10(Math.abs(v)));
     const fixed = decimals !== 'F';
@@ -927,6 +928,24 @@
     let s = rounded.toFixed(places);
     if (s.includes('.')) s = s.replace(/\.?0+$/, '');
     return s === '-0' ? '0' : s;
+  }
+
+  /* Exponent notation: a mantissa and a power of ten, written mᴇn. With F the mantissa keeps
+     the digits it needs (up to 10 places); otherwise exactly that many places. ENG keeps the
+     power a multiple of three (kilo, mega, milli…), so the mantissa runs from 1 to 999. */
+  function formatExponent(v, decimals, eng) {
+    const fixed = decimals !== 'F', places = fixed ? Number(decimals) : 10;
+    if (v === 0) return (fixed && places ? '0.' + '0'.repeat(places) : '0') + 'ᴇ0';
+    let e = Math.floor(Math.log10(Math.abs(v)));
+    if (eng) e = Math.floor(e / 3) * 3;
+    let m = v / 10 ** e;
+    // rounding can carry the mantissa to the next power: 9.999 → 10.00
+    let text = m.toFixed(places);
+    const limit = eng ? 1000 : 10;
+    if (Math.abs(Number(text)) >= limit) { e += eng ? 3 : 1; m = v / 10 ** e; text = m.toFixed(places); }
+    if (!fixed && text.includes('.')) text = text.replace(/\.?0+$/, '');
+    if (/^-0(\.0*)?$/.test(text)) text = text.slice(1);
+    return `${text}ᴇ${e}`;
   }
 
   /* ---------- keypad editor ---------- */
@@ -957,8 +976,38 @@
     }
     return out;
   }
-  /* caret positions inside a fraction's own brackets that have no place on screen */
-  const deadCaret = (text, pos) => fractions(text).some(f => pos === f.op || pos === f.r0);
+  /* Powers: what follows a ^ is drawn raised. A bracketed exponent runs to its closing
+     bracket (or to the end while it is still open); otherwise a signed number, or a name
+     with its call. The ^ and the exponent's brackets are not drawn. */
+  function powers(text) {
+    const match = new Map(), stack = [];
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === '(') stack.push(i);
+      else if (text[i] === ')' && stack.length) { const o = stack.pop(); match.set(o, i); }
+    }
+    const out = [];
+    for (let k = 0; k < text.length; k++) {
+      if (text[k] !== '^') continue;
+      if (text[k + 1] === '(') {
+        const m = match.get(k + 1);
+        out.push({ k, e0: k + 2, e1: m ?? text.length, paren: true, closed: m !== undefined });
+        continue;
+      }
+      const rest = text.slice(k + 1);
+      let len = (/^[−-]?(?:(?:\d+\.?\d*|\.\d+)(?:ᴇ[−-]?\d*)?|[A-Za-zα-ωΑ-Ωπ][A-Za-z0-9_α-ωΑ-Ω₀-₉]*)?/.exec(rest) || [''])[0].length;
+      if (len && rest[len] === '(' && /[A-Za-z]$/.test(rest.slice(0, len))) {   // a function call: sin(x)
+        let depth = 0, j = len;
+        for (; j < rest.length; j++) { if (rest[j] === '(') depth++; else if (rest[j] === ')' && --depth === 0) { j++; break; } }
+        len = j;
+      }
+      out.push({ k, e0: k + 1, e1: k + 1 + len, paren: false });
+    }
+    return out;
+  }
+  /* caret positions on hidden brackets, with no place on screen */
+  const deadCaret = (text, pos) => fractions(text).some(f => pos === f.op || pos === f.r0) ||
+    powers(text).some(p => p.paren && pos === p.k + 1);
+  const structured = text => text.includes('⁄') || text.includes('^') ? fractions(text).length + powers(text).length > 0 : false;
   /* moving the caret alone is not a step to undo */
   const sameState = (a, b) => a.text === b.text &&
     a.finished === b.finished && a.result === b.result && a.memory === b.memory && a.error === b.error;
@@ -969,6 +1018,7 @@
       this.memory = 0;
       this.history = [];
       this.decimals = 'F';
+      this.notation = 'NORM';   // NORM, SCI or ENG
       this.undoStack = []; this.redoStack = []; this.actions = [];
       this.clearAll();
     }
@@ -1159,6 +1209,13 @@
        start of the numerator it removes the fraction, keeping the numerator. */
     fractionBackspace() {
       const pos = this.selEnd, t = this.text;
+      for (const p of powers(t)) {
+        if (!p.paren) continue;
+        if (pos === p.k + 1) { this.selStart = this.selEnd = p.k; return true; }
+        if (pos === p.e0 && p.e1 === p.e0) { this.text = t.slice(0, p.k) + t.slice(p.closed ? p.e1 + 1 : p.e1); this.selStart = this.selEnd = p.k; return true; }
+        if (pos === p.e0) { this.selStart = this.selEnd = p.k; return true; }
+        if (p.closed && pos === p.e1 + 1) { this.selStart = this.selEnd = p.e1; return true; }
+      }
       for (const f of fractions(t)) {
         if (pos === f.op || pos === f.r0) { this.selStart = this.selEnd = f.lc; return true; }
         if (pos === f.rc + 1) { this.selStart = this.selEnd = f.rc; return true; }
@@ -1268,13 +1325,13 @@
     /* What the large readout shows: the number being typed, else the running value. */
     readout() {
       if (this.error) return 'Error';
-      if (this.finished && this.result) return formatNumber(this.result.value, this.decimals);
+      if (this.finished && this.result) return formatNumber(this.result.value, this.decimals, this.notation);
       if (!this.text) return '0';
       const tail = /(?:^|[+−×÷(])(−?(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ−?\d*)?)$/.exec(this.text);
       if (tail && !/[A-Za-zπ√∛!²³⁻%]/.test(this.text) && this.selEnd === this.text.length) return tail[1].replace('−', '-');
       const p = this.preview();
       if (p !== null) this.shown = p;
-      return formatNumber(this.shown, this.decimals);
+      return formatNumber(this.shown, this.decimals, this.notation);
     }
     memoryAdd(sign) {
       if (!this.finished) this.equals();
@@ -1286,7 +1343,7 @@
   }
 
   return {
-    Engine, Editor, CalcError, CONSTANTS, MSG, fractions,
+    Engine, Editor, CalcError, CONSTANTS, MSG, fractions, powers, structured,
     parse, formatNumber, molarMass, parseChemical, ATOMIC_MASS,
     stats: { mean, median, quantile, variance, modes, regression, sorted },
     dist: { normcdf, normpdf, invnorm, binompdf, binomcdf, poissonpdf, poissoncdf, combinations, permutations },

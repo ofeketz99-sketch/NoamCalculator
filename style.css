@@ -1089,3 +1089,17 @@ body[data-skin=sage], [data-preview=sage] { --vfd-text: rgba(255, 110, 84, .95);
 .f-title > span { flex: 1; }
 .f-fav { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: #b07a12; font: 20px/28px var(--ui); cursor: pointer; }
 .f-fav:hover { background: rgba(176, 122, 18, .12); }
+
+/* ---------- powers drawn raised, the ×10 of exponent notation, notation switch ---------- */
+.natural sup.pow { display: inline-flex; align-items: center; align-self: flex-start; min-width: .45em; margin: -2px 1px 0 1px; font-size: .62em; line-height: 1.15; vertical-align: baseline; }
+.natural .nat-row { align-items: flex-end; }
+.natural .nat-row > .frac { align-self: center; }
+.natural sup.pow:not(:has(.ch)) { min-width: 12px; min-height: 15px; outline: 1.5px dashed var(--vfd-edge); outline-offset: -1px; }
+.digits .x10 { align-self: flex-end; margin: 0 2px 0 8px; padding-bottom: calc(var(--h) * .06); font: calc(var(--h) * .34) / 1 var(--dots); color: var(--vfd); text-shadow: var(--vfd-shadow); }
+.digits .exp { margin-left: 2px; }
+.switch.wider { width: 118px; }
+.switch.wider .switch-labels { font-size: 9px; letter-spacing: .2px; }
+#notation-switch { width: 78px; }
+#notation-switch .switch-labels { font-size: 8.5px; letter-spacing: .2px; }
+/* whatever the system language, calculation and fields run left to right */
+.expr, .screen-field, .natural { direction: ltr; unicode-bidi: isolate; }

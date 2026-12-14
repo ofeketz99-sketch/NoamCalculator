@@ -111,6 +111,7 @@
                   <span id="ann-angle">DEG</span>
                   <span id="ann-fix">FIX</span>
                   <span id="ann-sci">SCI</span>
+                  <span id="ann-not">EXP</span>
                   <button type="button" class="expand" id="expand" title="הגדלת הצג">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>
                   </button>
@@ -130,8 +131,12 @@
               <div class="switch-labels"><span>DEG</span><span>RAD</span></div>
               <div class="switch-slot"><div class="switch-knob"></div></div>
             </div>
-            <div class="switch wide" id="fix-switch" data-values="F,4,2,0" title="ספרות אחרי הנקודה (F = מלא)">
-              <div class="switch-labels"><span>F</span><span>4</span><span>2</span><span>0</span></div>
+            <div class="switch wider" id="fix-switch" data-values="F,6,4,3,2,1,0" title="ספרות אחרי הנקודה (F = מלא). בכתיב מדעי: ספרות אחרי הנקודה של המנטיסה">
+              <div class="switch-labels"><span>F</span><span>6</span><span>4</span><span>3</span><span>2</span><span>1</span><span>0</span></div>
+              <div class="switch-slot"><div class="switch-knob"></div></div>
+            </div>
+            <div class="switch" id="notation-switch" data-values="NORM,SCI,ENG" title="כתיב התוצאה: רגיל, מדעי (5.45×10⁹) או הנדסי (חזקות של 1000). מספר הספרות אחרי הנקודה נקבע במתג F 4 2 0">
+              <div class="switch-labels"><span>NORM</span><span>SCI</span><span>ENG</span></div>
               <div class="switch-slot"><div class="switch-knob"></div></div>
             </div>
             <div class="switch" id="note-switch" data-values="off,on" title="מחברת">

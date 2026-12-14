@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const { Engine, Editor, formatNumber, CONSTANTS, CalcError, fractions } = Noam;
+  const { Engine, Editor, formatNumber, CONSTANTS, CalcError, fractions, powers, structured } = Noam;
   const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST } = NoamFormulas;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,6 +23,7 @@
     engine.angle = saved.angle === 'RAD' ? 'RAD' : 'DEG';
     engine.ans = Number(saved.ans) || 0;
     editor.decimals = saved.decimals || 'F';
+    if (['NORM', 'SCI', 'ENG'].includes(saved.notation)) editor.notation = saved.notation;
     editor.memory = Number(saved.memory) || 0;
     editor.history = Array.isArray(saved.history) ? saved.history : [];
     (saved.vars || []).forEach(([k, v]) => engine.vars.set(k, Number(v)));
@@ -43,7 +44,7 @@
   function save() {
     try {
       localStorage.setItem(STORE, JSON.stringify({
-        angle: engine.angle, ans: engine.ans, decimals: editor.decimals, memory: editor.memory,
+        angle: engine.angle, ans: engine.ans, decimals: editor.decimals, notation: editor.notation, memory: editor.memory,
         history: editor.history.slice(0, 80), vars: [...engine.vars],
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
         sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk,
@@ -87,8 +88,8 @@
     if (/^-?\d+(\.\d*)?$/.test(mant)) mant = groupThousands(mant);
     const main = toCells(mant), small = exp ? toCells(exp) : [];
     digits.innerHTML = main.map(c => cellSVG(c.ch, c.mark)).join('') +
-      (small.length ? `<span class="exp">${small.map(c => cellSVG(c.ch, c.mark)).join('')}</span>` : '');
-    digitUnits = main.length + small.length * 0.46 + (small.length ? 0.2 : 0);
+      (small.length ? `<span class="x10">×10</span><span class="exp">${small.map(c => cellSVG(c.ch, c.mark)).join('')}</span>` : '');
+    digitUnits = main.length + small.length * 0.46 + (small.length ? 0.9 : 0);
     fitDigits();
     digits.setAttribute('aria-label', text.replace('ᴇ', 'E'));
     if (typeof scheduleFit === 'function') scheduleFit();
@@ -186,8 +187,11 @@
     $('ann-fix').textContent = editor.decimals === 'F' ? 'FIX' : `FIX ${editor.decimals}`;
     $('ann-fix').classList.toggle('on', editor.decimals !== 'F');
     $('ann-sci').classList.toggle('on', ui.sci);
+    $('ann-not').textContent = editor.notation === 'ENG' ? 'ENG' : 'EXP';   // SCI is already the function unit's mark
+    $('ann-not').classList.toggle('on', editor.notation !== 'NORM');
     renderSwitch($('angle-switch'), engine.angle);
     renderSwitch($('fix-switch'), editor.decimals);
+    renderSwitch($('notation-switch'), editor.notation);
     renderSwitch($('note-switch'), ui.notes ? 'on' : 'off');
     renderHint();
     renderTape();
@@ -200,10 +204,11 @@
      every (a)⁄(b) as a numerator over a bar over a denominator. Each character carries its
      index, so the caret and clicks map straight back to the text. */
   function renderNatural() {
-    const text = editor.text, list = fractions(text);
-    exprLine.classList.toggle('stacked', list.length > 0);
-    if (!list.length) { natural.innerHTML = ''; return; }
-    const byStart = new Map(list.map(f => [f.l0, f]));
+    const text = editor.text, on = structured(text);
+    exprLine.classList.toggle('stacked', on);
+    if (!on) { natural.innerHTML = ''; return; }
+    const byStart = new Map(fractions(text).map(f => [f.l0, f]));
+    const byCaret = new Map(powers(text).map(p => [p.k, p]));
     const a = Math.min(editor.selStart, editor.selEnd), b = Math.max(editor.selStart, editor.selEnd);
     const anc = i => `<i class="anc" data-i="${i}"></i>`;
     const range = (from, to) => {
@@ -213,6 +218,10 @@
         if (f && f.rc < to) {
           html += `<span class="frac">${anc(f.l0)}<span class="num">${anc(f.l0 + 1)}${range(f.l0 + 1, f.lc)}${anc(f.lc)}</span><span class="bar"></span><span class="den">${anc(f.r0 + 1)}${range(f.r0 + 1, f.rc)}${anc(f.rc)}</span></span>`;
           i = f.rc + 1;
+        } else if (byCaret.has(i) && byCaret.get(i).e1 <= to) {
+          const p = byCaret.get(i);
+          html += `${anc(p.k)}<sup class="pow">${anc(p.e0)}${range(p.e0, p.e1)}${anc(p.e1)}</sup>`;
+          i = p.paren && p.closed ? p.e1 + 1 : p.e1;
         } else {
           html += `<span class="ch${i >= a && i < b ? ' sel' : ''}" data-i="${i}">${esc(text[i])}</span>`;
           i++;
@@ -231,7 +240,7 @@
     caret.hidden = !el || document.activeElement !== exprInput || editor.selStart !== editor.selEnd;
     if (!el) return;
     const box = natural.getBoundingClientRect(), r = el.getBoundingClientRect();
-    const part = el.closest('.num, .den');
+    const part = el.closest('.num, .den, .pow');
     const ref = part ? part.getBoundingClientRect() : natural.querySelector('.nat-row').getBoundingClientRect();
     const x = r.left - box.left + natural.scrollLeft;
     caret.style.left = x + 'px';
@@ -244,7 +253,7 @@
   natural.addEventListener('mousedown', e => {
     e.preventDefault();
     let pos = editor.text.length;
-    const ch = e.target.closest('.ch'), part = e.target.closest('.num, .den');
+    const ch = e.target.closest('.ch'), part = e.target.closest('.num, .den, .pow');
     if (ch) {
       const r = ch.getBoundingClientRect(), i = Number(ch.dataset.i);
       pos = e.clientX > r.left + r.width / 2 ? i + 1 : i;
@@ -381,8 +390,7 @@
   /* ---------- keyboard ---------- */
   const keyButton = (ins, cmd) => document.querySelector(ins !== undefined ? `.key[data-ins="${CSS.escape(ins)}"]` : `.key[data-cmd="${cmd}"]`);
   function keyAction(e, target) {
-    let ch = e.key;
-    if (/[֐-׿]/.test(ch) && /^Key[A-Z]$/.test(e.code)) ch = e.code[3].toLowerCase();
+    let ch = usKey(e);
     const run = (fn, btn) => () => { fn(); pressFlash(btn); };
     switch (ch) {
       case 'Enter': return run(equals, keyButton(undefined, 'equals'));
@@ -404,6 +412,24 @@
     if (ch === '%' || ch === '!') return run(() => insert(ch, 'post'), keyButton(ch));
     if (ch === ' ') return () => {};
     return () => insert(ch, 'value');
+  }
+  /* The calculator reads the keyboard as a US English one, whatever layout Windows has on:
+     on the Hebrew layout the bracket keys are mirrored and letters come out in Hebrew, which
+     broke brackets and names. The physical key (e.code) decides; the number pad keeps its own. */
+  const US_KEYS = {
+    Digit1: '1!', Digit2: '2@', Digit3: '3#', Digit4: '4$', Digit5: '5%', Digit6: '6^', Digit7: '7&', Digit8: '8*', Digit9: '9(', Digit0: '0)',
+    Minus: '-_', Equal: '=+', BracketLeft: '[{', BracketRight: ']}', Backslash: '\\|', Semicolon: ';:', Quote: '\'"',
+    Comma: ',<', Period: '.>', Slash: '/?', Backquote: '`~', IntlBackslash: '\\|'
+  };
+  function usKey(e) {
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return e.key;
+    if (e.code === 'NumpadDecimal') return '.';
+    if (/^Key[A-Z]$/.test(e.code)) {
+      const upper = e.shiftKey !== (e.getModifierState && e.getModifierState('CapsLock'));
+      return upper ? e.code[3] : e.code[3].toLowerCase();
+    }
+    const pair = US_KEYS[e.code];
+    return pair ? pair[e.shiftKey ? 1 : 0] : e.key;
   }
   function keyStep(key) {
     if (/^\d$|^\.$/.test(key)) return ['הקלדת מספר', 'digit'];
@@ -450,7 +476,14 @@
     if (e.key === 'Escape' && escapeFrom(t)) { e.preventDefault(); return; }
     if ((t === tapeButton || formulaBook.contains(t) || t.dataset?.cmd === 'formulas') && (t.tagName === 'BUTTON' || t.type === 'radio') && ['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     if (t.classList && t.classList.contains('screen-field')) {
-      if (e.key === 'Enter') { e.preventDefault(); nextField(t); }
+      if (e.key === 'Enter') { e.preventDefault(); nextField(t); return; }
+      // the fields take English too: an expression or a name, never Hebrew
+      const ch = usKey(e);
+      if (ch.length === 1 && ch !== e.key && !t.readOnly) {
+        e.preventDefault();
+        t.setRangeText(ch, t.selectionStart, t.selectionEnd, 'end');
+        t.dispatchEvent(new Event('input', { bubbles: true }));
+      }
       return;
     }
     if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && t !== exprInput) return;
@@ -465,7 +498,7 @@
     if (e.altKey) return;
     // Inside fractions the arrows step over the hidden brackets, and up and down move between
     // numerator and denominator; elsewhere the field moves the caret itself.
-    if (t === exprInput && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && fractions(editor.text).length) {
+    if (t === exprInput && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && structured(editor.text)) {
       e.preventDefault(); syncCaret();
       editor.moveCaret(e.key === 'ArrowLeft' ? -1 : 1);
       render(); return;
@@ -479,7 +512,7 @@
     if (!action) return;
     e.preventDefault();
     syncCaret();
-    const step = keyStep(e.key);
+    const step = keyStep(usKey(e));
     editor.track(step[0], action, step[1]);
     save();
     render();
@@ -497,7 +530,7 @@
   document.addEventListener('selectionchange', () => {
     if (document.activeElement !== exprInput) return;
     let { selectionStart: a, selectionEnd: b } = exprInput;
-    if (a === b && fractions(editor.text).length) {
+    if (a === b && structured(editor.text)) {
       const p = editor.snapCaret(a, a < editor.selEnd ? -1 : 1);
       if (p !== a) { a = b = p; exprInput.setSelectionRange(p, p); }
     }
@@ -507,7 +540,7 @@
   });
   function copyResult() {
     if (editor.error) return;
-    const text = formatNumber(editor.value(), editor.decimals);
+    const text = formatNumber(editor.value(), editor.decimals, editor.notation).replace('ᴇ', 'E');
     if (window.desktop) window.desktop.copyResult(text);
     else if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
     flash(`הועתק: ${text}`);
@@ -539,6 +572,7 @@
   }
   bindSwitch($('angle-switch'), () => engine.angle, v => { engine.angle = v; });
   bindSwitch($('fix-switch'), () => editor.decimals, v => { editor.decimals = v; });
+  bindSwitch($('notation-switch'), () => editor.notation, v => { editor.notation = v; });
   bindSwitch($('note-switch'), () => (ui.notes ? 'on' : 'off'), v => setNotes(v === 'on'));
   function setSkin(skin) {
     ui.skin = SKINS.includes(skin) ? skin : 'ivory';
