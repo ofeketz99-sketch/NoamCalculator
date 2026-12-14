@@ -1261,3 +1261,14 @@ body[data-skin=mocha] .term-keys::before, body[data-skin=sage] .term-keys::befor
 .t-key[data-tk=up], .t-key[data-tk=down] { font-size: 13px; }
 .t-key.t-back { font-size: 12.5px; letter-spacing: 1.2px; }
 .t-key.t-enter { font-size: 15px; letter-spacing: 1.5px; }
+
+/* ---------- variables: a page of the formula computer ---------- */
+.t-vars-page { padding: 2px 4px 0; }
+.t-vars-page .var-row { grid-template-columns: minmax(70px, auto) minmax(0, 1fr) auto; gap: 12px; padding: 5px 0; border-bottom: 1px dashed var(--vfd-line); }
+.t-vars-page .var-row .name { font-size: 20px; }
+.t-vars-page .var-row .actions { gap: 0; }
+.t-vars-page .screen-field { height: 30px; font-size: 17px; }
+.t-section { margin: 14px 0 6px; padding-bottom: 3px; font-size: 14px; color: var(--vfd-soft); border-bottom: 1px solid var(--vfd-line); }
+.t-vars-page .var-add { grid-template-columns: 130px minmax(0, 1fr) auto; margin-top: 8px; }
+.t-vars-page .t-note { margin-top: 10px; }
+.t-vars-page .ltr { direction: ltr; unicode-bidi: isolate; }

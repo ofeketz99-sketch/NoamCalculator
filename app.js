@@ -318,7 +318,8 @@
     const run = editor.equals();
     if (run) {
       ui.historyIndex = -1;
-      if (ui.panel === 'vars' || ui.panel === 'history') renderPanel();
+      if (ui.panel === 'history') renderPanel();
+      if (ui.book && term.view === 'vars') renderVars();
     }
   }
   function command(cmd) {
@@ -335,7 +336,7 @@
       case 'left': editor.moveCaret(-1); break;
       case 'right': editor.moveCaret(1); break;
       case 'sci': setSci(!ui.sci); break;
-      case 'vars': togglePanel('vars'); break;
+      case 'vars': toggleVars(); break;
       case 'formulas': setBook(!ui.book); break;
       case 'frac': editor.fraction(); break;
       case 'undo': undo(); break;
@@ -1222,7 +1223,7 @@
           { clipPath: 'inset(0 0 0 0)', filter: 'brightness(1)' }
         ], { duration: 420, delay: 240, easing: 'ease-out', fill: 'backwards' });
       }
-    } else if (formulaBook.contains(document.activeElement)) { document.activeElement.blur(); focusExpr(); }
+    } else { varsTurnedOn = false; if (formulaBook.contains(document.activeElement)) { document.activeElement.blur(); focusExpr(); } }
     startMotion({ key: 'book', opening: on });
   }
   $('book-close').addEventListener('click', () => setBook(false));
@@ -1323,7 +1324,7 @@
   }
   $('panel-close').addEventListener('click', closePanel);
   panel.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => openPanel(b.dataset.tab)));
-  $('expand').addEventListener('click', e => { e.stopPropagation(); if (ui.panel) closePanel(); else openPanel('vars'); });
+  $('expand').addEventListener('click', e => { e.stopPropagation(); if (ui.panel) closePanel(); else openPanel('history'); });
   // A click on the display is a click to type: it puts the caret in the line. The expanded
   // display opens only from its own button.
   $('readout').addEventListener('click', e => {
@@ -1333,8 +1334,7 @@
 
   function renderPanel() {
     panel.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === ui.panel));
-    if (ui.panel === 'vars') renderVars();
-    else if (ui.panel === 'history') renderHistory();
+    if (ui.panel === 'history') renderHistory();
     else if (ui.panel === 'actions') renderActions();
   }
   /* the log of actions: newest first, each one a place to go back to */
@@ -1360,16 +1360,18 @@
   }
   const fmt = v => formatNumber(v);
 
-  /* variables */
+  /* variables: a page of the formula computer, as the pocket computers kept them */
   function renderVars() {
+    if (!ui.book || term.view !== 'vars') return;
+    setBar('ספר נוסחאות <b>›</b> משתנים', `${engine.vars.size + engine.funcs.size}`);
     const vars = [...engine.vars].map(([name, value]) => `
       <div class="var-row">
         <div class="name">${esc(name)}</div>
         <input class="screen-field" data-var="${esc(name)}" value="${esc(fmt(value))}" title="אפשר להזין מספר או ביטוי">
         <div class="actions">
-          <button class="pbtn" data-act="use" data-name="${esc(name)}" title="הכנסת ${esc(name)} לשורת החישוב">הכנסה</button>
-          <button class="pbtn" data-act="store" data-name="${esc(name)}" title="שמירת התוצאה האחרונה (${esc(fmt(engine.ans))}) ב־${esc(name)}"><span dir="ltr">← Ans</span></button>
-          <button class="pbtn" data-act="del" data-name="${esc(name)}" title="מחיקה">×</button>
+          <button class="t-act" data-act="use" data-name="${esc(name)}" title="הכנסת ${esc(name)} לשורת החישוב">[הכנסה]</button>
+          <button class="t-act" data-act="store" data-name="${esc(name)}" title="שמירת התוצאה האחרונה (${esc(fmt(engine.ans))}) ב־${esc(name)}">[<span dir="ltr">←Ans</span>]</button>
+          <button class="t-act" data-act="del" data-name="${esc(name)}" title="מחיקה">[×]</button>
         </div>
       </div>`).join('');
     const funcs = [...engine.funcs].map(([name, f]) => `
@@ -1377,20 +1379,38 @@
         <div class="name">${esc(name)}(${esc(f.params.join(','))})</div>
         <input class="screen-field" data-func="${esc(name)}" value="${esc(f.source)}">
         <div class="actions">
-          <button class="pbtn" data-act="use" data-name="${esc(name)}(" title="הכנסה לשורת החישוב">הכנסה</button>
-          <button class="pbtn" data-act="delf" data-name="${esc(name)}" title="מחיקה">×</button>
+          <button class="t-act" data-act="use" data-name="${esc(name)}(" title="הכנסה לשורת החישוב">[הכנסה]</button>
+          <button class="t-act" data-act="delf" data-name="${esc(name)}" title="מחיקה">[×]</button>
         </div>
       </div>`).join('');
-    panelBody.innerHTML = `
-      ${vars || '<div class="muted">אין משתנים.</div>'}
-      ${funcs ? `<div class="section-title">פונקציות</div>${funcs}` : ''}
-      <div class="section-title">משתנה או פונקציה חדשים: שם, ואז ערך או ביטוי</div>
+    bookDetail.innerHTML = `<div class="t-vars-page">
+      ${vars || '<p class="t-lead">אין משתנים.</p>'}
+      ${funcs ? `<div class="t-section">פונקציות</div>${funcs}` : ''}
+      <div class="t-section">חדש: שם, ואז ערך או ביטוי</div>
       <div class="var-add">
         <input class="screen-field" id="new-name" placeholder="t  /  f(x)" title="שם המשתנה או הפונקציה">
         <input class="screen-field" id="new-value" placeholder="9.8  /  x^2+1" title="ערך, ביטוי או גוף הפונקציה">
-        <button class="pbtn primary" data-act="add">הוספה</button>
+        <button class="t-act" data-act="add">[הוספה]</button>
       </div>
-      <div class="muted" style="margin-top:8px">אפשר גם בשורת החישוב: <span class="ltr">A=5</span> או <span class="ltr">f(x)=x^2</span> ואז Enter.</div>`;
+      <p class="t-note">אפשר גם בשורת החישוב: <span class="ltr">A=5</span> או <span class="ltr">f(x)=x^2</span> ואז =.</p></div>`;
+    renderSoft();
+  }
+  // VAR: the formula computer comes on at its variables; pressed again, it goes back to where it was.
+  let varsTurnedOn = false;
+  function openVars() {
+    ui.formula = null; ui.entry = null;
+    term.view = 'vars';
+    renderFormulas(); redraw();
+    bookDetail.scrollTop = 0;
+  }
+  function toggleVars() {
+    if (ui.book && term.view === 'vars') {
+      if (varsTurnedOn) { varsTurnedOn = false; setBook(false); focusExpr(); } else goMenu();
+      return;
+    }
+    varsTurnedOn = !ui.book;
+    if (!ui.book) setBook(true);
+    openVars();
   }
   function addVariable() {
     const name = $('new-name').value.trim().replace(/\s/g, '');
@@ -1564,6 +1584,7 @@
     else if (ui.entry) term.view = 'entry';
     else if (term.view === 'form' || term.view === 'entry') term.view = 'list';
     $('t-search').hidden = !(term.view === 'list' && term.src === 'search');
+    if (term.view === 'vars') { renderVars(); return; }
     if (term.view === 'menu') renderMenu();
     else if (term.view === 'list') renderList();
     else if (term.view === 'form') renderFormulaForm(ui.formula);
@@ -1634,8 +1655,8 @@
     if (term.view === 'list') $('t-pos').textContent = `${term.sel + 1}/${term.items.length}`;
   }
   function moveSel(to) {
-    if (term.view === 'form') {
-      const fields = [...bookDetail.querySelectorAll('.t-in:not([readonly])')];
+    if (term.view === 'form' || term.view === 'vars') {
+      const fields = [...bookDetail.querySelectorAll(term.view === 'vars' ? '.screen-field' : '.t-in:not([readonly])')];
       if (!fields.length) return;
       const k = fields.indexOf(document.activeElement);
       const next = to === 'first' ? 0 : to === 'last' ? fields.length - 1 : k < 0 ? 0 : Math.max(0, Math.min(fields.length - 1, k + to));
@@ -1678,6 +1699,7 @@
   }
   // One step back: a page to its list, a list to the menu, the menu switches the computer off.
   function termBack() {
+    if (term.view === 'vars') { varsTurnedOn = false; goMenu(); return; }
     if (term.view === 'form' || term.view === 'entry') {
       ui.formula = null; ui.entry = null; term.view = 'list';
       renderFormulas(); redraw(); markSel(true);
@@ -1712,9 +1734,10 @@
       const filled = Object.values(formState(ui.formula).values).some(v => String(v ?? '').trim());
       return ['חיפוש', ui.favs.includes(f.name) ? '★ מסומן' : '☆ סימנייה', r.some(x => x.value !== undefined) ? 'לחישוב' : '', r.length ? 'למחברת' : '', filled ? 'ניקוי' : 'תפריט'];
     }
-    if (term.view === 'entry') return ['חיפוש', 'סימניות', pendingField() ? 'לנוסחה' : 'לחישוב', '', 'תפריט'];
-    if (term.view === 'list') return ['חיפוש', 'סימניות', 'אחרונות', '', 'תפריט'];
-    return ['חיפוש', 'סימניות', 'אחרונות', '', ''];
+    if (term.view === 'entry') return ['חיפוש', 'סימניות', pendingField() ? 'לנוסחה' : 'לחישוב', 'משתנים', 'תפריט'];
+    if (term.view === 'vars') return ['חיפוש', 'סימניות', 'חדש', 'שמירת Ans', 'תפריט'];
+    if (term.view === 'list') return ['חיפוש', 'סימניות', 'אחרונות', 'משתנים', 'תפריט'];
+    return ['חיפוש', 'סימניות', 'אחרונות', 'משתנים', ''];
   }
   function goMenu() {
     ui.formula = null; ui.entry = null; ui.formulaQuery = '';
@@ -1749,6 +1772,17 @@
       return;
     }
     if (term.view === 'entry' && n === 3) { bookDetail.querySelector('[data-insert]')?.click(); return; }
+    if (term.view === 'vars') {
+      if (n === 2) openList('favs');
+      if (n === 3) $('new-name')?.focus();
+      // the last result, kept under the first free letter
+      if (n === 4) {
+        const name = 'ABCDEFGHJKLMNPQRSTUVWZ'.split('').find(c => !engine.vars.has(c)) || 'R';
+        engine.vars.set(name, engine.ans); save(); renderVars(); render(); flash(`${name} = ${fmt(engine.ans)}`);
+      }
+      return;
+    }
+    if (n === 4) { varsTurnedOn = false; openVars(); return; }
     if (n === 2) openList('favs');
     if (n === 3) openList('recent');
   }
@@ -1758,9 +1792,10 @@
     else if (k === 'back') { if (term.view !== 'menu') termBack(); }
     else if (k === 'up' || k === 'down') moveSel(k === 'up' ? -1 : 1);
     else if (k === 'enter') {
-      if (term.view === 'form') {
+      if (term.view === 'form' || term.view === 'vars') {
         const field = activeField();
-        if (field && bookDetail.contains(field)) nextField(field); else moveSel('first');
+        if (field && (field.id === 'new-name' || field.id === 'new-value')) addVariable();
+        else if (field && bookDetail.contains(field)) nextField(field); else moveSel('first');
       } else if (term.view === 'entry') bookDetail.querySelector('[data-insert]')?.click();
       else activateRow(term.sel);
     }
@@ -2074,9 +2109,9 @@
       catch (err) { t.classList.add('bad'); flash(err.message); }
     }
   });
-  panelBody.addEventListener('keydown', e => {
+  formulaBook.addEventListener('keydown', e => {
     if (e.key === 'Enter' && (e.target.id === 'new-name' || e.target.id === 'new-value')) { e.preventDefault(); e.stopPropagation(); addVariable(); }
-  });
+  }, true);
 
   /* ---------- use and age: what a photograph of a real one shows and a drawing leaves out ----------
      No two keys of a used machine are alike: each sits a hair off square in its socket and was
