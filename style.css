@@ -638,199 +638,6 @@ body[data-skin=sage] .main-keys::before, body[data-skin=sage] .sci-bank::before 
 .sci-module .sci-bank { flex: 1; min-height: 0; margin-top: 12px; grid-template-rows: repeat(6, minmax(0, 1fr)); gap: 11px 8px; }
 
 /* ======================================================================
-   The formula book: a printed reference lying open on the desk.
-   Clothbound boards, a wire coil, cream pages set in a book face. One
-   ink for the text and one red for what is chosen, as in a textbook
-   printed in two colours. Equations are typeset: letters in italic,
-   indices lowered, each with its number at the margin.
-   ====================================================================== */
-.formula-book {
-  width: 700px; height: var(--side-h); color: #1f1d1a;
-  --ui: 'Segoe UI', 'Gisha', sans-serif;
-  --serif: 'FrankRuehl', 'David', 'Times New Roman', serif;
-  --book-math: 'Cambria Math', Cambria, 'Times New Roman', serif;
-  --page: #f6f1e5; --ink: #1f1d1a; --ink-soft: #6b6255; --line: #d6ccb8; --rule: #b3a78f; --pen: #9a2f1f;
-  --cover: #263548; --cover-lo: #141c27;
-  font: 15px/1.45 var(--serif); font-synthesis: none;
-}
-body[data-skin=espresso] .formula-book { --cover: #4a2a22; --cover-lo: #2a1712; }
-body[data-skin=sage] .formula-book { --cover: #2c5048; --cover-lo: #17302a; }
-body[data-skin=mocha] .formula-book { --cover: #6a5038; --cover-lo: #3b2b1d; }
-
-/* boards covered in book cloth: the linen photograph dyed by the cover colour */
-.book-cover { position: relative; height: 100%; padding: 12px; border-radius: 9px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, 0) 30%, rgba(0, 0, 0, .22)),
-    url('textures/desk-linen.webp') 0 0 / 260px, var(--cover);
-  background-blend-mode: normal, multiply, normal;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), inset 0 -2px 3px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .14),
-    0 1px 0 rgba(0, 0, 0, .5), 0 3px 3px rgba(var(--shadow-rgb), .45), 0 18px 32px -6px rgba(var(--shadow-rgb), calc(.6 * var(--shadow-k))); }
-.book-close { position: absolute; z-index: 3; top: 4px; left: 4px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
-  border: 0; border-radius: 50%; cursor: pointer; color: #f4efe6;
-  background: radial-gradient(circle at 40% 30%, rgba(255, 255, 255, .25), transparent 60%), var(--cover-lo);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 1px 2px rgba(0, 0, 0, .55); }
-.book-close svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.book-close:hover { background: radial-gradient(circle at 40% 30%, #d4604a, #9b2c1e); }
-
-.book-spread { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); height: 100%;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
-.book-page { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 20px 12px; overflow: hidden;
-  background: var(--paper-tex), var(--page); }
-/* punched holes along the coil, and the page curving down into it */
-.book-index { border-radius: 0 4px 4px 0; padding-left: 24px;
-  background: radial-gradient(circle at 7px 50%, #3a332b 0 3.2px, rgba(0, 0, 0, .25) 3.8px, transparent 4.4px) left top / 14px 22px repeat-y,
-    linear-gradient(90deg, rgba(60, 50, 35, .18), transparent 9%), var(--paper-tex), var(--page); }
-.book-detail { border-radius: 4px 0 0 4px; padding-right: 24px;
-  background: radial-gradient(circle at 7px 50%, #3a332b 0 3.2px, rgba(0, 0, 0, .25) 3.8px, transparent 4.4px) right top / 14px 22px repeat-y,
-    linear-gradient(270deg, rgba(60, 50, 35, .18), transparent 9%), var(--paper-tex), var(--page); }
-.book-coil { position: relative; z-index: 2; margin: 0 -9px;
-  background:
-    radial-gradient(ellipse 50% 32% at 50% 50%, transparent 0 62%, #f3f3f0 66%, #9c9c98 76%, #555 86%, transparent 92%) center top / 100% 22px repeat-y;
-  filter: drop-shadow(0 2px 1px rgba(0, 0, 0, .45)); }
-
-/* the running head: title and chapter over a hairline, as at the top of a printed page */
-.book-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex: none; margin-bottom: 10px; padding-bottom: 5px;
-  border-bottom: 1px solid var(--rule); }
-.book-title { font: 17px/1.2 var(--serif); letter-spacing: .02em; color: var(--ink); }
-.book-count, .book-chapter { font: italic 13.5px/1.2 var(--serif); color: var(--ink-soft); }
-
-/* the search: a line to write on */
-.formula-book .f-search { position: relative; flex: none; display: block; margin: 0 0 8px; }
-.formula-book .f-search svg { position: absolute; right: 2px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); fill: none; stroke: var(--ink-soft); stroke-width: 1.5; stroke-linecap: round; pointer-events: none; }
-.formula-book .f-search input { width: 100%; height: 30px; padding: 0 24px 0 4px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; outline: 0;
-  background: transparent; font: 15px var(--serif); color: var(--ink); direction: rtl; text-align: right; }
-.formula-book .f-search input::placeholder { color: #9a917f; font-style: italic; }
-.formula-book .f-search input:focus { border-bottom-color: var(--pen); box-shadow: 0 1px 0 var(--pen); }
-.formula-book .f-search input::-webkit-search-cancel-button { filter: grayscale(1); }
-
-/* the chapters: a line of contents, numbered */
-.book-tabs { display: flex; flex-wrap: wrap; gap: 1px 13px; flex: none; margin: 2px 0 8px; }
-.book-tabs button { all: unset; cursor: pointer; padding: 1px 0 2px; font: 14px/1.35 var(--serif); color: var(--ink-soft); border-bottom: 1.5px solid transparent; }
-.book-tabs button .tab-n { margin-left: 4px; font-size: 11.5px; color: var(--pen); font-variant-numeric: oldstyle-nums; }
-.book-tabs button:hover { color: var(--ink); }
-.book-tabs button.active { color: var(--ink); border-bottom-color: var(--pen); }
-.book-tabs button:focus-visible { outline: 1px dotted var(--pen); outline-offset: 2px; }
-
-/* the index */
-.formula-book .f-list { flex: 1; min-height: 0; overflow: auto; margin: 0 -6px; padding: 4px 6px 0; list-style: none;
-  border-top: 1px solid var(--rule); scrollbar-width: thin; scrollbar-color: #c6bba6 transparent; }
-.formula-book .f-list li { border: 0; }
-.formula-book .f-list li button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 5px 6px 6px; cursor: pointer; }
-.formula-book .f-list li button:hover { background: rgba(120, 95, 50, .07); }
-.formula-book .f-list li button:focus-visible { outline: 1px dotted var(--pen); outline-offset: -2px; }
-.formula-book .f-list li button.selected { box-shadow: inset -2px 0 0 var(--pen); background: rgba(154, 47, 31, .05); }
-.formula-book .f-list li button.selected .toc-name { color: var(--pen); }
-.toc-line { display: flex; align-items: baseline; gap: 8px; }
-.toc-no { flex: none; min-width: 30px; font: 12.5px/1 var(--serif); color: var(--pen); font-variant-numeric: tabular-nums; }
-.toc-name { flex: 1; min-width: 0; font: 16px/1.3 var(--serif); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toc-name mark { padding: 0; color: inherit; background: rgba(240, 196, 70, .5); }
-.toc-sym { flex: none; font: 16px/1 var(--book-math); color: var(--ink); }
-.toc-sym.fn { font-style: normal; font-size: 14px; }
-.toc-tag { flex: none; font: italic 12px/1 var(--serif); color: var(--ink-soft); }
-.toc-eq { display: block; margin-top: 1px; padding-right: 38px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
-  font: 14px/1.4 var(--book-math); color: var(--ink-soft); unicode-bidi: isolate; }
-.toc-empty { padding: 16px 6px; font-style: italic; color: var(--ink-soft); }
-
-/* typeset mathematics */
-.formula-book sup, .formula-book sub { font-size: .66em; line-height: 0; }
-.formula-book sub { vertical-align: -.28em; }
-.formula-book sup { vertical-align: .5em; }
-.formula-book .fn { font-style: normal; }
-
-/* the facing page */
-.book-detail-body { flex: 1; min-height: 0; overflow: auto; padding: 0 2px 6px; scrollbar-width: thin; scrollbar-color: #c6bba6 transparent; }
-
-/* bookmarks and recent: two lines of names */
-.book-quick { flex: none; display: flex; flex-direction: column; gap: 3px; margin: -4px 0 12px; padding: 0 0 8px; border-bottom: 1px solid var(--line); }
-.q-row { display: flex; align-items: baseline; gap: 8px; }
-.q-label { flex: none; width: 50px; font: italic 12.5px/18px var(--serif); color: var(--ink-soft); }
-/* names run on as a line of text, wrapping like one; three lines show, the rest scroll */
-.q-chips { flex: 1; min-width: 0; max-height: 57px; overflow-y: auto; font: 14px/19px var(--serif); }
-.q-chips::-webkit-scrollbar { width: 3px; }
-.q-chips::-webkit-scrollbar-thumb { background: #cbbfa8; border-radius: 2px; }
-.q-chip { all: unset; display: inline-block; max-width: 180px; vertical-align: top; cursor: pointer; font: 14px/19px var(--serif); color: var(--ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.q-chip:not(:last-child)::after { content: '·'; display: inline-block; width: 15px; text-align: center; color: var(--rule); text-decoration: none; }
-.q-chip:not(:last-child) { padding-left: 0; }
-.q-chip:hover { color: var(--pen); text-decoration: underline; text-underline-offset: 3px; }
-.q-chip:focus-visible { outline: 1px dotted var(--pen); }
-.q-chip.on { color: var(--pen); }
-.q-empty { font: italic 13px/19px var(--serif); color: #9a917f; }
-
-/* a chapter's first page */
-.chapter-opening { padding: 56px 16px 0; text-align: center; }
-.chapter-no { font: italic 15px/1.2 var(--serif); letter-spacing: .04em; color: var(--pen); }
-.chapter-opening h2 { margin: 6px 0 0; font: 36px/1.15 var(--serif); color: var(--ink); }
-.chapter-rule { width: 64px; height: 0; margin: 16px auto 12px; border-top: 3px double var(--rule); }
-.chapter-count { margin: 0; font-style: italic; color: var(--ink-soft); }
-.chapter-hint { max-width: 250px; margin: 22px auto 0; font-size: 14px; line-height: 1.55; color: var(--ink-soft); }
-
-/* a formula */
-.formula-book .f-title { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; font: 23px/1.25 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
-.f-title > span:not(.f-no) { flex: 1; }
-.f-no { flex: none; font: 14px/1 var(--serif); color: var(--pen); }
-.f-fav { flex: none; align-self: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: #a8781a; font: 19px/26px var(--ui); cursor: pointer; }
-.f-fav:hover { background: rgba(168, 120, 26, .12); }
-.formula-book .f-eq { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; padding: 14px 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
-  text-shadow: none; background: none; }
-.f-eq-body { flex: 1; min-width: 0; text-align: center; overflow-wrap: anywhere; font: 26px/1.5 var(--book-math); color: var(--ink); }
-.f-eq-body i.v { cursor: pointer; border-radius: 3px; transition: color .1s; }
-.f-eq-body i.v:hover { color: var(--pen); background: rgba(154, 47, 31, .07); }
-.f-eq-body i.v.on { color: var(--pen); }
-.f-eqno { flex: none; font: 14px var(--serif); color: var(--ink-soft); }
-.f-how { margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
-
-/* "where:" one line per letter; the unknown's line is in red and takes the answer */
-.f-where { margin: 0 0 4px; font: italic 15px/1.3 var(--serif); color: var(--ink); }
-.f-where span { font-size: 12.5px; color: #9a917f; }
-.f-rows { display: grid; gap: 3px; }
-.f-vars { display: grid; gap: 3px; }
-.formula-book .f-row { display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(110px, 44%); align-items: center; gap: 8px; padding: 2px 0; border: 0; cursor: text; }
-.formula-book .f-vars .f-row { grid-template-columns: minmax(0, 1fr) minmax(110px, 44%); }
-.formula-book .f-row.wide { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-.formula-book .f-row.wide .f-sym { display: none; }
-.f-var { all: unset; display: flex; align-items: baseline; gap: 8px; min-width: 0; cursor: pointer; padding: 2px 0; }
-.f-var:focus-visible { outline: 1px dotted var(--pen); outline-offset: 2px; }
-.f-sym { flex: none; min-width: 26px; font: italic 18px/1 var(--book-math); color: var(--ink); text-align: center; direction: ltr; }
-.f-label { min-width: 0; font-size: 14.5px; line-height: 1.3; color: var(--ink-soft); overflow-wrap: anywhere; }
-.f-var:hover .f-label, .f-var:hover .f-sym { color: var(--pen); }
-.f-row.target .f-sym, .f-row.target .f-label { color: var(--pen); }
-.formula-book .screen-field { width: 100%; min-width: 0; height: 28px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; outline: 0;
-  background: transparent; box-shadow: none; text-shadow: none; font: 17px/1 var(--book-math); color: var(--ink); caret-color: var(--pen); direction: ltr; text-align: left; }
-.formula-book .screen-field::placeholder { color: #a99f8b; font: italic 13px var(--serif); }
-.formula-book .screen-field:focus { border-bottom-color: var(--pen); box-shadow: 0 1px 0 var(--pen); }
-.formula-book .screen-field.bad { border-bottom-color: #c0392b; box-shadow: 0 1px 0 #c0392b; }
-.formula-book .screen-field.answer { border-bottom: 3px double var(--pen); color: var(--pen); cursor: default; }
-.formula-book .screen-field.answer::placeholder { color: var(--pen); font: 17px var(--book-math); }
-
-/* the answer, ruled off below the working */
-.formula-book .f-results { margin: 16px 0 0; padding: 0; border: 0; }
-.formula-book .f-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0 0 6px; padding: 8px 0 6px; border-top: 3px double var(--ink); background: none; box-shadow: none; }
-.f-result-label { font: italic 13.5px/1.3 var(--serif); color: var(--ink-soft); }
-.formula-book .f-result .val { max-width: none; font: 25px/1.3 var(--book-math); color: var(--ink); text-align: left; overflow-wrap: anywhere; text-shadow: none; }
-.formula-book .f-result .acts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
-.f-waiting { margin: 0; padding: 8px 0 0; border-top: 1px solid var(--line); font: italic 14px var(--serif); color: #9a917f; }
-.formula-book .f-error { margin: 0; padding: 8px 0 0; border-top: 1px solid var(--line); font: italic 14px var(--serif); color: var(--pen); background: none; }
-/* actions are words in red ink, not buttons */
-.book-btn { padding: 0; border: 0; border-radius: 0; cursor: pointer; white-space: nowrap; background: none; box-shadow: none;
-  font: 14px/1.4 var(--serif); color: var(--pen); text-decoration: underline; text-decoration-color: rgba(154, 47, 31, .3); text-underline-offset: 3px; }
-.book-btn:hover { text-decoration-color: var(--pen); }
-.book-btn:focus-visible { outline: 1px dotted var(--pen); outline-offset: 2px; }
-.book-btn.primary { padding: 6px 18px; border: 1px solid var(--pen); text-decoration: none; }
-.book-btn.primary:hover { color: var(--page); background: var(--pen); }
-
-/* a constant or a function: a dictionary entry */
-.entry-card { padding-top: 48px; text-align: center; }
-.entry-sym { font: italic 56px/1.1 var(--book-math); color: var(--ink); }
-.entry-title { margin: 10px 0 10px; font: 23px/1.25 var(--serif); color: var(--ink); }
-.entry-value { display: inline-block; margin: 4px 0; padding: 8px 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
-  font: 19px/1.4 var(--book-math); color: var(--ink); background: none; }
-.entry-unit { font-style: italic; color: var(--ink-soft); }
-.entry-actions { margin-top: 20px; }
-.entry-note { min-height: 20px; margin: 12px 0 0; font: italic 14px var(--serif); color: #3f6a32; }
-.entry-note:not(:empty)::before { content: "✓ "; }
-
-/* ======================================================================
    Tooltips: a slip torn from the calculator's own paper roll.
    ====================================================================== */
 .tip { position: fixed; z-index: 1000; left: 0; top: 0; max-width: 280px; padding: 8px 11px 7px; pointer-events: none;
@@ -1218,3 +1025,154 @@ body[data-paper=beige] { --nb-paper: #e9dfc8; --nb-grid: rgba(115, 92, 60, .17);
 .compartment .badge span { letter-spacing: .8px; }
 .compartment .badge i { flex: 1; height: 1px; background: rgba(0, 0, 0, .18); box-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
 .compartment .badge i[hidden] { display: none; }
+
+/* ======================================================================
+   The formula computer: the reference book as a small computer of the
+   same make as the calculators. The same moulded housing and keycaps, a
+   screen of the same tube with a title bar, a menu and lists drawn in its
+   dots, and five soft keys whose meaning is written just above them.
+   ====================================================================== */
+.formula-book { width: 680px; height: var(--side-h); isolation: isolate; }
+.formula-book::after {
+  content: ""; position: absolute; z-index: -3; left: 3%; right: -2%; bottom: -22px; height: 46px; pointer-events: none;
+  background: radial-gradient(ellipse 52% 50% at 54% 38%, rgba(var(--shadow-rgb), calc(.6 * var(--shadow-k))), rgba(var(--shadow-rgb), calc(.22 * var(--shadow-k))) 60%, transparent 100%);
+  filter: blur(10px);
+}
+.formula-book::before {
+  content: ""; position: absolute; z-index: -3; left: 1.5%; right: 1%; bottom: -3px; height: 9px; pointer-events: none; border-radius: 40%;
+  background: rgba(var(--shadow-rgb), calc(.7 * var(--shadow-k))); filter: blur(2.5px);
+}
+.term-case { display: flex; flex-direction: column; height: calc(var(--side-h) - 14px); padding: 12px 18px 18px; border-radius: 16px 16px 9px 9px; }
+
+/* the maker's line across the top, the power light and the OFF key */
+.term-top { display: flex; align-items: center; gap: 14px; height: 24px; margin: 0 4px 8px; }
+.term-name { font: 600 12px/1 Bahnschrift, 'Segoe UI', sans-serif; letter-spacing: 3px; color: var(--label); }
+.term-name b { font-weight: 700; color: var(--label-on); }
+.term-sub { font: 500 9px/1 Bahnschrift, 'Segoe UI', sans-serif; letter-spacing: 2px; color: var(--label); opacity: .8; }
+.term-led { width: 7px; height: 7px; margin-left: auto; margin-right: 64px; border-radius: 50%; background: #6cff7a;
+  box-shadow: 0 0 6px #4cff5e, 0 0 1px #d5ffd8, inset 0 -1px 1px rgba(0, 60, 0, .4); }
+.term-off { position: absolute; top: 11px; right: 20px; height: 22px; padding: 0 10px; border: 0; border-radius: 11px; cursor: pointer;
+  font: 600 10px/22px Bahnschrift, 'Segoe UI', sans-serif; letter-spacing: 1.5px; color: var(--dark-ink);
+  background: linear-gradient(180deg, var(--dark-1), var(--dark-2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 0 0 .5px rgba(0, 0, 0, .5), 0 2px 0 var(--dark-s2), 0 3px 4px rgba(0, 0, 0, .35); }
+.term-off:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 0 0 .5px rgba(0, 0, 0, .5), 0 1px 0 var(--dark-s2); }
+
+/* the screen */
+.term-window { flex: 1; min-height: 0; display: flex; }
+.term-screen { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 10px 14px 8px; outline: 0;
+  font: 17px/1.35 var(--dots); color: var(--vfd); text-shadow: var(--vfd-shadow); }
+.term-screen > * { position: relative; z-index: 1; }
+.t-bar { flex: none; display: flex; justify-content: space-between; gap: 12px; padding: 4px 10px 3px; background: var(--vfd); color: var(--vfd-ink);
+  font: 15px/1.2 var(--dots); text-shadow: none; box-shadow: 0 0 9px var(--vfd-line); white-space: nowrap; overflow: hidden; }
+.t-path b { font-weight: normal; opacity: .55; }
+.t-pos { direction: ltr; }
+.t-search { flex: none; display: flex; align-items: center; gap: 10px; padding: 9px 4px 2px; }
+.t-search[hidden] { display: none; }
+.t-query { flex: 1; min-width: 0; height: 28px; padding: 0 4px; border: 0; border-bottom: 1px dashed var(--vfd-soft); outline: 0; border-radius: 0;
+  background: transparent; color: var(--vfd); caret-color: var(--vfd); font: 18px var(--dots); text-shadow: var(--vfd-shadow); direction: rtl; }
+.t-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 8px -6px 6px 0; padding: 0 0 4px 6px; scrollbar-width: thin; scrollbar-color: var(--vfd-line) transparent; }
+.t-body::-webkit-scrollbar { width: 6px; }
+.t-body::-webkit-scrollbar-thumb { background: var(--vfd-line); }
+/* what the five keys below do, each above its key */
+.t-soft { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding-top: 7px; border-top: 1px dashed var(--vfd-line); }
+.t-soft span { height: 24px; font: 15px/24px var(--dots); text-align: center; white-space: nowrap; overflow: hidden; }
+.t-soft span:not(:empty) { background: var(--vfd-tint); box-shadow: inset 0 0 0 1px var(--vfd-line); }
+
+/* menus and lists: a row per line, the chosen one in reverse */
+.t-lead { margin: 2px 4px 8px; font-size: 14px; color: var(--vfd-soft); }
+.t-list { display: flex; flex-direction: column; }
+.t-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 34px; padding: 5px 10px; cursor: pointer;
+  font: 17px/1.3 var(--dots); color: var(--vfd); text-shadow: var(--vfd-shadow); }
+.t-row:hover { background: var(--vfd-tint); }
+.t-row.sel { background: var(--vfd); color: var(--vfd-ink); text-shadow: none; box-shadow: 0 0 10px var(--vfd-line); }
+.t-row.sel .t-no, .t-row.sel .t-count, .t-row.sel .t-val { color: inherit; }
+.t-row.sel .mv, .t-row.sel .mi { color: inherit; }
+.t-no { flex: none; min-width: 36px; color: var(--vfd-soft); direction: ltr; text-align: right; }
+.t-name { flex: none; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-dots { flex: 1; align-self: flex-end; margin-bottom: 8px; border-bottom: 2px dotted var(--vfd-line); }
+.t-row.sel .t-dots { border-color: rgba(0, 0, 0, .25); }
+.t-count, .t-val { color: var(--vfd-soft); direction: ltr; }
+.t-eq, .t-val { margin-inline-start: auto; font-size: 15px; overflow: hidden; }
+.t-menu .t-row { min-height: 36px; font-size: 18px; }
+.t-row mark { background: var(--vfd-line); color: inherit; }
+.t-empty { margin: 30px 10px; text-align: center; color: var(--vfd-soft); }
+
+/* a formula's page */
+.t-title { display: flex; align-items: baseline; gap: 12px; margin: 2px 4px 4px; font: 19px/1.3 var(--dots); }
+.t-fno { color: var(--vfd-soft); direction: ltr; }
+.t-star { margin-inline-start: auto; }
+.t-formula { display: flex; justify-content: center; padding: 14px 6px 16px; margin: 0 0 10px; overflow-x: auto; font-size: 30px; line-height: 1.15;
+  border-bottom: 1px dashed var(--vfd-line); }
+.t-vars { display: flex; flex-direction: column; gap: 5px; }
+.t-var { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 12px; align-items: center; }
+.t-var.wide { grid-template-columns: 150px minmax(0, 1fr); }
+.t-var .f-var { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 3px 6px; cursor: pointer; color: var(--vfd-soft); font: 16px/1.3 var(--dots); }
+label.t-var .f-var { cursor: default; }
+.t-var .f-var:hover { background: var(--vfd-tint); }
+.t-var.target .f-var { color: var(--vfd); }
+.t-mark { flex: none; width: 12px; }
+.t-sym { flex: none; min-width: 44px; font-size: 20px; color: var(--vfd); }
+.t-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-screen .t-in { width: 100%; box-sizing: border-box; height: 32px; font: 18px var(--dots); direction: ltr; text-align: left; }
+.t-var.target .t-in { border-style: dashed; background: transparent; color: var(--vfd); }
+.t-var.target .t-in::placeholder { color: var(--vfd); opacity: .8; }
+.t-results { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--vfd-line); }
+.t-res { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 3px 0; }
+.t-res-label { font-size: 15px; color: var(--vfd-soft); white-space: nowrap; }
+.t-res-val { display: flex; align-items: center; justify-content: flex-start; font-size: 24px; overflow-x: auto; overflow-y: hidden; white-space: nowrap; }
+.t-acts { display: flex; gap: 2px; }
+.t-act { all: unset; cursor: pointer; padding: 2px 5px; font: 14px/1.3 var(--dots); color: var(--vfd-soft); white-space: nowrap; }
+.t-act:hover, .t-act:focus-visible { background: var(--vfd); color: var(--vfd-ink); text-shadow: none; }
+.t-wait, .t-note { margin: 8px 4px 0; font-size: 14px; color: var(--vfd-soft); }
+.t-error { margin: 8px 4px 0; color: var(--vfd); }
+.t-error::before { content: "? "; }
+
+/* a constant's or a function's page */
+.t-entry { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 34px; text-align: center; }
+.t-big { font-size: 56px; line-height: 1.1; }
+.t-entry .t-title { margin: 0; justify-content: center; }
+.t-value { display: flex; align-items: center; justify-content: center; padding: 8px 18px; font-size: 21px; border-top: 1px dashed var(--vfd-line); border-bottom: 1px dashed var(--vfd-line); }
+.t-entry .t-act { margin-top: 10px; font-size: 17px; padding: 4px 10px; }
+.t-entry .t-note { min-height: 20px; }
+
+/* formulas as the pocket computers drew them, in the tube's dots */
+.term-screen .m { display: inline-flex; align-items: center; white-space: nowrap; vertical-align: middle; }
+.term-screen .mo { margin: 0 .3em; }
+.term-screen .mo.comma { margin: 0 .35em 0 0; }
+.term-screen .mj { width: .1em; }
+.term-screen .m sup { align-self: flex-start; margin: -.42em 0 0 .06em; font-size: .64em; line-height: 1; }
+.term-screen sub { font-size: .62em; line-height: 1; vertical-align: -.25em; margin-left: .04em; }
+.term-screen .mfrac { display: inline-flex; flex-direction: column; align-items: stretch; margin: 0 .16em; font-size: .9em; }
+.term-screen .mnum, .term-screen .mden { display: flex; justify-content: center; padding: 0 .2em; }
+.term-screen .mnum { padding-bottom: .14em; border-bottom: .1em solid currentColor; }
+.term-screen .mden { padding-top: .16em; }
+.term-screen .msqrt { display: inline-flex; align-items: stretch; }
+.term-screen .mrad { align-self: center; margin-right: -.02em; }
+.term-screen .mrb { display: flex; align-items: center; padding: .1em .1em 0 .08em; border-top: .1em solid currentColor; }
+.term-screen .mp.tall { display: inline-block; transform: scaleY(1.9); margin: 0 .06em; }
+.term-screen .mneg { margin-right: .06em; }
+.term-screen .mdeg { align-self: flex-start; font-size: .8em; }
+.term-screen .mv { cursor: pointer; padding: 0 .06em; }
+.term-screen .t-formula .mv:hover { background: var(--vfd-tint); }
+.term-screen .mv.on { background: var(--vfd); color: var(--vfd-ink); text-shadow: none; box-shadow: 0 0 8px var(--vfd-line); }
+
+/* the keys under the screen: the soft keys in a row, then ▲ ▼ and ENTER */
+.term-keys { flex: none; display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding: 0 23px; }
+.t-fkeys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.t-nav { display: grid; grid-template-columns: 52px 52px 128px; gap: 10px; justify-content: start; }
+.t-key { height: 34px; font-size: 13.5px; letter-spacing: .5px; }
+.t-key.t-enter { font-size: 14px; letter-spacing: 1px; }
+/* the chapter menu in two columns, all of it in view */
+.t-menu { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(5, auto); column-gap: 18px; }
+.term-screen .m sup { margin-top: -.3em; }
+.t-formula { padding: 10px 6px 12px; margin-bottom: 8px; font-size: 28px; }
+.t-vars { gap: 3px; }
+.term-screen .t-in { height: 30px; }
+/* the root sign drawn to the height of what is under it, its bar running on from its top */
+.term-screen .msqrt { position: relative; display: inline-flex; align-items: stretch; padding-left: .62em; margin: 0 .06em; }
+.term-screen .msqrt > .mrad { position: absolute; left: 0; top: 0; width: .62em; height: 100%; overflow: visible; }
+.term-screen .mrad polyline { fill: none; stroke: currentColor; stroke-width: 2.2px; vector-effect: non-scaling-stroke; stroke-linejoin: miter; filter: drop-shadow(0 0 2px currentColor); }
+.term-screen .mrb { padding: .3em .12em 0 .1em; border-top: .1em solid currentColor; }
+.t-row:focus, .t-row:focus-visible { outline: none; }
+.t-eq, .t-val { margin-inline-start: 0; margin-right: auto; }
+.t-eq { overflow: visible; padding: .3em 0 .05em; }
