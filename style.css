@@ -1363,3 +1363,14 @@ body[data-skin=mocha] .term-keys::before, body[data-skin=sage] .term-keys::befor
 .stage .key { cursor: pointer; }
 .stage .key:hover::after { filter: brightness(1.05); }
 .stage .key:hover:active::after { filter: brightness(.96); }
+
+/* Playful keys: pressed, a key goes down fast and squashes a hair; let go, it springs
+   back up past where it rests and settles, the way a lively key spring throws it.
+   Under the pointer it rises a touch, eager to be pressed. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage .key { transition: transform .32s cubic-bezier(.3, 2.4, .45, 1); }
+  .stage .key::before { transition: inset .32s cubic-bezier(.3, 2.4, .45, 1), box-shadow .2s ease-out; }
+  .stage .key:hover { transform: translateY(-6.5px); }
+  .stage .key:active, .stage .key.pressed { transform: translateY(0) scale(.965, .94); transition-duration: .045s; transition-timing-function: ease-out; }
+  .stage .key:active::before, .stage .key.pressed::before { transition-duration: .045s; transition-timing-function: ease-out; }
+}

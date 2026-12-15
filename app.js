@@ -732,8 +732,9 @@
   }
   const ease = {
     shove: k => k * (.35 + .65 * k),                 // gathers speed until it hits
-    push: spring(.7, 7.5, 4.5),                      // struck hard: fastest at the blow, runs on 6% and springs back
+    push: spring(.68, 7.5, 4.5),                     // struck hard: fastest at the blow, runs on about 8% and springs back
     settle: spring(.74, 9.5, 0),                     // the desk drawing in after a unit is taken off
+    hop: spring(.42, 12, 0),                         // a unit landing in its place: past it, back, and a little bounce
     pull: k => k * k * k,                            // pulled off, faster and faster
     swing: k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
   };
@@ -790,8 +791,9 @@
     if (opening && outerOpen(changing.key)) {
       const from = start[changing.key] || { ...target[changing.key], y: below, a: 0, o: 1 };
       m.start[changing.key] = from;
-      m.curve = ease.settle;
-      m.dur = 660;
+      m.curve = ease.hop;
+      m.dur = 760;
+      m.land = { key: changing.key, dir: 0 };
       changing.el.inert = true;
     } else if (opening) {
       // Opening: first the slide that ends against the neighbour, then the push.
@@ -804,7 +806,7 @@
         fresh = true;
         const width = changing.el.offsetWidth * s0;
         const edge = dir > 0 ? Math.max(frame.w, touch.x) : Math.min(0, touch.x + width) - width;
-        from = { x: edge + dir * (60 + width * .22), y: touch.y - 6 * s0, s: s0, a: dir * 3, o: 1 };
+        from = { x: edge + dir * (60 + width * .22), y: touch.y - 10 * s0, s: s0, a: dir * 6, o: 1 };
         // Where it strikes its neighbour it is still almost all past the desk's edge: a slide there
         // would happen out of sight. It comes in pushing instead, the blow at once.
         const inView = dir > 0 ? frame.w - touch.x : touch.x + width;
@@ -815,8 +817,9 @@
           // display): the desk opens outward and the unit glides in through the opening edge.
           const grow = Math.abs(to.w - frame.w);
           m.start[changing.key] = { ...target[changing.key], x: target[changing.key].x + dir * Math.max(width * .5, grow * .6), a: 0, o: 1 };
-          m.curve = ease.settle;
-          m.dur = 700;
+          m.curve = ease.hop;
+          m.dur = 780;
+          m.land = { key: changing.key, dir };
           from = null;
         } else if (inView < width * .3) { from = touch; m.blowNow = dir; }
       }
@@ -877,6 +880,12 @@
     stepMotion(m, now);
     paint(now);
     if (m.blowNow) impact(m.blowNow, changing.key, now);
+    // Landing without a blow: it overshoots its place, and where it first gets there it lands with a bump.
+    if (m.land) {
+      let k1 = 1;
+      for (let i = 1; i <= 200; i++) if (m.curve(i / 200) >= 1) { k1 = i / 200; break; }
+      landing(m.land.key, m.land.dir, now + k1 * m.dur);
+    }
     lastTick = performance.now();
     wake();
   }
@@ -930,11 +939,12 @@
     for (const l of m.leaving) {
       const nbStart = m.start[l.nb], nbNow = poses.get(l.nb) || nbStart;
       // a small tug towards the middle as it is taken hold of, then it glides off, gathering speed and easing out of sight
-      const tug = Math.sin(Math.min(1, k / .14) * Math.PI) * 6 * (1 - k);
+      // (a wind-up: it leans back and hops a little, then it is off)
+      const wind = Math.sin(Math.min(1, k / .2) * Math.PI), tug = wind * 14 * (1 - k);
       const out = ease.swing(Math.min(1, k / OUT));
       const x = l.from.x + (nbNow.x - nbStart.x);
-      if (l.drop) poses.set(l.key, { x, y: l.from.y + (nbNow.y - nbStart.y) + l.drop * out - tug, s: l.from.s, a: 0, o: 1 });
-      else poses.set(l.key, { x: x + l.out * out - l.dir * tug, y: l.from.y + (nbNow.y - nbStart.y) - 4 * out, s: l.from.s, a: l.dir * 2 * out, o: 1 });
+      if (l.drop) poses.set(l.key, { x, y: l.from.y + (nbNow.y - nbStart.y) + l.drop * out - tug, s: l.from.s, a: Math.sin(k * 30) * 2.5 * out, o: 1 });
+      else poses.set(l.key, { x: x + l.out * out - l.dir * tug, y: l.from.y + (nbNow.y - nbStart.y) - 6 * wind - 10 * out, s: l.from.s, a: -l.dir * 2.5 * wind + l.dir * 6 * out, o: 1 });
     }
     if (k < 1) return true;
     motion = null;
@@ -943,6 +953,13 @@
   }
 
   function finishMotion(m) {
+    // The desk snaps shut after a unit taken off: what is left on it gives a little jolt.
+    if (m.leaving.length && !calm.matches) {
+      const now = performance.now(), dir = m.leaving[0].dir;
+      for (const u of UNITS) if (u.key === 'machine' || isOpen(u.key)) {
+        shakes.push({ key: u.key, t0: now, dir, amp: 2.5, lift: 1.5, rot: .5, decay: .09, period: .17, squash: .014 });
+      }
+    }
     for (const u of UNITS) {
       if (u.key === 'machine') continue;
       if (!isOpen(u.key) && shown(u)) {
@@ -963,16 +980,10 @@
     const push = -dir;
     for (const u of UNITS) {
       if (!shown(u) || !poses.has(u.key)) continue;
-      if (u.key === source) shakes.push({ key: u.key, t0: now, dir: dir, amp: 3, lift: 0, rot: .35, decay: .07, period: .16, squash: .018 });
-      else shakes.push({ key: u.key, t0: now, dir: push, amp: u.key === 'machine' ? 6 : 4, lift: 2, rot: u.key === 'machine' ? .6 : .4, decay: .1, period: .19, squash: .012 });
+      if (u.key === source) shakes.push({ key: u.key, t0: now, dir: dir, amp: 5, lift: 2, rot: .9, decay: .1, period: .17, squash: .04 });
+      else shakes.push({ key: u.key, t0: now, dir: push, amp: u.key === 'machine' ? 9 : 6, lift: 4, rot: u.key === 'machine' ? 1.1 : .8, decay: .14, period: .2, squash: .03 });
     }
-    for (const key of document.querySelectorAll('.stage .key')) {
-      if (unitOf(source).el.contains(key)) continue;
-      const lift = 1.2 + Math.random() * 2.6;
-      key.animate([
-        { translate: '0 0' }, { translate: `${(push * .8).toFixed(1)}px ${-lift.toFixed(1)}px`, offset: .3 }, { translate: '0 .6px', offset: .6 }, { translate: '0 0' }
-      ], { duration: 240 + Math.random() * 160, delay: Math.random() * 60, easing: 'ease-out', composite: 'add' });
-    }
+    rattle(push, source, 1);
     screen.animate([
       { filter: 'none' }, { filter: 'brightness(1.6)', offset: .08 }, { filter: 'brightness(.55)', offset: .22 },
       { filter: 'brightness(1.2)', offset: .4 }, { filter: 'brightness(.88)', offset: .6 }, { filter: 'none' }
@@ -981,6 +992,31 @@
       { rotate: '0deg' }, { rotate: `${push * 7}deg`, offset: .2 }, { rotate: `${-push * 4}deg`, offset: .45 },
       { rotate: `${push * 1.8}deg`, offset: .7 }, { rotate: '0deg' }
     ], { duration: 1000, easing: 'ease-in-out', composite: 'add' });
+  }
+
+  // Every key jumps in its socket: higher for a harder blow, each a little differently.
+  function rattle(push, source, force, delay = 0) {
+    for (const key of document.querySelectorAll('.stage .key')) {
+      if (source && unitOf(source).el.contains(key)) continue;
+      const lift = force * (2 + Math.random() * 4), turn = (Math.random() - .5) * 8 * force;
+      key.animate([
+        { translate: '0 0', rotate: '0deg' },
+        { translate: `${(push * 1.4 * force).toFixed(1)}px ${(-lift).toFixed(1)}px`, rotate: `${turn.toFixed(1)}deg`, offset: .28 },
+        { translate: '0 1px', rotate: `${(-turn * .4).toFixed(1)}deg`, offset: .55 },
+        { translate: `0 ${(-lift * .25).toFixed(1)}px`, rotate: '0deg', offset: .75 },
+        { translate: '0 0', rotate: '0deg' }
+      ], { duration: 300 + Math.random() * 200, delay: delay + Math.random() * 70, easing: 'ease-out', composite: 'add' });
+    }
+  }
+  /* A unit landing in its place without striking anything: it squashes as it lands and
+     wobbles, and the keys of everything on the desk give a small hop. */
+  function landing(key, dir, at) {
+    for (const u of UNITS) {
+      if (!shown(u) || !poses.has(u.key)) continue;
+      if (u.key === key) shakes.push({ key: u.key, t0: at, dir: dir || 1, amp: dir ? 4 : 0, lift: dir ? 1 : 5, rot: dir ? .8 : .6, decay: .11, period: .18, squash: .045 });
+      else shakes.push({ key: u.key, t0: at, dir: -(dir || 1), amp: dir ? 3 : 1.5, lift: 2, rot: .4, decay: .1, period: .19, squash: .015 });
+    }
+    rattle(-(dir || 0), null, .6, Math.max(0, at - performance.now()));
   }
 
   /* ---------- sound: the keys, and nothing else ---------- */
