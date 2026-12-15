@@ -11,7 +11,7 @@
   const fail = message => { throw new CalcError(message); };
   const MSG = {
     syntax: 'ביטוי לא תקין',
-    incomplete: 'הביטוי לא הושלם',
+    incomplete: 'ביטוי לא שלם',
     paren: 'סוגר מיותר',
     div0: 'חלוקה באפס',
     domain: 'מחוץ לתחום ההגדרה',

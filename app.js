@@ -1351,7 +1351,7 @@
         <button class="pbtn" data-act="a-redo" title="חזרה (Ctrl+Y)" ${editor.redoStack.length ? '' : 'disabled'}>↷ חזרה</button>
         ${editor.actions.length ? '<button class="pbtn" data-act="a-clear">ניקוי היומן</button>' : ''}
       </div>
-      ${rows || '<div class="muted">עוד לא נעשו פעולות. כל הקלדה, חישוב ומחיקה נרשמים כאן, ו־Ctrl+Z מבטל אותם.</div>'}`;
+      ${rows || '<div class="muted">לא נעשו פעולות</div>'}`;
   }
   function parseField(raw) {
     const t = String(raw).trim();
@@ -1367,7 +1367,7 @@
     const vars = [...engine.vars].map(([name, value]) => `
       <div class="var-row">
         <div class="name">${esc(name)}</div>
-        <input class="screen-field" data-var="${esc(name)}" value="${esc(fmt(value))}" title="אפשר להזין מספר או ביטוי">
+        <input class="screen-field" data-var="${esc(name)}" value="${esc(fmt(value))}" title="אפשרות להזנת מספר או ביטוי">
         <div class="actions">
           <button class="t-act" data-act="use" data-name="${esc(name)}" title="הכנסת ${esc(name)} לשורת החישוב">[הכנסה]</button>
           <button class="t-act" data-act="store" data-name="${esc(name)}" title="שמירת התוצאה האחרונה (${esc(fmt(engine.ans))}) ב־${esc(name)}">[<span dir="ltr">←Ans</span>]</button>
@@ -1392,7 +1392,7 @@
         <input class="screen-field" id="new-value" placeholder="9.8  /  x^2+1" title="ערך, ביטוי או גוף הפונקציה">
         <button class="t-act" data-act="add">[הוספה]</button>
       </div>
-      <p class="t-note">אפשר גם בשורת החישוב: <span class="ltr">A=5</span> או <span class="ltr">f(x)=x^2</span> ואז =.</p></div>`;
+      <p class="t-note">ניתן גם: <span class="ltr">A=5</span> או <span class="ltr">f(x)=x^2</span> ואז =.</p></div>`;
     renderSoft();
   }
   // VAR: the formula computer comes on at its variables; pressed again, it goes back to where it was.
@@ -1601,7 +1601,7 @@
     setBar('ספר נוסחאות', `${FORMULAS.length} נוסחאות`);
     term.items = CATEGORIES.map(c => ({ kind: 'cat', key: c.id }));
     term.sel = Math.max(0, Math.min(term.sel, term.items.length - 1));
-    bookDetail.innerHTML = `<p class="t-lead">בוחרים פרק: ▲ ▼ ו־ENTER, או המספר שלו.</p>
+    bookDetail.innerHTML = `<p class="t-lead">ניווט בעזרת ▲ ▼ ו־ENTER, או מספר</p>
       <div class="t-list t-menu" role="listbox" aria-label="פרקים">${CATEGORIES.map((c, k) => `<button type="button" class="t-row" role="option" data-row="${k}">
         <span class="t-no">${(k + 1) % 10}</span><span class="t-name">${esc(c.name)}</span><span class="t-dots"></span><span class="t-count">${entriesOf(c.id).length}</span></button>`).join('')}</div>`;
     markSel();
@@ -1639,7 +1639,7 @@
     term.sel = Math.max(0, Math.min(term.sel, term.items.length - 1));
     const title = term.src === 'cat' ? `${catIndex(ui.formulaCat) + 1} · ${esc(catName(ui.formulaCat))}` : SOURCES[term.src];
     setBar(`ספר נוסחאות <b>›</b> ${title}`, term.items.length ? `${term.sel + 1}/${term.items.length}` : '');
-    const empty = { search: q ? 'לא נמצא דבר בשם הזה.' : 'מקלידים שם של נוסחה, קבוע או פונקציה.', favs: 'אין סימניות עדיין. בדף של נוסחה, F2 מסמן אותה.', recent: 'עוד לא נפתחו נוסחאות.' }[term.src] || 'הפרק ריק.';
+    const empty = { search: q ? 'לא נמצא דבר בשם הזה.' : 'הקלד שם נוסחה/קבוע/פונקציה', favs: 'לא קיימות סימניות, הוסף בעזרת F2 בדף נוסחא', recent: 'עוד לא נפתחו נוסחאות.' }[term.src] || 'הפרק ריק.';
     bookDetail.innerHTML = term.items.length
       ? `<div class="t-list" role="listbox" aria-label="${esc(title)}">${term.items.map((it, k) => rowHTML(it, k, q)).join('')}</div>`
       : `<p class="t-empty">${esc(empty)}</p>`;
@@ -1868,10 +1868,10 @@
     const vset = f.type === 'eq' ? new Set(Object.keys(f.vars)) : null;
     if (f.type === 'eq') {
       // one line per letter; the line of the unknown takes no input, the answer is written there
-      rows = `<div role="radiogroup" aria-label="מה לחשב?" class="t-vars">${Object.entries(f.vars).map(([v, label]) => {
+      rows = `<div role="radiogroup" aria-label="הערך אותו יש לחשב" class="t-vars">${Object.entries(f.vars).map(([v, label]) => {
         const on = st.target === v;
         return `<div class="t-var${on ? ' target' : ''}">
-          <button type="button" class="f-var" role="radio" data-target="${esc(v)}" aria-checked="${on}" title="${on ? 'זה מה שמחושב' : 'לחשב את ' + esc(label)}">
+          <button type="button" class="f-var" role="radio" data-target="${esc(v)}" aria-checked="${on}" title="${on ? 'הערך המחושב' : 'חשב ' + esc(label)}">
             <span class="t-mark" aria-hidden="true">${on ? '▸' : ''}</span><span class="t-sym" dir="ltr">${mathHTML(v)}</span><span class="t-label">${esc(label)}</span></button>
           ${on ? field(v, '', ' answer') + ' readonly tabindex="-1" placeholder="?">' : field(v, st.values[v]) + '>'}
         </div>`;
@@ -1881,7 +1881,7 @@
         const wide = inp.type === 'expr' || inp.type === 'text';
         return `<label class="t-var${wide ? ' wide' : ''}">
           <span class="f-var"><span class="t-mark"></span><span class="t-sym" dir="ltr">${wide || inp.name.length >= 4 ? '' : mathHTML(inp.name)}</span><span class="t-label">${esc(inp.label)}</span></span>
-          ${field(inp.name, st.values[inp.name])} placeholder="${esc(inp.placeholder || (inp.optional ? 'לא חובה' : ''))}">
+          ${field(inp.name, st.values[inp.name])} placeholder="${esc(inp.placeholder || (inp.optional ? 'אופציונלי' : ''))}">
         </label>`;
       }).join('')}</div>`;
     }
@@ -1890,7 +1890,7 @@
     bookDetail.innerHTML = `<div class="t-form">
       <h3 class="t-title"><span class="t-fno">${FORMULA_NO[i]}</span>${esc(f.name)}<span class="t-star">${ui.favs.includes(f.name) ? '★' : ''}</span></h3>
       ${f.eq ? `<div class="t-formula" dir="ltr">${mathHTML(f.eq, vset, st.target)}</div>` : ''}
-      ${f.type === 'eq' ? '<p class="t-lead">מה לחשב? לוחצים על אות בנוסחה או בשורה שלה.</p>' : ''}
+      ${f.type === 'eq' ? '<p class="t-lead">הערך אותו יש לחשב; לחיצה על אות בנוסחה או שורה</p>' : ''}
       ${rows}
       <div class="t-results" id="f-results" aria-live="polite"></div>
       ${notes.map(n => `<p class="t-note">${esc(n)}</p>`).join('')}
@@ -1904,7 +1904,7 @@
     const oldTarget = bookDetail.querySelector('.t-var.target .screen-field');
     if (oldTarget) oldTarget.value = '';
     const done = html => { out.innerHTML = html; renderSoft(); };
-    const waiting = '<p class="t-wait">ממלאים את השורות, והתשובה נכתבת כאן.</p>';
+    const waiting = '<p class="t-wait">תוצאת חישוב לאחר מילוי ערכים בשדות</p>';
     const results = [];
     try {
       if (f.type === 'eq') {
@@ -1944,7 +1944,7 @@
         <span class="t-res-label">${esc(r.label)}</span>
         <span class="t-res-val" dir="ltr">${r.name && r.text === undefined ? `${mathHTML(r.name)}<span class="mo">=</span>` : ''}${esc(r.text ?? fmt(r.value))}</span>
         <span class="t-acts">
-          ${r.value !== undefined ? `<button type="button" class="t-act" data-act="r-use" data-k="${k}" title="הכנסת התוצאה לשורת החישוב">[לחישוב]</button>` : ''}
+          ${r.value !== undefined ? `<button type="button" class="t-act" data-act="r-use" data-k="${k}" title="הכנס תוצאה לשורת חישוב">[לחישוב]</button>` : ''}
           ${r.name ? `<button type="button" class="t-act" data-act="r-store" data-k="${k}" title="שמירה כמשתנה ${esc(r.name)}">[שמירה כ־<span dir="ltr">${esc(r.name)}</span>]</button>` : ''}
           <button type="button" class="t-act" data-act="r-note" data-k="${k}" title="העתקה למחברת">[למחברת]</button>
         </span>
@@ -1954,7 +1954,7 @@
     const r = ui.lastResults.results[k];
     if (activeField()) activeField().blur();
     syncCaret();
-    editor.track('הוספת תוצאה מהספר', () => editor.insert(formatNumber(r.value), 'value'));
+    editor.track('הוסף תוצאה מהספר', () => editor.insert(formatNumber(r.value), 'value'));
     save(); render(); flash('נוסף לשורת החישוב'); focusExpr();
   }
   function formulaNote(k) {
@@ -1970,14 +1970,14 @@
   /* history */
   function renderHistory() {
     const rows = editor.history.map((h, k) => `<div class="hist-row">
-        <button class="load" data-hist="${k}" title="פתיחה בשורת החישוב">
+        <button class="load" data-hist="${k}" title="פתח בשורת החישוב">
           <div class="expr-txt">${esc(h.expr)}</div>
           ${h.result !== undefined ? `<div class="res">= ${esc(h.result)}</div>` : ''}
         </button>
         ${h.result !== undefined ? `<button class="pbtn" data-act="h-note" data-k="${k}">מחברת</button>` : '<span></span>'}
       </div>`).join('');
     panelBody.innerHTML = rows
-      ? `<div style="display:flex;justify-content:flex-start;margin-bottom:6px"><button class="pbtn" data-act="h-clear">ניקוי היסטוריה</button></div>${rows}`
+      ? `<div style="display:flex;justify-content:flex-start;margin-bottom:6px"><button class="pbtn" data-act="h-clear">נקה היסטוריה</button></div>${rows}`
       : '<div class="muted">אין עדיין חישובים.</div>';
   }
 

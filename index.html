@@ -19,7 +19,7 @@
       </div>
       <button type="button" class="looks-btn" id="looks-btn" title="מראה: צבע המחשבון ומשטח השולחן" aria-expanded="false" aria-controls="looks"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5a7.5 7.5 0 1 0 0 15c1.2 0 1.8-.8 1.8-1.7 0-1.1-.9-1.4-.9-2.3 0-.9.8-1.5 1.8-1.5h1.6c2 0 3.2-1.4 3.2-3.3C17.5 5.6 14.2 2.5 10 2.5z"/><circle cx="6.3" cy="9.2" r="1.2"/><circle cx="8.6" cy="5.9" r="1.2"/><circle cx="12.6" cy="6.2" r="1.2"/></svg><span>מראה</span></button>
       <div class="desk-brand" aria-hidden="true"><img src="icon.svg" alt=""><span>Noam</span></div>
-      <i class="desk-grip" id="desk-grip" title="גרירה משנה את גודל השולחן" aria-hidden="true"></i>
+      <i class="desk-grip" id="desk-grip" title="גרור לשינוי גודל" aria-hidden="true"></i>
     </div>
     <div class="stage" id="stage">
       <section class="sci-module" id="sci-module" aria-label="מקשים מדעיים" hidden>
@@ -52,10 +52,10 @@
 
             <button class="key k-sci" data-ins="(">(</button>
             <button class="key k-sci" data-ins=")">)</button>
-            <button class="key k-sci" data-ins="," title="מפריד בין ערכים">,</button>
+            <button class="key k-sci" data-ins="," title="הפרדת ערכים">,</button>
             <button class="key k-sci" data-ins="π" title="פאי">π</button>
             <button class="key k-sci" data-ins="e" title="מספר אוילר">e</button>
-            <button class="key k-sci" data-ins="Ans" title="התוצאה האחרונה">Ans</button>
+            <button class="key k-sci" data-ins="Ans" title="תוצאה אחרונה">Ans</button>
 
             <button class="key k-sci k-var" data-ins="x" title="משתנה x">x</button>
             <button class="key k-sci k-var" data-ins="y" title="משתנה y">y</button>
@@ -88,20 +88,20 @@
           <div class="roll-arm right"></div>
           <div class="roll"></div>
           <div class="tape-house"></div>
-          <button type="button" class="tape" id="printed-tape" aria-label="העתקת החישוב האחרון מהנייר למחברת" title="לחיצה על הנייר מעתיקה את החישוב האחרון למחברת"><span class="tape-text" id="tape-text"></span></button>
+          <button type="button" class="tape" id="printed-tape" aria-label="העתקת החישוב האחרון מהנייר למחברת" title="לחץ על הנייר להעתקת החישוב"><span class="tape-text" id="tape-text"></span></button>
           <div class="tape-guard"></div>
         </div>
         <div class="compartment"><div class="badge" aria-label="Noam"><b>NOAM</b><i></i><span id="app-version" aria-label="גרסת התוכנה" hidden></span><i class="ver-sep" hidden></i><span>68Hz</span></div></div>
 
         <div class="case">
-          <div class="case-stretch" id="case-stretch" title="גרירה מרחיבה את הצג · לחיצה כפולה מחזירה לרוחב אוטומטי" aria-hidden="true"></div>
+          <div class="case-stretch" id="case-stretch" title="גרור להרחבת הצג - לחץ כפול להחזרה לגודל אוטומטי" aria-hidden="true"></div>
           <div class="window">
             <div class="screen" id="screen">
               <div class="panel" id="panel" hidden>
                 <div class="panel-tabs" role="tablist">
                   <button type="button" role="tab" data-tab="history">היסטוריה</button>
                   <button type="button" role="tab" data-tab="actions">פעולות</button>
-                  <button type="button" class="panel-close" id="panel-close" title="הקטנת הצג (Esc)">×</button>
+                  <button type="button" class="panel-close" id="panel-close" title="הקטן צג">×</button>
                 </div>
                 <div class="panel-body" id="panel-body" dir="rtl"></div>
               </div>
@@ -112,7 +112,7 @@
                   <span id="ann-fix">FIX</span>
                   <span id="ann-sci">SCI</span>
                   <span id="ann-not">EXP</span>
-                  <button type="button" class="expand" id="expand" title="הגדלת הצג">
+                  <button type="button" class="expand" id="expand" title="הגדל צג">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>
                   </button>
                 </div>
@@ -143,7 +143,7 @@
               <div class="switch-labels"><span></span><span>NOTE</span></div>
               <div class="switch-slot"><div class="switch-knob"></div></div>
             </div>
-            <button type="button" class="key k-light form-toggle" data-cmd="formulas" aria-pressed="false" title="פתיחת ספר הנוסחאות">FORM</button>
+            <button type="button" class="key k-light form-toggle" data-cmd="formulas" aria-pressed="false" title="פתח ספר נוסחאות">FORM</button>
           </div>
 
           <div class="keyboard" id="keyboard">
@@ -193,13 +193,13 @@
             <button type="button" class="nb-btn active" data-tool="select" title="בחירה והזזה">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2l9 6-4 1 2.5 4.5-1.8 1L6.2 10 3 13z"/></svg>
             </button>
-            <button type="button" class="nb-btn" data-tool="text" title="הוספת טקסט: לחיצה על הדף">
+            <button type="button" class="nb-btn" data-tool="text" title="לחץ על הדף להוספת טקסט">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10M8 3v10M6 13h4"/></svg>
             </button>
             <button type="button" class="nb-btn" data-tool="arrow" title="ציור חץ: גרירה על הדף, מפריט לפריט">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M7 3h6v6"/></svg>
             </button>
-            <button type="button" class="nb-btn" id="nb-delete" title="מחיקת הפריט הנבחר (Delete)">
+            <button type="button" class="nb-btn" id="nb-delete" title="מחק פריט">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.8 9.5h5.4l.8-9.5"/></svg>
             </button>
           </div>
@@ -259,7 +259,7 @@
       <h3>נייר המחברת</h3>
       <div class="looks-papers"><button type="button" data-paper="white" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">לבן</span></button><button type="button" data-paper="yellow" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">צהוב</span></button><button type="button" data-paper="beige" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">בז' דהוי</span></button></div>
       <label class="looks-sound"><input type="checkbox" id="looks-sound"> צלילי מקשים</label>
-      <p class="looks-hint">גוררים את השולחן כדי להזיז אותו, ואת הפינה כדי לשנות גודל.</p>
+      <p class="looks-hint">גרור את השולחן להזזה, מתח מהפינה לשינוי גודל</p>
     </div>
     <div class="tip" id="tip" role="tooltip" aria-hidden="true"></div>
   </div>

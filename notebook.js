@@ -37,7 +37,7 @@
       if (!items.length) {
         const empty = document.createElement('div');
         empty.className = 'nb-empty';
-        empty.textContent = 'לחיצה על הנייר שיוצא מהמחשבון מעתיקה לכאן את החישוב';
+        empty.textContent = 'לחץ על הנייר להעתקת החישוב';
         page.appendChild(empty);
       }
       items.forEach(item => page.appendChild(renderItem(item)));
@@ -57,7 +57,7 @@
         if (item.expr) line('e', item.expr);
         line('r', (item.expr ? '= ' : '') + item.result);
         if (item.id === activeCalc) div.classList.add('active');
-        div.title = 'לחיצה פותחת את החישוב במחשבון';
+        div.title = 'לחץ לפתיחת החישוב במחשבון';
       } else {
         div.textContent = item.text;
         div.dir = 'auto';
