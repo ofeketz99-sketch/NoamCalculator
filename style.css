@@ -1272,3 +1272,94 @@ body[data-skin=mocha] .term-keys::before, body[data-skin=sage] .term-keys::befor
 .t-vars-page .var-add { grid-template-columns: 130px minmax(0, 1fr) auto; margin-top: 8px; }
 .t-vars-page .t-note { margin-top: 10px; }
 .t-vars-page .ltr { direction: ltr; unicode-bidi: isolate; }
+
+/* ======================================================================
+   Material pass: what still read as drawn rather than moulded.
+   - Edges: no key or face is outlined any more. A hairline of black round
+     every shape is what gives CSS away; real parts meet in soft occlusion,
+     a darkening that fades over a few pixels.
+   - Faces: the edge of a keycap face is a fillet, not a line. It rolls
+     into the walls, lit along the top and dimming on the right and below,
+     and the dish shades its upper half and lights its floor.
+   - Surface: keycaps carry a fine grain, finer than the housing.
+   - Light: one lamp for the whole keyboard. Each tray takes a broad fall of
+     light across all its keys, so neighbours differ the way they do in a
+     photograph, not each one lit as if it stood alone.
+   ====================================================================== */
+.stage .key::before {
+  box-shadow:
+    inset 0 -1px 1px rgba(0, 0, 0, .26),          /* the front wall's foot, turning under */
+    0 0 1px rgba(0, 0, 0, .34),                   /* contact with the tray, soft */
+    0 0 3px 1px rgba(0, 0, 0, .12),               /* occlusion in the gap round the key */
+    1px 2px 2px rgba(0, 0, 0, .26),
+    2px 5px 7px -1px rgba(0, 0, 0, .28),
+    6px 11px 16px -7px rgba(0, 0, 0, .3);
+}
+.stage .key::after {
+  box-shadow:
+    inset 0 1.5px 1.5px -.5px rgba(255, 255, 255, .36), /* the fillet along the back, catching the lamp */
+    inset 1.5px 0 2px -1px rgba(255, 255, 255, .14),
+    inset -2px 0 3px -1px rgba(0, 0, 0, .13),           /* the fillet turning away, on the right */
+    inset 0 -4px 5px -2px rgba(0, 0, 0, .17),           /* and at the front, rolling over into the wall */
+    inset 0 0 1px .5px rgba(0, 0, 0, .07),
+    inset 0 8px 10px -8px rgba(0, 0, 0, .2),            /* the dish: its upper half under the rim */
+    inset 0 -7px 9px -7px rgba(255, 255, 255, .14),     /* its floor facing the light */
+    0 0 1px rgba(0, 0, 0, .12);
+}
+.main-keys .key::after, .sci-bank .key::after, .term-keys .key::after {
+  background:
+    radial-gradient(ellipse 46% 40% at 50% 56%, rgba(255, 255, 255, var(--k-wear, 0)), transparent 78%),
+    linear-gradient(rgba(0, 0, 0, max(0, var(--k-tone, 0))), rgba(0, 0, 0, max(0, var(--k-tone, 0)))),
+    linear-gradient(rgba(255, 255, 255, max(0, calc(var(--k-tone, 0) * -1))), rgba(255, 255, 255, max(0, calc(var(--k-tone, 0) * -1)))),
+    radial-gradient(ellipse 72% 60% at 52% 66%, rgba(255, 255, 255, calc(var(--sheen) * .38)), transparent 76%),
+    linear-gradient(180deg, rgba(0, 0, 0, .09) 0%, rgba(0, 0, 0, 0) 40%, rgba(255, 255, 255, .03) 78%, rgba(255, 255, 255, .08) 100%),
+    var(--noise),
+    linear-gradient(170deg, var(--top-1), color-mix(in srgb, var(--top-1) 55%, var(--top-2)));
+}
+/* the walls: carrying on from the face with no step, darkening towards the tray */
+.stage .key::before {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, 0) 6px, transparent calc(100% - 7px), rgba(0, 0, 0, .24)),
+    linear-gradient(180deg, rgba(255, 255, 255, .22) 0, rgba(255, 255, 255, 0) 5px, transparent calc(100% - 15px),
+      rgba(0, 0, 0, .05) calc(100% - 12px), rgba(0, 0, 0, .16) calc(100% - 5px), rgba(0, 0, 0, .32) 100%),
+    linear-gradient(180deg, var(--top-2) 0%, var(--skirt-1) 62%, var(--skirt-2) 100%);
+}
+/* one lamp over each keyboard: brighter towards the upper left, falling off to the lower right */
+.main-keys::after, .sci-bank::after, .term-keys::after {
+  content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none; border-radius: inherit; mix-blend-mode: soft-light;
+  background:
+    radial-gradient(ellipse 85% 70% at 18% 4%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(135deg, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, .26) 100%);
+}
+/* The housing: the rolled top edge is a soft band of light, not a drawn line,
+   and the faces of the moulding are never perfectly flat — a long, low
+   swell of light across them, as the plastic shrinks unevenly in the mould. */
+.case, .module-case, .term-case {
+  box-shadow:
+    inset 0 1px 1px var(--case-hi), inset 0 4px 6px -3px var(--case-hi),
+    inset 2px 0 3px -1px var(--case-hi), inset 8px 0 14px -10px var(--case-hi),
+    inset -2px 0 4px -1px var(--case-lo), inset -10px 0 16px -12px var(--case-lo),
+    inset 0 -7px 12px -6px var(--case-lo), 0 1px 0 var(--lip-1);
+}
+.case::before, .module-case::before, .term-case::before {
+  background:
+    var(--mottle, none) 0 0 / 320px,
+    radial-gradient(ellipse 120% 30% at 60% 48%, rgba(255, 255, 255, calc(var(--gloss) * .22)), transparent 70%),
+    linear-gradient(128deg, rgba(255, 255, 255, .1) 0%, rgba(255, 255, 255, 0) 38%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, .09) 100%),
+    radial-gradient(ellipse 70% 42% at 22% -4%, rgba(255, 255, 255, calc(var(--gloss) * .8)), transparent 72%),
+    linear-gradient(180deg, transparent 68%, rgba(0, 0, 0, .07) 100%);
+}
+/* pressed: the key sinks, so its walls show less and its shadow draws in under it */
+.stage .key:active::before, .stage .key.pressed::before {
+  box-shadow:
+    inset 0 -1px 1px rgba(0, 0, 0, .26),
+    0 0 1px rgba(0, 0, 0, .4),
+    0 0 3px 1px rgba(0, 0, 0, .14),
+    1px 1px 2px rgba(0, 0, 0, .3),
+    2px 3px 4px -1px rgba(0, 0, 0, .24);
+}
+.stage .key:active::after, .stage .key.pressed::after { filter: brightness(.96); }
+/* under the pointer a key takes a little more of the lamp, so it reads as live */
+.stage .key { cursor: pointer; }
+.stage .key:hover::after { filter: brightness(1.05); }
+.stage .key:hover:active::after { filter: brightness(.96); }
