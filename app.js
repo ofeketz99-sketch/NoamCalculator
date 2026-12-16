@@ -489,7 +489,7 @@
       if ((k === 'z' || e.code === 'KeyZ') && !e.altKey) { e.preventDefault(); syncCaret(); if (e.shiftKey) redo(); else undo(); render(); focusExpr(); return; }
       if ((k === 'y' || e.code === 'KeyY') && !e.altKey) { e.preventDefault(); syncCaret(); redo(); render(); focusExpr(); return; }
       if (e.key === '/' || e.code === 'Slash') { e.preventDefault(); syncCaret(); editor.track('שבר', () => editor.fraction()); render(); focusExpr(); return; }
-      if (e.key.toLowerCase() === 'c' && !(t === exprInput && exprInput.selectionStart !== exprInput.selectionEnd)) { e.preventDefault(); copyResult(); }
+      if ((k === 'c' || e.code === 'KeyC') && !e.altKey && !(t === exprInput && exprInput.selectionStart !== exprInput.selectionEnd)) { e.preventDefault(); copyResult(); }
       return;
     }
     if (e.altKey) return;
@@ -560,13 +560,17 @@
       idx = Math.max(0, Math.min(values.length - 1, idx));
       if (idx === cur) idx = (cur + 1) % values.length;
       set(values[idx]);
-      save();
-      render();
-      if (ui.panel) renderPanel();
-      if (ui.book && ui.formula !== null) computeFormula(ui.formula);
+      switched();
     });
   }
-  bindSwitch($('angle-switch'), () => engine.angle, v => { engine.angle = v; });
+  function switched() {
+    save();
+    render();
+    if (ui.panel) renderPanel();
+    if (ui.book && ui.formula !== null) computeFormula(ui.formula);
+  }
+  const setAngle = v => { engine.angle = v; };
+  bindSwitch($('angle-switch'), () => engine.angle, setAngle);
   bindSwitch($('fix-switch'), () => editor.decimals, v => { editor.decimals = v; });
   bindSwitch($('notation-switch'), () => editor.notation, v => { editor.notation = v; });
   bindSwitch($('note-switch'), () => (ui.notes ? 'on' : 'off'), v => setNotes(v === 'on'));
@@ -1209,6 +1213,40 @@
     notebook.addCalc(entry);
     flash('הועתק למחברת');
   }
+
+  /* ---------- the units by keyboard ----------
+     Ctrl+S, Ctrl+F and Ctrl+N open and close the scientific unit, the formula book and the
+     notebook; Ctrl+D turns DEG to RAD and back. They work wherever the caret is, a formula
+     field and a note included, so they are caught on the way down; and they go by the
+     physical key, so the Hebrew layout makes no difference. */
+  function focusBook() {
+    formulaBook.inert = false;   // a unit sliding in takes no focus; the keys are not to wait for it
+    if (term.view === 'menu' || (term.view === 'list' && term.items.length)) { markSel(true); return; }
+    const fields = [...bookDetail.querySelectorAll('.screen-field:not([readonly])')];
+    const to = term.view === 'list' ? $('f-query') : term.view === 'entry' ? bookDetail.querySelector('[data-insert]') : fields.find(el => !el.value) || fields[0];
+    to?.focus({ preventScroll: true });
+    if (formulaBook.contains(document.activeElement)) return;
+    // an empty list: the computer itself holds the focus, only until it moves on
+    formulaBook.tabIndex = -1; formulaBook.style.outline = 'none';
+    formulaBook.focus({ preventScroll: true });
+    formulaBook.addEventListener('blur', () => formulaBook.removeAttribute('tabindex'), { once: true });
+  }
+  const UNIT_KEYS = {
+    KeyS: () => setSci(!ui.sci),
+    KeyF: () => { setBook(!ui.book); if (ui.book) focusBook(); else focusExpr(); },
+    KeyN: () => {
+      // a note being written is finished and kept before its page goes
+      if (ui.notes && $('notebook').contains(document.activeElement)) document.activeElement.blur();
+      setNotes(!ui.notes);
+      if (!ui.notes) focusExpr();
+    },
+    KeyD: () => { syncCaret(); setAngle(engine.angle === 'DEG' ? 'RAD' : 'DEG'); switched(); flash(`יחידות זווית: ${engine.angle}`); }
+  };
+  window.addEventListener('keydown', e => {
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || !Object.hasOwn(UNIT_KEYS, e.code)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) UNIT_KEYS[e.code]();
+  }, true);
 
   /* ---------- expanded display ---------- */
   function togglePanel(tab) { if (ui.panel === tab) closePanel(); else openPanel(tab); }
@@ -1995,7 +2033,12 @@
   formulaBook.addEventListener('keydown', e => {
     const t = e.target;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
-    if (/^F[1-5]$/.test(e.key)) { stop(); pressTermKey('f' + e.key[1]); return; }
+    if (/^F[1-5]$/.test(e.key)) {
+      stop(); pressTermKey('f' + e.key[1]);
+      // the row that had the focus went with its screen: the next key is still for the computer
+      if (ui.book && document.activeElement === document.body) focusBook();
+      return;
+    }
     const walk = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8, Home: 'first', End: 'last' }[e.key];
     if (t.id === 'f-query') {
       if (e.key === 'ArrowDown') { stop(); term.sel = 0; markSel(true); }
