@@ -108,6 +108,16 @@ function createWindow() {
   window.webContents.on('console-message', (_event, details) => {
     if (details && typeof details === 'object' && details.level === 'error') startupLog('Renderer: ' + details.message);
   });
+  // Moved by Windows itself (Win+Shift+arrow): spread over the display it was sent to.
+  let moved = 0;
+  window.on('move', () => {
+    clearTimeout(moved);
+    moved = setTimeout(() => {
+      if (window.isDestroyed() || window.isMinimized()) return;
+      const area = fitToDisplay(window, screen.getDisplayMatching(window.getBounds()));
+      rememberDisplay({ x: area.x + area.width / 2, y: area.y + area.height / 2 });
+    }, 120);
+  });
   window.loadFile(path.join(__dirname, 'index.html')).catch(reportStartupError);
 }
 
@@ -131,7 +141,12 @@ ipcMain.on('sheet-bounds', event => {
   const window = senderWindow(event);
   event.returnValue = window ? window.getBounds() : null;
 });
-// The desk was dropped on another display: the sheet follows it there.
+// The work area of the display at a point on screen.
+ipcMain.on('display-at', (event, point) => {
+  event.returnValue = point && Number.isFinite(point.x) && Number.isFinite(point.y)
+    ? screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) }).workArea : null;
+});
+// The desk was carried to another display: the sheet follows it there.
 ipcMain.on('move-to-display', (event, point) => {
   const window = senderWindow(event);
   if (!window || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) { event.returnValue = null; return; }

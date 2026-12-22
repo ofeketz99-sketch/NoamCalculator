@@ -35,5 +35,11 @@
     return { ...frame, x: Math.round(clamp(frame.x, 0, area.w - frame.w)), y: Math.round(clamp(frame.y, 0, area.h - frame.h)) };
   }
 
-  return { planFrame, containFrame };
+  // Whether a point on screen is more than `margin` beyond the edge of the sheet.
+  function pastEdge(point, sheet, margin = 0) {
+    return !!sheet && (point.x < sheet.x - margin || point.x >= sheet.x + sheet.width + margin
+      || point.y < sheet.y - margin || point.y >= sheet.y + sheet.height + margin);
+  }
+
+  return { planFrame, containFrame, pastEdge };
 });

@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('desktop', {
   minimize: () => ipcRenderer.send('window-action', 'minimize'),
   close: () => ipcRenderer.send('window-action', 'close'),
   sheetBounds: () => ipcRenderer.sendSync('sheet-bounds'),
+  displayAt: point => ipcRenderer.sendSync('display-at', point),
   moveToDisplay: point => ipcRenderer.sendSync('move-to-display', point),
   rememberDisplay: point => ipcRenderer.send('remember-display', point),
   ready: () => ipcRenderer.send('renderer-ready'),

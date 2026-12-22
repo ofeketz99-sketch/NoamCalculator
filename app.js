@@ -621,7 +621,8 @@
   let homeY = null;            // the height the person left the desk at; pushed off it, it comes back
   let tex = { x: 0, y: 0 };    // where the grain of the desk is anchored on the sheet
   let texTile = 768;
-  const area = () => ({ w: window.innerWidth, h: window.innerHeight });
+  let sheetSize = null;         // just moved to another display: its size, until the page has caught up
+  const area = () => sheetSize || { w: window.innerWidth, h: window.innerHeight };
   const mod = (a, n) => ((a % n) + n) % n;
 
   function layout() {
@@ -979,6 +980,7 @@
   })();
 
   window.addEventListener('resize', () => {
+    sheetSize = null;
     if (!frame) return;
     // The sheet changed (another display, another scale): keep the desk on it.
     frame = L.containFrame(frame, area());
@@ -1023,7 +1025,9 @@
     if (e.button !== 0 || motion || e.target.closest('button, input, .desk-tools, .looks')) return;
     e.preventDefault();
     deskEl.setPointerCapture(e.pointerId);
-    deskDrag = { id: e.pointerId, kind: 'move', x0: e.clientX, y0: e.clientY, sx: e.screenX, sy: e.screenY, f0: { ...frame }, t0: { ...tex } };
+    deskDrag = { id: e.pointerId, kind: 'move', sx: e.screenX, sy: e.screenY, f0: { ...frame }, t0: { ...tex },
+      // where on the desk it is held, as a part of its size, and the sheet it is on
+      gx: (e.clientX - frame.x) / frame.w, gy: (e.clientY - frame.y) / frame.h, sheet: desktop?.sheetBounds?.() || null, hopping: false };
     deskEl.classList.add('dragging');
   });
   $('desk-grip').addEventListener('pointerdown', e => {
@@ -1033,18 +1037,26 @@
     homeY = frame.y;
     deskDrag = { id: e.pointerId, kind: 'scale', x0: e.clientX, y0: e.clientY, f0: { ...frame }, s0: preferredScale, lay: layout() };
   });
+  // Follows the pointer; on screen coordinates, which hold when the sheet itself moves.
+  function carryDesk(d) {
+    frame = L.containFrame({ ...frame, x: d.f0.x + d.at.x - d.sx, y: d.f0.y + d.at.y - d.sy }, area());
+    // the grain travels with the desk
+    tex = { x: d.t0.x + (frame.x - d.f0.x), y: d.t0.y + (frame.y - d.f0.y) };
+    paint();
+  }
   function dragMove(e) {
     if (!deskDrag || e.pointerId !== deskDrag.id || motion) return;
-    const dx = e.clientX - deskDrag.x0, dy = e.clientY - deskDrag.y0;
-    if (deskDrag.kind === 'move') {
-      frame = L.containFrame({ ...deskDrag.f0, x: deskDrag.f0.x + dx, y: deskDrag.f0.y + dy }, area());
-      // the grain travels with the desk
-      tex = { x: deskDrag.t0.x + (frame.x - deskDrag.f0.x), y: deskDrag.t0.y + (frame.y - deskDrag.f0.y) };
-      paint();
+    const d = deskDrag;
+    if (d.kind === 'move') {
+      d.at = { x: e.screenX, y: e.screenY };
+      if (d.hopping) return;
+      // A little past the edge, so that a pointer resting on it does not send the desk to and fro.
+      if (L.pastEdge(d.at, d.sheet, 24) && hopDisplay(d)) return;
+      carryDesk(d);
     } else {
       // Drag the corner: the desk keeps its top left and everything on it scales.
-      const lay = deskDrag.lay, w = Math.max(lay.w * .45, deskDrag.f0.w + dx);
-      preferredScale = Math.max(.45, Math.min(1, deskDrag.s0 * w / deskDrag.f0.w));
+      const lay = d.lay, w = Math.max(lay.w * .45, d.f0.w + e.clientX - d.x0);
+      preferredScale = Math.max(.45, Math.min(1, d.s0 * w / d.f0.w));
       settle();
     }
   }
@@ -1053,12 +1065,15 @@
     const d = deskDrag;
     deskDrag = null;
     deskEl.classList.remove('dragging');
-    if (d.kind === 'move' && desktop?.sheetBounds) {
-      const sheet = desktop.sheetBounds();
-      const inside = sheet && e.screenX >= sheet.x && e.screenX < sheet.x + sheet.width && e.screenY >= sheet.y && e.screenY < sheet.y + sheet.height;
-      if (sheet && !inside) hopDisplay(e, d); else rememberWhere();
+    if (d.kind === 'move') {
+      if (e.type === 'pointerup') d.at = { x: e.screenX, y: e.screenY };
+      // Let go while the sheet is on its way: it is put down once it lands.
+      if (d.hopping || (d.at && L.pastEdge(d.at, d.sheet, 0) && hopDisplay(d))) return;
     }
-    if (d.kind === 'move') homeY = frame.y;
+    putDown(d);
+  }
+  function putDown(d) {
+    if (d.kind === 'move') { homeY = frame.y; rememberWhere(); }
     ui.deskAt = { x: Math.round(frame.x), y: Math.round(homeY ?? frame.y) };
     ui.texAt = { x: Math.round(tex.x), y: Math.round(tex.y) };
     ui.scale = preferredScale;
@@ -1069,29 +1084,43 @@
     el.addEventListener('pointerup', dragEnd);
     el.addEventListener('pointercancel', dragEnd);
   }
+  // The button came up where the page could not hear it: put the desk down all the same.
+  document.addEventListener('pointermove', e => { if (deskDrag && e.buttons === 0) dragEnd(e); }, { passive: true });
   function rememberWhere() {
     const sheet = desktop?.sheetBounds?.();
     if (sheet && frame) desktop.rememberDisplay({ x: sheet.x + frame.x + frame.w / 2, y: sheet.y + frame.y + frame.h / 2 });
   }
-  // Dropped beyond the edge of this display: the sheet moves to the next one, and the
-  // desk lands under the pointer there. Faded out for the moment the window moves.
-  function hopDisplay(e, d) {
+  // Carried beyond the edge of this display: the sheet moves to the next one, and the desk
+  // comes up there under the pointer, still held. Faded out while the window moves.
+  // False when there is no other display that way.
+  const twoFrames = fn => requestAnimationFrame(() => requestAnimationFrame(fn));
+  function hopDisplay(d) {
+    const there = desktop?.displayAt?.(d.at);
+    if (!there || (there.x === d.sheet.x && there.y === d.sheet.y)) return false;
+    d.hopping = true;
     const viewport = $('viewport');
+    viewport.style.transition = '';
     viewport.style.opacity = '0';
-    const grabX = d.x0 - d.f0.x, grabY = d.y0 - d.f0.y;
-    const next = desktop.moveToDisplay({ x: e.screenX, y: e.screenY });
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (next) {
-        frame = L.containFrame({ ...frame, x: e.screenX - next.x - grabX, y: e.screenY - next.y - grabY }, area());
-        ui.deskAt = { x: Math.round(frame.x), y: Math.round(frame.y) };
-        homeY = frame.y;
-        save();
-        settle();
-      }
-      viewport.style.transition = 'opacity .18s ease';
-      viewport.style.opacity = '';
-      setTimeout(() => { viewport.style.transition = ''; }, 220);
-    }));
+    twoFrames(() => {
+      const next = desktop.moveToDisplay(d.at);
+      if (next) { d.sheet = next; sheetSize = { w: next.width, h: next.height }; }
+      twoFrames(() => {
+        if (next) {
+          homeY = null;
+          settle();   // the size it has room for here
+          d.sx = d.at.x; d.sy = d.at.y;
+          d.f0 = { ...frame, x: d.at.x - next.x - d.gx * frame.w, y: d.at.y - next.y - d.gy * frame.h };
+          d.t0 = { ...tex };
+          carryDesk(d);
+          homeY = frame.y;
+        }
+        d.hopping = false;
+        if (deskDrag !== d) putDown(d);
+        viewport.style.transition = 'opacity .14s ease';
+        viewport.style.opacity = '';
+      });
+    });
+    return true;
   }
   $('desk-min').addEventListener('click', () => desktop?.minimize?.());
   $('desk-close').addEventListener('click', () => (desktop?.close ? desktop.close() : window.close()));

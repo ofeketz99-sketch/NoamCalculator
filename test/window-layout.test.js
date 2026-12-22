@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { planFrame, containFrame } = require('../window-layout');
+const { planFrame, containFrame, pastEdge } = require('../window-layout');
 
 const area = { w: 1920, h: 1040 };
 const layout = { width: 700, height: 680 };
@@ -50,4 +50,13 @@ test('a desk pushed up by something growing goes back down to where it was left'
   assert.equal(grown.y + grown.h, area.h, 'growing past the bottom pushes it up');
   const back = planFrame({ frame: grown, area, layout: { width: 700, height: 500 }, keep: 'left', home });
   assert.equal(back.y, 300, 'with room again, it returns to its place');
+});
+test('the desk goes to the next display only once the pointer is past the edge', () => {
+  const sheet = { x: 1920, y: -708, width: 1080, height: 1872 };
+  assert.equal(pastEdge({ x: 1920, y: 0 }, sheet), false);
+  assert.equal(pastEdge({ x: 1919, y: 0 }, sheet), true);
+  assert.equal(pastEdge({ x: 1900, y: 0 }, sheet, 24), false, 'resting on the edge does not count');
+  assert.equal(pastEdge({ x: 1890, y: 0 }, sheet, 24), true);
+  assert.equal(pastEdge({ x: 3000, y: 0 }, sheet), true);
+  assert.equal(pastEdge({ x: 0, y: 0 }, null), false);
 });
