@@ -11,7 +11,7 @@ if (Test-Path $portable) { Remove-Item -LiteralPath $portable -Recurse -Force }
 Copy-Item -LiteralPath $runtime -Destination $portable -Recurse -Force
 $app = Join-Path $portable 'resources\app'
 New-Item -ItemType Directory -Path $app -Force | Out-Null
-$files = @('package.json','main.js','window-layout.js','portable-updater.js','preload.js','index.html','style.css','engine.js','formulas.js','notebook.js','app.js','icon.png','icon.svg','icon.ico')
+$files = @('package.json','main.js','window-layout.js','portable-updater.js','preload.js','index.html','style.css','engine.js','formulas.js','notebook.js','app.js','icon.png','icon.ico')
 foreach ($file in $files) { Copy-Item -LiteralPath (Join-Path $project $file) -Destination $app -Force }
 $version = (Get-Content (Join-Path $project 'package.json') -Raw | ConvertFrom-Json).version
 @{ version = $version } | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $app 'portable-release.json') -Encoding ASCII

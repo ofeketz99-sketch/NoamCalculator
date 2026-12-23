@@ -3,10 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = name => fs.readFileSync(path.join(__dirname, '..', name));
-test('vector master and 512px lossless PNG are independent assets', () => {
-  const svg = read('icon.svg').toString();
-  assert.match(svg, /<path /);
-  assert.doesNotMatch(svg, /<image /);
+test('the icon is a 512px PNG, and the page uses no other drawing of it', () => {
+  assert.doesNotMatch(read('index.html').toString(), /icon\.svg/);
   const png = read('icon.png');
   assert.equal(png.readUInt32BE(16), 512);
   assert.equal(png.readUInt32BE(20), 512);
