@@ -1354,3 +1354,65 @@ body[data-skin=mocha] .term-keys::before, body[data-skin=sage] .term-keys::befor
 .stage .key { cursor: pointer; }
 .stage .key:hover::after { filter: brightness(1.05); }
 .stage .key:hover:active::after { filter: brightness(.96); }
+
+/* ---------- a formula on the line: what each letter in it means ---------- */
+.legend { display: flex; flex-wrap: wrap; gap: 3px 6px; max-height: 76px; overflow-y: auto; margin-top: 4px; scrollbar-width: thin; scrollbar-color: var(--vfd-line) transparent; position: relative; z-index: 4; }
+.legend button { all: unset; box-sizing: border-box; cursor: pointer; padding: 1px 6px; font: 14px/20px var(--dots); color: var(--vfd-text); box-shadow: inset 0 0 0 1px var(--vfd-line); }
+.legend b { font-weight: normal; font-size: 16px; color: var(--vfd); }
+.legend .lg-name { color: var(--vfd); background: var(--vfd-tint); }
+.legend button:hover, .legend button:focus-visible, .legend button:hover b { background: var(--vfd); color: var(--vfd-ink); }
+.t-act.t-put { display: block; width: fit-content; margin: 0 auto 8px; font-size: 16px; color: var(--vfd); box-shadow: inset 0 0 0 1px var(--vfd-line); }
+.t-act.t-line { display: grid; box-sizing: border-box; width: 100%; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 4px 6px; }
+.t-act .t-src { overflow: hidden; text-overflow: ellipsis; text-align: left; }
+
+/* ======================================================================
+   Upright: a pocket calculator's proportions. Four columns of keys under a
+   narrower display, and the scientific unit below it, just as wide.
+   ====================================================================== */
+.tall-btn { left: 94px; }
+.tall-btn svg path { fill: none; }
+.stage.tall .case { padding: 20px 20px 24px; }
+.stage.tall .main-keys { grid-template-columns: repeat(4, 74px); grid-template-rows: 36px 38px repeat(5, 48px); gap: 12px 10px; }
+.stage.tall .main-keys [data-cmd=sci] { grid-area: 1 / 1 !important; }
+.stage.tall .main-keys [data-cmd=back] { grid-area: 1 / 2 !important; }
+.stage.tall .main-keys [data-cmd=clear] { grid-area: 1 / 3 !important; }
+.stage.tall .main-keys [data-ins='%'] { grid-area: 1 / 4 !important; }
+.stage.tall .main-keys [data-cmd=mr] { grid-area: 2 / 1 !important; }
+.stage.tall .main-keys [data-cmd=mc] { grid-area: 2 / 2 !important; }
+.stage.tall .main-keys [data-cmd=mminus] { grid-area: 2 / 3 !important; }
+.stage.tall .main-keys [data-cmd=mplus] { grid-area: 2 / 4 !important; }
+.stage.tall .main-keys [data-ins='7'] { grid-area: 3 / 1 !important; }
+.stage.tall .main-keys [data-ins='8'] { grid-area: 3 / 2 !important; }
+.stage.tall .main-keys [data-ins='9'] { grid-area: 3 / 3 !important; }
+.stage.tall .main-keys [data-ins='÷'] { grid-area: 3 / 4 !important; }
+.stage.tall .main-keys [data-ins='4'] { grid-area: 4 / 1 !important; }
+.stage.tall .main-keys [data-ins='5'] { grid-area: 4 / 2 !important; }
+.stage.tall .main-keys [data-ins='6'] { grid-area: 4 / 3 !important; }
+.stage.tall .main-keys [data-ins='×'] { grid-area: 4 / 4 !important; }
+.stage.tall .main-keys [data-ins='1'] { grid-area: 5 / 1 !important; }
+.stage.tall .main-keys [data-ins='2'] { grid-area: 5 / 2 !important; }
+.stage.tall .main-keys [data-ins='3'] { grid-area: 5 / 3 !important; }
+.stage.tall .main-keys [data-ins='−'] { grid-area: 5 / 4 !important; }
+.stage.tall .main-keys [data-ins='0'] { grid-area: 6 / 1 !important; }
+.stage.tall .main-keys [data-ins='.'] { grid-area: 6 / 2 !important; }
+.stage.tall .main-keys [data-ins='ᴇ'] { grid-area: 6 / 3 !important; }
+.stage.tall .main-keys [data-ins='+'] { grid-area: 6 / 4 !important; }
+.stage.tall .main-keys [data-cmd=negate] { grid-area: 7 / 1 !important; }
+.stage.tall .main-keys [data-cmd=equals] { grid-area: 7 / 2 / 8 / 5 !important; }
+.stage.tall .switch-strip { gap: 11px; padding: 0 2px; }
+.stage.tall .switch { width: 48px; }
+.stage.tall .switch.wider { width: 98px; }
+.stage.tall #notation-switch { width: 54px; }
+.stage.tall #note-switch { width: 42px; }
+.stage.tall .form-toggle { width: 50px; }
+.stage.tall .readout { padding-inline: 12px; }
+.stage.tall .annunciators { gap: 11px; }
+.stage.tall .printer { left: 8px; width: 212px; }
+.stage.tall .compartment { right: 8px; width: 150px; }
+.stage.tall .compartment .badge { left: 8px; right: 8px; padding: 0 6px; gap: 5px; }
+.stage.tall .compartment .badge b { letter-spacing: 1.5px; }
+.stage.tall .compartment .badge span { letter-spacing: 0; }
+.stage.tall .sci-module { width: calc(390px + var(--extra, 0px)); height: auto; }
+.stage.tall .sci-module .module-case { height: auto; padding: 16px 20px 22px; }
+.stage.tall .sci-module .module-window { display: none; }
+.stage.tall .sci-module .sci-bank { margin-top: 0; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(7, 34px); gap: 10px 7px; }

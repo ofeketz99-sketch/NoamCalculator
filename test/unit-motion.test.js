@@ -196,3 +196,24 @@ test('closing: what stays on the desk stays where it is on screen', () => {
   s.close('book'); s.run();
   assert.ok(Math.abs(s.screenX('notes') - notesAt) < 1, 'the notebook beside it stays too');
 });
+
+test('upright: the scientific unit slides in from below, stands under the calculator, and leaves downwards', () => {
+  const s = setup(); s.ui.tall = true; s.settle();
+  const w0 = s.frame.w, h0 = s.frame.h;
+  s.open('sci');
+  s.frames(1);
+  assert.ok(s.poses.get('sci').y > h0, 'comes in from beyond the bottom edge');
+  s.run();
+  assert.equal(s.poses.get('sci').x, s.poses.get('machine').x);
+  assert.ok(s.poses.get('sci').y >= s.poses.get('machine').y + s.el.machine.offsetHeight * s.frame.s);
+  assert.equal(s.frame.w, w0, 'the desk grows down, not sideways');
+  assert.ok(s.frame.h > h0);
+  s.open('book'); s.run();
+  assert.ok(s.poses.get('book').x > s.poses.get('machine').x + s.el.machine.offsetWidth);
+  s.close('book'); s.run();
+  const at = s.screenX('machine');
+  s.close('sci'); s.run();
+  assert.equal(s.el.sci.hidden, true);
+  assert.equal(Math.round(s.frame.h), Math.round(h0));
+  assert.ok(Math.abs(s.screenX('machine') - at) < 1);
+});

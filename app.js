@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const { Engine, Editor, formatNumber, CONSTANTS, CalcError, fractions, powers, structured } = Noam;
-  const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST } = NoamFormulas;
+  const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST, calcLine, fillLine, namesIn } = NoamFormulas;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -14,7 +14,7 @@
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
   const PAPERS = ['white', 'yellow', 'beige'];
-  const ui = { sci: false, notes: false, book: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, deskAt: null, texAt: null, scale: 1, displayW: 0, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
+  const ui = { sci: false, notes: false, book: false, tall: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, fill: null, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -39,7 +39,9 @@
     ui.deskAt = point(saved.deskAt); ui.texAt = point(saved.texAt);
     if (Number.isFinite(saved.scale)) ui.scale = Math.max(.45, Math.min(1, saved.scale));
     if (Number.isFinite(saved.displayW)) ui.displayW = Math.max(0, Math.min(720, saved.displayW));
+    if (Number.isFinite(saved.tallW)) ui.tallW = Math.max(0, Math.min(720, saved.tallW));
     ui.book = !!saved.book;
+    ui.tall = !!saved.tall;
     const names = v => Array.isArray(v) ? v.filter(n => typeof n === 'string' && FORMULAS.some(f => f.name === n)) : [];
     ui.favs = names(saved.favs); ui.recent = names(saved.recent).slice(0, 12);
   }
@@ -50,7 +52,7 @@
         history: editor.history.slice(0, 80), vars: [...engine.vars],
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
         sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk, paper: ui.paper,
-        sound: ui.sound, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW,
+        sound: ui.sound, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW, tall: ui.tall, tallW: ui.tallW,
         favs: ui.favs, recent: ui.recent
       }));
     } catch { /* storage full or unavailable */ }
@@ -160,7 +162,9 @@
     else if (ui.flash && ui.flash.until > Date.now()) text = ui.flash.text;
     else if (editor.message) text = editor.message;
     else if (!editor.finished) {
-      text = equationHint(editor.text);
+      const letter = letterAtCaret();
+      if (letter && ui.onLine.names[letter] !== letter) [template, text] = [letter, ui.onLine.names[letter]];
+      if (!text) text = equationHint(editor.text);
       if (!text) {
         const h = functionHint(openFunctionBefore(editor.text.slice(0, editor.selEnd)));
         if (h) [template, text] = h;
@@ -174,6 +178,90 @@
     renderHint();
     setTimeout(renderHint, 1850);
   }
+
+  /* ---------- a formula on the line ----------
+     A formula brought over from the book stands on the line as it is written, with the values
+     already known in place. Under it is what every letter still in it means. A click on a
+     letter there selects it on the line, and what is typed takes its place wherever it stands;
+     = goes to the next letter with no value, and works the formula out once none is left. */
+  const legend = $('legend');
+  function openLetters() {
+    const f = ui.onLine;
+    if (!f) return [];
+    const seen = new Set();
+    return namesIn(editor.text, Object.keys(f.names)).filter(n => !seen.has(n.name) && seen.add(n.name));
+  }
+  // A stored variable stands for its letter; x, y, A and B start out as 0, which is no value.
+  const letterMissing = name => name !== ui.onLine.target && !engine.vars.get(name);
+  function letterAtCaret() {
+    if (!ui.onLine) return null;
+    const a = Math.min(editor.selStart, editor.selEnd), b = Math.max(editor.selStart, editor.selEnd);
+    return namesIn(editor.text, Object.keys(ui.onLine.names)).find(n => a >= n.at && b <= n.at + n.name.length)?.name ?? null;
+  }
+  function selectLetter(name) {
+    const at = namesIn(editor.text, [name])[0]?.at;
+    if (at === undefined) return;
+    ui.fill = { name, pre: editor.text.slice(0, at), post: editor.text.slice(at + name.length) };
+    editor.finished = false; editor.error = ''; editor.message = '';
+    editor.setCaret(at, at + name.length);
+  }
+  // What was typed over a letter goes in everywhere else the letter stands.
+  function settleFill() {
+    const f = ui.fill, t = editor.text;
+    ui.fill = null;
+    if (!f || !t.startsWith(f.pre) || !t.endsWith(f.post) || t.length <= f.pre.length + f.post.length) return;
+    const typed = t.slice(f.pre.length, t.length - f.post.length);
+    if (typed !== f.name) editor.setText(fillLine(f.pre + f.name + f.post, { [f.name]: typed }));
+  }
+  function askNextLetter() {
+    if (!ui.onLine || editor.finished) return false;
+    settleFill();
+    const next = openLetters().find(n => letterMissing(n.name));
+    if (next) selectLetter(next.name);
+    return !!next;
+  }
+  function putFormula(i, line = 0) {
+    const f = FORMULAS[i], st = formState(i);
+    const { text, names, target } = calcLine(f, { values: st.values, target: st.target, line });
+    activeField()?.blur();
+    editor.track(`נוסחה: ${f.name}`, () => { editor.clearAll(); editor.setText(text); });
+    ui.historyIndex = -1;
+    ui.onLine = { i, names, target };
+    ui.fill = null;
+    askNextLetter();
+    save(); render();
+    exprInput.focus({ preventScroll: true });
+    focusExpr();
+  }
+  let legendHTML = '';
+  function renderLegend() {
+    const letters = openLetters();
+    if (ui.onLine && !letters.length) { ui.onLine = null; ui.fill = null; }
+    const f = ui.onLine;
+    const html = !f ? '' : `<button type="button" class="lg-name" data-formula="${f.i}" title="פתיחת דף הנוסחה בספר">${esc(FORMULAS[f.i].name)}</button>` + letters.map(({ name }) => {
+      const stored = name !== f.target && engine.vars.get(name);
+      return `<button type="button" class="lg-letter" data-letter="${esc(name)}" title="${name === f.target ? 'הנעלם שמחושב' : 'בחירת האות בשורה, להקלדת ערך במקומה'}"><b dir="ltr">${esc(name)}</b>${f.names[name] === name ? '' : ' ' + esc(f.names[name])}${stored ? ` <span dir="ltr">= ${esc(formatNumber(stored))}</span>` : name === f.target && !editor.finished ? ' <b>?</b>' : ''}</button>`;
+    }).join('');
+    if (html === legendHTML) return;
+    legendHTML = html;
+    const h = legend.offsetHeight;
+    legend.innerHTML = html;
+    legend.hidden = !html;
+    if (frame && legend.offsetHeight !== h) startMotion({ curve: ease.settle, duration: 300 });
+  }
+  legend.addEventListener('mousedown', e => e.preventDefault());
+  legend.addEventListener('click', e => {
+    e.stopPropagation();
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.formula !== undefined) { if (!ui.book) setBook(true); openFormula(Number(b.dataset.formula)); return; }
+    syncCaret();
+    editor.track('הצבת ערך', settleFill);
+    selectLetter(b.dataset.letter);
+    activeField()?.blur();
+    render();
+    focusExpr();
+  });
 
   /* ---------- main render ---------- */
   function render() {
@@ -194,6 +282,7 @@
     renderSwitch($('fix-switch'), editor.decimals);
     renderSwitch($('notation-switch'), editor.notation);
     renderSwitch($('note-switch'), ui.notes ? 'on' : 'off');
+    renderLegend();
     renderHint();
     renderTape();
     renderNatural();
@@ -315,6 +404,7 @@
     editor.insert(ins, kind);
   }
   function equals() {
+    if (askNextLetter()) return;
     const run = editor.equals();
     if (run) {
       ui.historyIndex = -1;
@@ -445,6 +535,7 @@
     const items = editor.history.filter(h => h.expr);
     if (!items.length) return;
     ui.historyIndex = Math.max(-1, Math.min(items.length - 1, ui.historyIndex + step));
+    ui.onLine = null;
     if (ui.historyIndex < 0) { editor.clearAll(); return; }
     editor.clearAll();
     editor.setText(items[ui.historyIndex].expr);
@@ -601,6 +692,9 @@
   const shown = u => !u.el.hidden;
   const deskEl = $('desk'), deskTex = $('desk-tex');
   const L = window.NoamLayout;
+  /* Upright, the calculator is narrow with its keys in four columns, and the scientific unit
+     stands below it, as wide as it is, rather than on its left. */
+  const isBelow = key => !!ui.tall && key === 'sci';
   let panelTarget = 0, panelMotion = null, preferredScale = 1;
   /* How much wider than its own the display is: as wide as the numbers on it need, never
      narrower than the person stretched it. extraNow is where it is going, extraShown what
@@ -608,7 +702,7 @@
   let extraNow = 0, extraShown = 0;
   function showExtra(px) {
     extraShown = px;
-    machine.style.setProperty?.('--extra', Math.max(0, px).toFixed(1) + 'px');
+    for (const el of [machine, sciModule]) el.style.setProperty?.('--extra', Math.max(0, px).toFixed(1) + 'px');
   }
   function setExtra(px, now = false) {
     px = Math.max(0, Math.round(px));
@@ -630,13 +724,17 @@
     const pos = {};
     let x = PAD.l, first = true, bottom = PAD.t + machineH;
     for (const u of UNITS) {
-      if (!isOpen(u.key)) continue;
+      if (!isOpen(u.key) || isBelow(u.key)) continue;
       if (!first) x += GAP[u.key] ?? 28;
       first = false;
       const y = u.key === 'machine' ? PAD.t : PAD.t + PRINTER;
       pos[u.key] = { x, y };
       x += u.el.offsetWidth;
       if (u.key !== 'machine') bottom = Math.max(bottom, y + u.el.offsetHeight);
+    }
+    if (ui.sci && isBelow('sci')) {
+      pos.sci = { x: pos.machine.x, y: PAD.t + machineH + GAP.machine };
+      bottom = Math.max(bottom, pos.sci.y + sciModule.offsetHeight);
     }
     return { pos, w: x + PAD.r, h: bottom + PAD.b };
   }
@@ -746,9 +844,10 @@
   // The open unit a side unit leans against: towards the calculator.
   function innerNeighbour(key) {
     const order = UNITS.map(u => u.key), i = order.indexOf(key);
+    if (isBelow(key)) return 'machine';
     const side = unitOf(key).side;
     for (let j = side === 'left' ? i + 1 : i - 1; j >= 0 && j < order.length; j += side === 'left' ? 1 : -1) {
-      if (isOpen(order[j])) return order[j];
+      if (isOpen(order[j]) && !isBelow(order[j])) return order[j];
     }
     return 'machine';
   }
@@ -787,18 +886,20 @@
     if (opening) {
       const nb = innerNeighbour(changing.key), base = start[nb] || target[nb], s0 = base.s;
       const touch = { x: base.x + (lay.pos[changing.key].x - lay.pos[nb].x) * s0, y: base.y + (lay.pos[changing.key].y - lay.pos[nb].y) * s0, s: s0, a: 0, o: 1 };
-      const dir = changing.side === 'left' ? -1 : 1;
+      const below = isBelow(changing.key), axis = below ? 'y' : 'x';
+      const dir = !below && changing.side === 'left' ? -1 : 1;
       let from = start[changing.key], fresh = false;
       if (!from) {
         // Off the desk on its own side, coming in out of nowhere.
         fresh = true;
         const width = changing.el.offsetWidth * s0;
         const edge = dir > 0 ? Math.max(frame.w, touch.x) : Math.min(0, touch.x + width) - width;
-        from = { x: edge + dir * (60 + width * .22), y: touch.y - 6 * s0, s: s0, a: dir * 3, o: 0 };
+        from = below ? { x: touch.x, y: Math.max(frame.h, touch.y) + 60, s: s0, a: 0, o: 0 }
+          : { x: edge + dir * (60 + width * .22), y: touch.y - 6 * s0, s: s0, a: dir * 3, o: 0 };
       }
       m.start[changing.key] = touch;
-      if ((from.x - touch.x) * dir > 12) {
-        m.enter = { key: changing.key, from, touch, dir, fresh, dist: Math.abs(from.x - touch.x) };
+      if ((from[axis] - touch[axis]) * dir > 12) {
+        m.enter = { key: changing.key, from, touch, dir, axis, fresh, dist: Math.abs(from[axis] - touch[axis]) };
         m.phase = 'slide';
       }
       changing.el.inert = true;
@@ -825,10 +926,11 @@
       // A run long enough to be at that speed when it strikes.
       if (m.enter.fresh && 1.65 * m.enter.dist / m.enter.dur < arrival) {
         const run = arrival * m.enter.dur / 1.65;
-        m.enter.from.x = m.enter.touch.x + m.enter.dir * run; m.enter.dist = run;
+        m.enter.from[m.enter.axis] = m.enter.touch[m.enter.axis] + m.enter.dir * run; m.enter.dist = run;
       }
     }
     for (const l of m.leaving) {
+      if (isBelow(l.key)) { l.out = Math.max(0, to.h + 60 - l.from.y); l.below = true; continue; }
       // Off past the edge of the desk it ends on.
       const nbEnd = target[l.nb] || m.start[l.nb], nbStart = m.start[l.nb] || nbEnd;
       const endX = l.from.x + (nbEnd.x - nbStart.x), width = unitOf(l.key).el.offsetWidth * l.from.s;
@@ -874,7 +976,7 @@
       poses.set(m.enter.key, p);
       for (const [key, q] of Object.entries(m.start)) if (key !== m.enter.key) poses.set(key, q);
       if (k < 1) return true;
-      impact(m.enter.dir, m.enter.key, now);
+      impact(m.enter.axis === 'y' ? 0 : m.enter.dir, m.enter.key, now);
       m.phase = 'push';
       // The push began the moment the unit touched, not at this frame: no standstill at the blow.
       m.tPush = m.t0 + m.enter.dur;
@@ -890,6 +992,10 @@
       const nbStart = m.start[l.nb], nbNow = poses.get(l.nb) || nbStart;
       const tug = Math.sin(Math.min(1, k / .2) * Math.PI) * 7 * (1 - k);
       const out = ease.pull(Math.min(1, k * 1.25));
+      if (l.below) {
+        poses.set(l.key, { x: l.from.x + (nbNow.x - nbStart.x), y: l.from.y + (nbNow.y - nbStart.y) + l.out * out - tug, s: l.from.s, a: 0, o: 1 - clamp01((out - .35) / .65) });
+        continue;
+      }
       poses.set(l.key, { x: l.from.x + (nbNow.x - nbStart.x) + l.out * out - l.dir * tug, y: l.from.y + (nbNow.y - nbStart.y) - 5 * out,
         s: l.from.s, a: l.dir * 3 * out, o: 1 - clamp01((out - .35) / .65) });
     }
@@ -995,6 +1101,24 @@
     stage.classList.toggle('sci', on);
     if (on) sciModule.hidden = false;
     startMotion({ key: 'sci', opening: on });
+  }
+
+  /* Upright or flat. The width the person stretched the display to is kept for each. */
+  const widthKey = () => ui.tall ? 'tallW' : 'displayW';
+  function showTall() {
+    stage.classList.toggle('tall', ui.tall);
+    $('tall-btn').setAttribute('aria-pressed', String(ui.tall));
+    $('tall-btn').querySelector('span').textContent = ui.tall ? 'אופקי' : 'אנכי';
+  }
+  function setTall(on) {
+    if (ui.tall === on || motion) return;
+    ui.tall = on;
+    showTall();
+    extraNow = ui[widthKey()];
+    showExtra(extraNow);
+    save();
+    startMotion({ curve: ease.settle, duration: 420 });
+    render();
   }
 
   function setNotes(on) {
@@ -1148,9 +1272,10 @@
     const text = exprInput.value;
     const exprW = measureText.measureText(text).width + text.length * (parseFloat(cs.letterSpacing) || 0)
       + (exprLine.classList.contains('finished') ? 40 : 0) + 8;
-    const need = Math.max(exprW, digitUnits * DIGIT_COMFORT * .75);
+    // Upright it stays narrow: the line scrolls, and only a number too long for small digits widens it.
+    const need = ui.tall ? digitUnits * 28 * .75 : Math.max(exprW, digitUnits * DIGIT_COMFORT * .75);
     const auto = need > own ? Math.ceil((need - own) / EXTRA_STEP) * EXTRA_STEP : 0;
-    setExtra(Math.min(Math.max(auto, ui.displayW), EXTRA_MAX, roomForExtra()));
+    setExtra(Math.min(Math.max(auto, ui[widthKey()]), EXTRA_MAX, roomForExtra()));
   }
   const stretchEl = $('case-stretch');
   let stretchDrag = null;
@@ -1170,13 +1295,13 @@
     if (!stretchDrag || e.pointerId !== stretchDrag.id) return;
     stretchDrag = null;
     deskEl.classList.remove('stretching');
-    ui.displayW = extraNow < 8 ? 0 : extraNow;
+    ui[widthKey()] = extraNow < 8 ? 0 : extraNow;
     save();
     fitDisplay();
   };
   stretchEl.addEventListener('pointerup', stretchEnd);
   stretchEl.addEventListener('pointercancel', stretchEnd);
-  stretchEl.addEventListener('dblclick', () => { ui.displayW = 0; save(); fitDisplay(); });
+  stretchEl.addEventListener('dblclick', () => { ui[widthKey()] = 0; save(); fitDisplay(); });
   // Ctrl with + − 0: the same as dragging the corner.
   window.addEventListener('keydown', e => {
     if (!e.ctrlKey || e.altKey || motion) return;
@@ -1217,6 +1342,7 @@
   const notebook = createNotebook({
     onToggle: open => setNotes(open),
     onOpen: item => {
+      ui.onLine = null;
       if (item.src) {
         editor.clearAll();
         editor.setText(item.src);
@@ -1269,6 +1395,7 @@
       setNotes(!ui.notes);
       if (!ui.notes) focusExpr();
     },
+    KeyL: () => setTall(!ui.tall),
     KeyD: () => { syncCaret(); setAngle(engine.angle === 'DEG' ? 'RAD' : 'DEG'); switched(); flash(`יחידות זווית: ${engine.angle}`); }
   };
   window.addEventListener('keydown', e => {
@@ -1751,7 +1878,7 @@
     if (term.view === 'form') {
       const f = FORMULAS[ui.formula], r = ui.lastResults?.i === ui.formula ? ui.lastResults.results : [];
       const filled = Object.values(formState(ui.formula).values).some(v => String(v ?? '').trim());
-      return ['חיפוש', ui.favs.includes(f.name) ? '★ מסומן' : '☆ סימנייה', r.some(x => x.value !== undefined) ? 'לחישוב' : '', r.length ? 'למחברת' : '', filled ? 'ניקוי' : 'תפריט'];
+      return ['חיפוש', ui.favs.includes(f.name) ? '★ מסומן' : '☆ סימנייה', 'למחשבון', r.length ? 'למחברת' : '', filled ? 'ניקוי' : 'תפריט'];
     }
     if (term.view === 'entry') return ['חיפוש', 'סימניות', pendingField() ? 'לנוסחה' : 'לחישוב', 'משתנים', 'תפריט'];
     if (term.view === 'vars') return ['חיפוש', 'סימניות', 'חדש', 'שמירת Ans', 'תפריט'];
@@ -1786,7 +1913,7 @@
     if (term.view === 'form') {
       if (n === 2) toggleFav(FORMULAS[ui.formula].name);
       const k = ui.lastResults?.results.findIndex(r => r.value !== undefined) ?? -1;
-      if (n === 3 && k >= 0) useResult(k);
+      if (n === 3) putFormula(ui.formula);
       if (n === 4) formulaNote(Math.max(0, k));
       return;
     }
@@ -1891,7 +2018,7 @@
         const on = st.target === v;
         return `<div class="t-var${on ? ' target' : ''}">
           <button type="button" class="f-var" role="radio" data-target="${esc(v)}" aria-checked="${on}" title="${on ? 'הערך המחושב' : 'חשב ' + esc(label)}">
-            <span class="t-mark" aria-hidden="true">${on ? '▸' : ''}</span><span class="t-sym" dir="ltr">${mathHTML(v)}</span><span class="t-label">${esc(label)}</span></button>
+            <span class="t-mark" aria-hidden="true">${on ? '▸' : ''}</span><span class="t-sym" dir="ltr">${mathHTML(v)}</span><span class="t-label" title="${esc(label)}">${esc(label)}</span></button>
           ${on ? field(v, '', ' answer') + ' readonly tabindex="-1" placeholder="?">' : field(v, st.values[v]) + '>'}
         </div>`;
       }).join('')}</div>`;
@@ -1910,8 +2037,11 @@
       <h3 class="t-title"><span class="t-fno">${FORMULA_NO[i]}</span>${esc(f.name)}<span class="t-star">${ui.favs.includes(f.name) ? '★' : ''}</span></h3>
       ${f.eq ? `<div class="t-formula" dir="ltr">${mathHTML(f.eq, vset, st.target)}</div>` : ''}
       ${f.type === 'eq' ? '<p class="t-lead">הערך אותו יש לחשב; לחיצה על אות בנוסחה או שורה</p>' : ''}
+      ${f.type === 'eq' ? '<button type="button" class="t-act t-put" data-act="f-put" data-k="0" title="הנוסחה עוברת לשורת החישוב, עם הערכים שכבר מולאו (F3)">[ העברת הנוסחה למחשבון ]</button>' : ''}
       ${rows}
       <div class="t-results" id="f-results" aria-live="polite"></div>
+      ${f.type === 'compute' ? `<div class="t-section">העברת הנוסחה למחשבון</div>${f.lines.map((l, k) => `<button type="button" class="t-act t-line" data-act="f-put" data-k="${k}" title="העברה לשורת החישוב, עם הערכים שכבר מולאו">
+        <span>${esc(l.label)}</span><span class="t-src" dir="ltr">${esc(calcLine(f, { line: k }).text)}</span><span>[למחשבון]</span></button>`).join('')}` : ''}
       ${notes.map(n => `<p class="t-note">${esc(n)}</p>`).join('')}
     </div>`;
     computeFormula(i);
@@ -2027,6 +2157,7 @@
     }
     if (b.dataset.hist !== undefined) {
       const h = editor.history[Number(b.dataset.hist)];
+      ui.onLine = null;
       editor.track('שליפה מההיסטוריה', () => { editor.clearAll(); editor.setText(h.expr); });
       closePanel(); render(); return;
     }
@@ -2036,6 +2167,7 @@
       case 'del': engine.vars.delete(b.dataset.name); save(); renderVars(); break;
       case 'delf': engine.funcs.delete(b.dataset.name); save(); renderVars(); break;
       case 'add': addVariable(); break;
+      case 'f-put': putFormula(ui.formula, Number(b.dataset.k)); break;
       case 'r-use': useResult(Number(b.dataset.k)); break;
       case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; engine.vars.set(r.name, r.value); save(); flash(`${r.name} = ${fmt(r.value)}`); break; }
       case 'r-note': formulaNote(Number(b.dataset.k)); break;
@@ -2214,6 +2346,8 @@
       if (!calm.matches) looks.animate([{ opacity: 0, transform: 'translateY(8px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'cubic-bezier(.2,.7,.3,1)' });
     }
   }
+  $('tall-btn').addEventListener('mousedown', e => e.preventDefault());
+  $('tall-btn').addEventListener('click', () => setTall(!ui.tall));
   looksBtn.addEventListener('click', () => showLooks(looks.hidden));
   looks.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
   looks.addEventListener('click', e => {
@@ -2292,7 +2426,8 @@
   stage.classList.toggle('notes', ui.notes);
   notebook.setOpen(ui.notes);
   stage.classList.toggle('book', ui.book);
-  setExtra(ui.displayW);
+  showTall();
+  setExtra(ui[widthKey()]);
   render();
   for (const u of UNITS) if (u.key !== 'machine') { u.el.hidden = !isOpen(u.key); u.el.inert = !isOpen(u.key); }
   placeDesk();

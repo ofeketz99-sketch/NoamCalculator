@@ -35,7 +35,7 @@
 
   /* ---- mathematics ---- */
   compute('math', 'משוואה ריבועית  ax² + bx + c = 0', [
-    { name: 'a', label: 'a' }, { name: 'b', label: 'b' }, { name: 'c', label: 'c' }
+    { name: 'a', label: 'המקדם של x²' }, { name: 'b', label: 'המקדם של x' }, { name: 'c', label: 'המקדם החופשי' }
   ], ({ a, b, c }) => {
     if (a === 0) {
       if (b === 0) throw new Noam.CalcError('אין משתנה לפתור');
@@ -59,15 +59,15 @@
   eq('math', 'נפח כדור', 'V = 4/3·π·r^3', { V: 'נפח', r: 'רדיוס' });
   eq('math', 'נפח גליל', 'V = π·r^2·h', { V: 'נפח', r: 'רדיוס', h: 'גובה' });
   eq('math', 'נפח חרוט', 'V = π·r^2·h/3', { V: 'נפח', r: 'רדיוס', h: 'גובה' });
-  eq('math', 'מרחק בין שתי נקודות', 'd = √((x2-x1)^2 + (y2-y1)^2)', { d: 'מרחק', x1: 'x₁', y1: 'y₁', x2: 'x₂', y2: 'y₂' });
-  eq('math', 'שיפוע ישר', 'm = (y2-y1)/(x2-x1)', { m: 'שיפוע', x1: 'x₁', y1: 'y₁', x2: 'x₂', y2: 'y₂' });
+  eq('math', 'מרחק בין שתי נקודות', 'd = √((x2-x1)^2 + (y2-y1)^2)', { d: 'מרחק', x1: 'x של נקודה 1', y1: 'y של נקודה 1', x2: 'x של נקודה 2', y2: 'y של נקודה 2' });
+  eq('math', 'שיפוע ישר', 'm = (y2-y1)/(x2-x1)', { m: 'שיפוע', x1: 'x של נקודה 1', y1: 'y של נקודה 1', x2: 'x של נקודה 2', y2: 'y של נקודה 2' });
   eq('math', 'משפט הקוסינוסים', 'c^2 = a^2 + b^2 - 2·a·b·cos(γ)', { c: 'צלע מול γ', a: 'צלע a', b: 'צלע b', γ: 'זווית γ' }, 'הזווית לפי מצב DEG/RAD');
   eq('math', 'משפט הסינוסים', 'a/sin(α) = b/sin(β)', { a: 'צלע a', α: 'זווית מול a', b: 'צלע b', β: 'זווית מול b' }, 'הזוויות לפי מצב DEG/RAD');
-  eq('math', 'סדרה חשבונית: איבר כללי', 'an = a1 + (n-1)·d', { an: 'aₙ', a1: 'a₁', n: 'n', d: 'הפרש d' });
-  eq('math', 'סדרה חשבונית: סכום', 'Sn = n/2·(2·a1 + (n-1)·d)', { Sn: 'Sₙ', a1: 'a₁', n: 'n', d: 'הפרש d' });
-  eq('math', 'סדרה הנדסית: איבר כללי', 'an = a1·q^(n-1)', { an: 'aₙ', a1: 'a₁', q: 'מנה q', n: 'n' });
-  eq('math', 'סדרה הנדסית: סכום', 'Sn = a1·(q^n - 1)/(q - 1)', { Sn: 'Sₙ', a1: 'a₁', q: 'מנה q', n: 'n' });
-  eq('math', 'לוגריתם בכל בסיס', 'y = ln(X)/ln(b)', { y: 'log_b(X)', X: 'X', b: 'בסיס b' });
+  eq('math', 'סדרה חשבונית: איבר כללי', 'an = a1 + (n-1)·d', { an: 'האיבר במקום n', a1: 'האיבר הראשון', n: 'מקום האיבר', d: 'הפרש הסדרה' });
+  eq('math', 'סדרה חשבונית: סכום', 'Sn = n/2·(2·a1 + (n-1)·d)', { Sn: 'סכום n איברים', a1: 'האיבר הראשון', n: 'מספר האיברים', d: 'הפרש הסדרה' });
+  eq('math', 'סדרה הנדסית: איבר כללי', 'an = a1·q^(n-1)', { an: 'האיבר במקום n', a1: 'האיבר הראשון', q: 'מנת הסדרה', n: 'מקום האיבר' });
+  eq('math', 'סדרה הנדסית: סכום', 'Sn = a1·(q^n - 1)/(q - 1)', { Sn: 'סכום n איברים', a1: 'האיבר הראשון', q: 'מנת הסדרה', n: 'מספר האיברים' });
+  eq('math', 'לוגריתם בכל בסיס', 'y = ln(X)/ln(b)', { y: 'הלוגריתם', X: 'המספר', b: 'בסיס' });
   eq('math', 'אחוז מתוך', 'p = part/whole·100', { p: 'אחוז', part: 'חלק', whole: 'שלם' });
 
   /* ---- calculus ---- */
@@ -166,7 +166,7 @@
   eq('chem', 'ריכוז מולרי', 'C = n/V', { C: 'ריכוז [M]', n: 'מולים [mol]', V: 'נפח [L]' });
   eq('chem', 'מיהול', 'C1·V1 = C2·V2', { C1: 'ריכוז התחלתי', V1: 'נפח התחלתי', C2: 'ריכוז סופי', V2: 'נפח סופי' });
   eq('chem', 'גז אידיאלי', 'P·V = n·R_u·T', { P: 'לחץ [Pa]', V: 'נפח [m³]', n: 'מולים [mol]', T: 'טמפרטורה [K]' });
-  eq('chem', 'חוק הגזים המשולב', 'P1·V1/T1 = P2·V2/T2', { P1: 'P₁', V1: 'V₁', T1: 'T₁ [K]', P2: 'P₂', V2: 'V₂', T2: 'T₂ [K]' });
+  eq('chem', 'חוק הגזים המשולב', 'P1·V1/T1 = P2·V2/T2', { P1: 'לחץ התחלתי', V1: 'נפח התחלתי', T1: 'טמפרטורה התחלתית [K]', P2: 'לחץ סופי', V2: 'נפח סופי', T2: 'טמפרטורה סופית [K]' });
   eq('chem', 'נפח גז בתנאים תקניים', 'V = n·V_m', { V: 'נפח [L]', n: 'מולים [mol]' });
   eq('chem', 'מספר חלקיקים', 'N = n·N_A', { N: 'חלקיקים', n: 'מולים [mol]' });
   eq('chem', 'pH', 'pH = -log(H)', { pH: 'pH', H: '[H⁺] [M]' });
@@ -317,7 +317,7 @@
   eq('climate', 'אנרגיית פוטון לפי תדירות', 'E = ℎ·f', { E: 'אנרגיה [J]', f: 'תדירות [Hz]' });
   eq('climate', 'חוק וין (ננומטר)', 'λ = 2898000/T', { λ: 'אורך גל בשיא [nm]', T: 'טמפרטורה [K]' });
   eq('climate', 'חוק סטפן־בולצמן (גוף שחור)', 'E = σ_SB·T^4', { E: 'שטף קרינה [W/m²]', T: 'טמפרטורה [K]' });
-  eq('climate', 'עוצמת קרינה כתלות במרחק', 'I2 = I1·(r1/r2)^2', { I2: 'עוצמה במרחק r₂', I1: 'עוצמה במרחק r₁', r1: 'r₁', r2: 'r₂' }, 'חוק ריבוע המרחק ההפוך.');
+  eq('climate', 'עוצמת קרינה כתלות במרחק', 'I2 = I1·(r1/r2)^2', { I2: 'עוצמה במרחק r₂', I1: 'עוצמה במרחק r₁', r1: 'מרחק 1', r2: 'מרחק 2' }, 'חוק ריבוע המרחק ההפוך.');
   eq('climate', 'בהירות כוכב (Luminosity)', 'L = σ_SB·T^4·4π·R^2', { L: 'בהירות [W]', T: 'טמפרטורת פני השטח [K]', R: 'רדיוס [m]' }, 'השמש: L ≈ 3.9·10²⁶ W.');
   eq('climate', 'קבוע השמש במרחק r', 'S = L/(4π·r^2)', { S: 'קבוע השמש [W/m²]', L: 'בהירות [W]', r: 'מרחק מהשמש [m]' }, 'כדור הארץ: r = 1.5·10¹¹ m → כ־1370 W/m².');
   eq('climate', 'טמפרטורה ממוצעת עם אלבדו וגזי חממה', 'T = (S·(1 - α)/(4·σ_SB·(1 - GHG)))^0.25', { T: 'טמפרטורה [K]', S: 'קבוע השמש [W/m²]', α: 'אלבדו (0–1)', GHG: 'גזי חממה (0–1)' },
@@ -391,7 +391,7 @@
     if (xs.length > 1) out.push({ label: 'סטיית תקן (מדגם) s', value: Math.sqrt(stats.variance(xs, true)) }, { label: 'שונות (מדגם)', value: stats.variance(xs, true) });
     return out;
   });
-  compute('stat', 'צירופים ותמורות', [{ name: 'n', label: 'n' }, { name: 'r', label: 'r' }], ({ n, r }) => [
+  compute('stat', 'צירופים ותמורות', [{ name: 'n', label: 'מספר הפריטים' }, { name: 'r', label: 'כמה בוחרים' }], ({ n, r }) => [
     { label: 'צירופים C(n,r)', value: dist.combinations(n, r), expr: `nCr(${s(n)},${s(r)})` },
     { label: 'תמורות P(n,r)', value: dist.permutations(n, r), expr: `nPr(${s(n)},${s(r)})` },
     { label: 'עם חזרות nʳ', value: n ** r }
@@ -417,7 +417,7 @@
     { label: 'x', value: dist.invnorm(p, mu, sigma), expr: `invnorm(${s(p)},${s(mu)},${s(sigma)})` },
     { label: 'z', value: dist.invnorm(p) }
   ]);
-  eq('stat', 'ציון תקן', 'z = (x - μ)/σ', { z: 'z', x: 'ערך', μ: 'ממוצע', σ: 'סטיית תקן' });
+  eq('stat', 'ציון תקן', 'z = (x - μ)/σ', { z: 'ציון התקן', x: 'ערך', μ: 'ממוצע', σ: 'סטיית תקן' });
   compute('stat', 'התפלגות פואסון', [{ name: 'l', label: 'קצב λ' }, { name: 'k', label: 'מספר אירועים k' }], ({ l, k }) => [
     { label: 'P(X = k)', value: dist.poissonpdf(l, k) },
     { label: 'P(X ≤ k)', value: dist.poissoncdf(l, k) },
@@ -475,6 +475,133 @@
   eq('conv', 'קלוריה ⇄ ג׳ול', 'J = cal·4.184', { cal: 'קלוריות', J: 'ג׳ול' });
   eq('conv', 'קוט״ש ⇄ ג׳ול', 'J = kWh·3600000', { kWh: 'קוט״ש', J: 'ג׳ול' });
 
+  /* ---- a formula as a line of the calculator ----
+     An equation is written out with the calculator's own signs. The "compute" entries are
+     worked out by code, so each of their results has its line here, by the result's label.
+     [ ] holds a part that is left out while its optional value is empty; xy stands for the
+     products of the two lists, pair by pair. Degrees are marked °, so DEG and RAD agree. */
+  const DISC = 'b^2-4·a·c';
+  const VAPOUR = '6.1094·exp(17.625·T/(T+243.04))';
+  const MAGNUS = '(ln(RH/100)+17.625·T/(243.04+T))';
+  const DAY_TILT = '23.44·sin((360·(284+N)/365)°)';
+  const TILT = '23.45·sin((360/365·(284+n))°)';
+  const CORIOLIS = '2·0.0000727·sin(lat°)';
+  const LAYERED = 'T0-6.5·min(z,12)+max(0,min(z,22)-12)+2.8·max(0,min(z,48)-22)-2.8·max(0,min(z,85)-48)+12·max(0,z-85)';
+  const SLOPE = '(mean(xy)-mean(xs)·mean(ys))/varp(xs)';
+  const Z95 = 'invnorm(1-(1-c/100)/2)';
+  const LINES = {
+    'משוואה ריבועית  ax² + bx + c = 0': { 'x₁': `(-b+√(${DISC}))/(2·a)`, 'x₂': `(-b-√(${DISC}))/(2·a)`, 'דיסקרימיננטה Δ': DISC,
+      'קודקוד x': '-b/(2·a)', 'קודקוד y': 'c-b^2/(4·a)' },
+    'נגזרת בנקודה': { "f'(a)": 'd/dx(f,a)' },
+    'נגזרת שנייה בנקודה': { "f''(a)": 'd²/dx²(f,a)' },
+    'משיק לגרף בנקודה': { 'שיפוע m': 'd/dx(f,a)', 'חותך b': 'lim(f,x,a)-a·d/dx(f,a)' },
+    'אינטגרל מסוים': { '∫ f(x) dx': '∫(f,x,a,b)' },
+    'שטח בין שני גרפים': { 'שטח': '∫(abs((f)-(g)),x,a,b)' },
+    'ערך ממוצע של פונקציה': { 'ממוצע': '∫(f,x,a,b)/(b-a)' },
+    'נפח גוף סיבוב סביב ציר x': { 'נפח': 'π·∫((f)^2,x,a,b)' },
+    'אורך קשת': { 'אורך': '∫(√(1+d/dx(f,x)^2),x,a,b)' },
+    'גבול': { 'גבול': 'lim(f,x,a)' },
+    'סכום טור  Σ': { 'סכום': 'Σ(f,n,a,b)' },
+    'פתרון משוואה': { 'x': 'solve(f,x[,g])' },
+    'נקודות קיצון (חיפוש סביב ניחוש)': { 'x': 'solve(d/dx(f,x),x,g)' },
+    'מסה מולרית מנוסחה': { 'M [g/mol]': 'molar("formula")' },
+    'נקודת טל ולחות מוחלטת': { 'נקודת טל [°C]': `243.04·${MAGNUS}/(17.625-${MAGNUS})`, 'לחץ אדים [hPa]': `${VAPOUR}·RH/100`,
+      'לחץ אדים רווי [hPa]': VAPOUR, 'לחות מוחלטת [g/m³]': `216.7·${VAPOUR}·RH/100/(T+273.15)` },
+    // The same regression (Rothfusz), with its coefficients for °C.
+    'מדד חום (טמפרטורה מורגשת בחום)': { 'מדד חום מעל 27°C': '-8.784695+1.61139411·T+2.338549·RH-0.14611605·T·RH-0.012308094·T^2-0.016424828·RH^2+0.002211732·T^2·RH+0.00072546·T·RH^2-0.000003582·T^2·RH^2' },
+    'מדד הומידקס': { 'הומידקס': 'T+0.5555·(6.11·exp(5417.753·(1/273.16-1/(273.15+Td)))-10)' },
+    'CO₂ באטמוספרה: ppm ⇄ גיגהטון': { 'פחמן [GtC]': 'ppm·2.124', 'פחמן דו־חמצני [GtCO₂]': 'ppm·2.124·44.009/12.011' },
+    'ימי מעלה לחימום ולקירור': { 'טמפרטורה ממוצעת': 'mean(temps)' },
+    'אורך היום וגובה השמש': { 'אורך היום [שעות]': `24·acos(-tan(lat°)·tan((${DAY_TILT})°))/acos(-1)`, 'נטיית השמש δ [°]': DAY_TILT,
+      'גובה השמש בצהריים [°]': `90-abs(lat-${DAY_TILT})` },
+    'חוק דלטון: לחצים חלקיים': { 'לחץ כולל': 'sum(ps)' },
+    'טמפרטורה לפי גובה (שכבות האטמוספרה)': { 'טמפרטורה [°C]': LAYERED, 'טמפרטורה [K]': LAYERED + '+273.15' },
+    'נטיית השמש וזווית השמש בצהריים': { 'נטיית השמש δ [°]': TILT, 'זווית השמש בצהריים β [°]': `90-abs(lat-${TILT})`,
+      'קרינה יחסית sin(β)': `sin((90-abs(lat-${TILT}))°)` },
+    'רוח: רכיבים u, v ⇄ מהירות וכיוון': { 'מהירות V': '√(u^2+v^2)', 'כיוון (ממנו נושבת) [°]': 'mod(atan2(u,v)·180/acos(-1)+180,360)',
+      'כיוון התנועה [°]': 'mod(atan2(u,v)·180/acos(-1),360)' },
+    'רוח: מהירות וזווית ⇄ רכיבים': { 'u = V·sin(θ)': 'V·sin(th°)', 'v = V·cos(θ)': 'V·cos(th°)' },
+    'כוח קוריוליס': { 'פרמטר קוריוליס f [1/s]': CORIOLIS, 'תאוצה f·v [m/s²]': CORIOLIS + '·v', 'כוח f·m·v [N]': CORIOLIS + '·m·v' },
+    'רוח גאוסטרופית': { 'מהירות Vg [m/s]': `abs(dP/dn)/(rho·${CORIOLIS})`, 'מהירות [km/h]': `abs(dP/dn)/(rho·${CORIOLIS})·3.6`, 'פרמטר קוריוליס f': CORIOLIS },
+    'הספקטרום האלקטרומגנטי': { 'תדירות [Hz]': '3·10^8/(l·10^-9)', 'אנרגיית פוטון [J]': '6.62607015·10^-34·3·10^8/(l·10^-9)' },
+    'סטטיסטיקה תיאורית': { 'ממוצע': 'mean(data)', 'סכום': 'sum(data)', 'חציון': 'median(data)', 'מינימום': 'min(data)', 'מקסימום': 'max(data)',
+      'טווח': 'max(data)-min(data)', 'סטיית תקן (אוכלוסייה) σ': 'stdevp(data)', 'שונות (אוכלוסייה)': 'varp(data)',
+      'סטיית תקן (מדגם) s': 'stdev(data)', 'שונות (מדגם)': 'var(data)' },
+    'צירופים ותמורות': { 'צירופים C(n,r)': 'nCr(n,r)', 'תמורות P(n,r)': 'nPr(n,r)', 'עם חזרות nʳ': 'n^r' },
+    'התפלגות בינומית': { 'P(X = k)': 'binompdf(n,p,k)', 'P(X ≤ k)': 'binomcdf(n,p,k)', 'P(X ≥ k)': '1-binomcdf(n,p,k-1)', 'תוחלת': 'n·p', 'סטיית תקן': '√(n·p·(1-p))' },
+    'התפלגות נורמלית': { 'P(X ≤ x)': 'normcdf(x,mu,sigma)', 'P(X ≥ x)': '1-normcdf(x,mu,sigma)', 'ציון תקן z': '(x-mu)/sigma',
+      'P(x ≤ X ≤ x2)': 'normcdf(x2,mu,sigma)-normcdf(x,mu,sigma)' },
+    'אחוזון בהתפלגות נורמלית': { 'x': 'invnorm(p,mu,sigma)', 'z': 'invnorm(p)' },
+    'התפלגות פואסון': { 'P(X = k)': 'poissonpdf(l,k)', 'P(X ≤ k)': 'poissoncdf(l,k)', 'P(X ≥ k)': '1-poissoncdf(l,k-1)' },
+    'רגרסיה לינארית': { 'שיפוע a': SLOPE, 'חותך b': `mean(ys)-${SLOPE}·mean(xs)`, 'מקדם מתאם r': '(mean(xy)-mean(xs)·mean(ys))/√(varp(xs)·varp(ys))' },
+    'רווח סמך לממוצע': { 'גבול תחתון': `m-${Z95}·s/√(n)`, 'גבול עליון': `m+${Z95}·s/√(n)`, 'טעות תקן': `${Z95}·s/√(n)`, 'z קריטי': Z95 },
+    'ממוצע משוקלל': { 'ממוצע משוקלל': 'sum(xy)/sum(ws)' },
+    'ערך נוכחי נקי (NPV)': { 'NPV': 'npv(r/100,cf)' },
+    'שיעור תשואה פנימי (IRR)': { 'IRR [%]': 'irr(cf)·100' }
+  };
+  for (const f of F) if (f.type === 'compute') f.lines = Object.entries(LINES[f.name]).map(([label, src]) => ({ label, src }));
+
+  // A line in its parts: a quoted text, d/dx, a number, a name, or any one sign.
+  const PARTS = /"[^"]*"?|d²?\/d[A-Za-z]²?(?=\()|(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ[−-]?\d+)?|[A-Za-zα-ωΑ-Ωℎℏ_][A-Za-z0-9α-ωΑ-Ωℎℏ_₀-₉]*|\s+|[^]/g;
+  const SIGNS = { '·': '×', '*': '×', '/': '÷', '-': '−' };
+  const isName = (part, next) => /^[A-Za-zα-ωΑ-Ωℎℏ_]/.test(part) && !/^d²?\/d/.test(part) && next !== '(';
+  // Where each of the names stands in a line, in order: [{ name, at }].
+  function namesIn(line, names) {
+    const parts = line.match(PARTS) || [], out = [];
+    let at = 0;
+    parts.forEach((part, k) => {
+      if (part[0] === '"') { const inner = part.replace(/"/g, ''); if (names.includes(inner)) out.push({ name: inner, at: at + 1 }); }
+      else if (names.includes(part) && isName(part, parts[k + 1])) out.push({ name: part, at });
+      at += part.length;
+    });
+    return out;
+  }
+  /* The line with values in place of names. A value is bracketed unless it is a plain number
+     or stands alone between brackets and commas; a name still open is kept, with its × in
+     plain sight (2θ is 2×θ), so that a number typed over it does not run on into the 2. */
+  function fillLine(line, values, names = Object.keys(values)) {
+    const parts = (line.match(PARTS) || []).filter(p => p.trim());
+    let out = '';
+    parts.forEach((part, k) => {
+      const next = parts[k + 1] || '';
+      if (part[0] === '"') { const v = values[part.replace(/"/g, '')]; out += v ? `"${v.trim()}"` : part; return; }
+      if (!names.includes(part) || !isName(part, next)) { out += SIGNS[part] || part; return; }
+      if (/[\dA-Za-zα-ωΑ-Ω₀-₉)°²³]$/.test(out)) out += '×';
+      let v = String(values[part] ?? '').trim();
+      if (!v) { out += part; return; }
+      v = v.replace(/^([\d.]+)e([−-]?\d+)$/i, '$1ᴇ$2').replace(/\s+/g, '').replace(/[·*]/g, '×').replace(/\/(?!d[A-Za-z]²?\()/g, '÷').replace(/-/g, '−');
+      v += ')'.repeat(Math.max(0, v.split('(').length - v.split(')').length));
+      const plain = /^(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ−?\d+)?$/.test(v), alone = /(^|[(,=])$/.test(out) && /^[),=]?$/.test(next);
+      out += plain || alone ? v : `(${v})`;
+    });
+    return out;
+  }
+  /* A formula ready for the calculator: { text, names, target }. names gives each letter's
+     meaning. An equation comes out as target = …, or, when its unknown does not stand alone
+     on the left, as solve(equation, unknown), so the right letter is always the one found. */
+  function calcLine(f, { values = {}, target = null, line = 0 } = {}) {
+    if (f.type === 'eq') {
+      const { [target]: _, ...known } = values;
+      const text = fillLine(f.eq, known, Object.keys(f.vars));
+      const [left, right] = f.eq.split('=').map(t => t.trim());
+      // a name the calculator keeps for itself (rad) cannot be stored into, only solved for
+      const direct = left === target && !namesIn(right, [target]).length && !new Noam.Engine().isFunctionName(target);
+      return { text: direct ? text : `solve(${text},${target})`, names: { ...f.vars }, target };
+    }
+    const names = Object.fromEntries(f.inputs.map(i => [i.name, i.label])), vals = {};
+    for (const i of f.inputs) {
+      const v = String(values[i.name] ?? '').trim();
+      vals[i.name] = i.type === 'text' && /^[\d\s.,;eE−-]+$/.test(v) ? v.split(/[,;\s]+/).filter(Boolean).join(',') : v;
+    }
+    let src = f.lines[line].src.replace(/\[([^\]]*)\]/g, (_, part) => namesIn(part, Object.keys(names)).every(n => vals[n.name]) ? part : '');
+    if (namesIn(src, ['xy']).length) {
+      const [p, q] = f.inputs.map(i => vals[i.name] ? vals[i.name].split(',') : []);
+      names.xy = 'מכפלות של זוגות הערכים';
+      if (p.length && p.length === q.length) vals.xy = p.map((x, k) => `${x}*${q[k]}`).join(',');
+    }
+    return { text: fillLine(src, vals, Object.keys(names)), names, target: null };
+  }
+
   /* ---- reference lists ---- */
   const CONSTANT_LIST = Object.entries(Noam.CONSTANTS).map(([symbol, c]) => ({ symbol, ...c }));
   const FUNCTION_LIST = [
@@ -492,5 +619,5 @@
     ['rand()', 'מספר אקראי בין 0 ל־1'], ['randint(', 'שלם אקראי: randint(a, b)']
   ].map(([insert, label]) => ({ insert, label }));
 
-  return { CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list };
+  return { CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, fillLine, namesIn };
 });
