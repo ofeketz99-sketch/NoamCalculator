@@ -2,7 +2,7 @@
   'use strict';
   const { Engine, Editor, formatNumber, CONSTANTS, CalcError } = Noam;
   const M = NoamMath;
-  const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST, calcLine, showLine, fillLine, namesIn, sameQuantity } = NoamFormulas;
+  const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST, calcLine, showLine, fillLine, namesIn, sameQuantity, search } = NoamFormulas;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -2149,10 +2149,11 @@
   const catIndex = id => CATEGORIES.findIndex(c => c.id === id);
   // Every formula has a number, chapter.position: 3.12 is the twelfth formula of chapter 3.
   const FORMULA_NO = (() => { const seen = {}; return FORMULAS.map(f => `${catIndex(f.cat) + 1}.${seen[f.cat] = (seen[f.cat] || 0) + 1}`); })();
+  // the words that were searched for, lit in the text
   function mark(text, q) {
-    if (!q) return esc(text);
-    const at = text.toLowerCase().indexOf(q);
-    return at < 0 ? esc(text) : esc(text.slice(0, at)) + `<mark>${esc(text.slice(at, at + q.length))}</mark>` + esc(text.slice(at + q.length));
+    const words = (q || '').split(/\s+/).filter(w => w.length > 1).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (!words.length) return esc(text);
+    return text.split(new RegExp(`(${words.join('|')})`, 'i')).map((s, k) => k % 2 ? `<mark>${esc(s)}</mark>` : esc(s)).join('');
   }
   const catName = id => CATEGORIES[catIndex(id)].name;
   const entriesOf = cat => cat === 'const' ? CONSTANT_LIST : cat === 'func' ? FUNCTION_LIST : FORMULAS.filter(f => f.cat === cat);
@@ -2164,6 +2165,7 @@
   function setBar(path, pos = '') {
     $('t-path').innerHTML = path;
     $('t-pos').textContent = pos;
+    $('t-foot').hidden = true; $('t-foot').innerHTML = '';
   }
   function renderFormulas() {
     if (ui.formula !== null) term.view = 'form';
@@ -2193,15 +2195,12 @@
     markSel();
   }
   function listItems() {
-    const q = ui.formulaQuery.trim().toLowerCase();
     const byName = n => FORMULAS.findIndex(f => f.name === n);
+    term.near = false;
     if (term.src === 'search') {
-      if (!q) return [];
-      return [
-        ...FORMULAS.map((f, i) => ({ kind: 'formula', i })).filter(({ i }) => (FORMULAS[i].name + ' ' + (FORMULAS[i].eq || '') + ' ' + catName(FORMULAS[i].cat)).toLowerCase().includes(q)),
-        ...CONSTANT_LIST.filter(c => (c.label + ' ' + c.symbol).toLowerCase().includes(q)).map(c => ({ kind: 'const', c })),
-        ...FUNCTION_LIST.filter(f => (f.label + ' ' + f.insert).toLowerCase().includes(q)).map(f => ({ kind: 'func', f }))
-      ];
+      const found = search(ui.formulaQuery);
+      term.near = found.near;
+      return found.items;
     }
     if (term.src === 'favs') return ui.favs.map(byName).filter(i => i >= 0).map(i => ({ kind: 'formula', i }));
     if (term.src === 'recent') return ui.recent.map(byName).filter(i => i >= 0).map(i => ({ kind: 'formula', i }));
@@ -2214,20 +2213,24 @@
     const open = `<button type="button" class="t-row" role="option" data-row="${k}">`;
     if (it.kind === 'formula') {
       const f = FORMULAS[it.i];
-      return `${open}<span class="t-no">${FORMULA_NO[it.i]}</span><span class="t-name">${mark(f.name, q)}</span>${f.eq ? `<span class="t-eq" dir="ltr">${M.html(showLine(f))}</span>` : ''}</button>`;
+      return `${open}<span class="t-no">${FORMULA_NO[it.i]}</span><span class="t-name">${mark(f.name, q)}</span>${it.why ? `<span class="t-why">${mark(it.why.label, q)}</span>` : ''}${f.eq ? `<span class="t-eq" dir="ltr">${M.html(showLine(f))}</span>` : ''}</button>`;
     }
     if (it.kind === 'const') return `${open}<span class="t-no t-sym" dir="ltr">${mathHTML(it.c.symbol)}</span><span class="t-name">${mark(it.c.label, q)}</span><span class="t-val" dir="ltr">${esc(constValue(it.c))}</span></button>`;
     return `${open}<span class="t-no t-sym" dir="ltr">ƒ</span><span class="t-name">${mark(it.f.label, q)}</span><span class="t-val" dir="ltr">${esc(it.f.insert.replace(/\($/, '( )'))}</span></button>`;
   }
+  // before anything is typed: what can be, each with an example to press
+  const SEARCH_HELP = `<div class="t-help">${[['שם נוסחה, קבוע או פונקציה', 'חוק אוהם', 'planck'], ['גודל שצריך לחשב', 'כוח', 'density'], ['הנוסחה עצמה', 'mv^2', 'PV=nRT'], ['המרת יחידות', 'מייל', 'קמ״ש'], ['מספר בספר', '3.12']]
+    .map(([label, ...q]) => `<div><span>${label}</span><span>${q.map(t => `<button type="button" class="t-act" data-find="${esc(t)}"><bdi>${esc(t)}</bdi></button>`).join('')}</span></div>`).join('')}</div>`;
   function renderList() {
     const q = ui.formulaQuery.trim().toLowerCase();
     term.items = listItems();
     term.sel = Math.max(0, Math.min(term.sel, term.items.length - 1));
     const title = term.src === 'cat' ? `${catIndex(ui.formulaCat) + 1} · ${esc(catName(ui.formulaCat))}` : SOURCES[term.src];
     setBar(`ספר נוסחאות <b>›</b> ${title}`, term.items.length ? `${term.sel + 1}/${term.items.length}` : '');
-    const empty = { search: q ? 'לא נמצא דבר בשם הזה.' : 'הקלד שם נוסחה/קבוע/פונקציה', favs: 'לא קיימות סימניות, הוסף בעזרת F2 בדף נוסחא', recent: 'עוד לא נפתחו נוסחאות.' }[term.src] || 'הפרק ריק.';
+    const empty = { search: 'לא נמצא דבר בשם הזה.', favs: 'לא קיימות סימניות, הוסף בעזרת F2 בדף נוסחא', recent: 'עוד לא נפתחו נוסחאות.' }[term.src] || 'הפרק ריק.';
+    if (term.src === 'search' && !q) { bookDetail.innerHTML = SEARCH_HELP; return; }
     bookDetail.innerHTML = term.items.length
-      ? `<div class="t-list" role="listbox" aria-label="${esc(title)}">${term.items.map((it, k) => rowHTML(it, k, q)).join('')}</div>`
+      ? `${term.near ? '<p class="t-lead">לא נמצא בדיוק. הקרוב ביותר:</p>' : ''}<div class="t-list" role="listbox" aria-label="${esc(title)}">${term.items.map((it, k) => rowHTML(it, k, q)).join('')}</div>`
       : `<p class="t-empty">${esc(empty)}</p>`;
     markSel();
   }
@@ -2304,7 +2307,7 @@
     ui.favs = ui.favs.includes(name) ? ui.favs.filter(n => n !== name) : [...ui.favs, name];
     save();
     if (term.view === 'form') {
-      const star = bookDetail.querySelector('.t-star');
+      const star = termScreen.querySelector('.t-star');
       if (star) star.textContent = ui.favs.includes(name) ? '★' : '';
       renderSoft();
     }
@@ -2457,7 +2460,7 @@
     const vset = f.type === 'eq' ? new Set(Object.keys(f.vars)) : null;
     if (f.type === 'eq') {
       // one line per letter; the line of the unknown takes no input, the answer is written there
-      rows = `<div role="radiogroup" aria-label="הערך אותו יש לחשב" class="t-vars">${Object.entries(f.vars).map(([v, label]) => {
+      rows = `<div role="radiogroup" aria-label="הערך אותו יש לחשב" class="t-vars${vset.size > 3 ? ' two' : ''}">${Object.entries(f.vars).map(([v, label]) => {
         const on = st.target === v;
         return `<div class="t-var${on ? ' target' : ''}">
           <button type="button" class="f-var" role="radio" data-target="${esc(v)}" aria-checked="${on}" title="${on ? 'הערך המחושב' : 'חשב ' + esc(label)}">
@@ -2476,20 +2479,31 @@
         </label>`;
       }).join('')}</div>`;
     }
-    setBar(`${esc(catName(f.cat))} <b>›</b> ${FORMULA_NO[i]}`, term.src === 'cat' ? '' : SOURCES[term.src]);
+    // the name is the head of the page, so the page itself begins with the formula
+    setBar(`<span class="t-fno">${FORMULA_NO[i]}</span> ${esc(f.name)} <span class="t-star">${ui.favs.includes(f.name) ? '★' : ''}</span>`, catName(f.cat));
     const notes = [f.note, angleNote].filter(Boolean);
+    // one answer stands at the foot of the screen, in view whatever the length of the page
+    const foot = f.type === 'eq' || f.lines.length === 1;
+    $('t-foot').hidden = !foot;
+    $('t-foot').innerHTML = foot ? `<div class="t-results${f.type === 'eq' ? ' one' : ''}" id="f-results"></div>` : '';
     bookDetail.innerHTML = `<div class="t-form">
-      <h3 class="t-title"><span class="t-fno">${FORMULA_NO[i]}</span>${esc(f.name)}<span class="t-star">${ui.favs.includes(f.name) ? '★' : ''}</span></h3>
-      ${f.eq ? `<div class="t-formula" dir="ltr">${M.html(showLine(f), { names: [...vset], on: st.target })}</div>` : ''}
-      ${f.type === 'eq' ? '<p class="t-lead">הערך אותו יש לחשב; לחיצה על אות בנוסחה או שורה</p>' : ''}
-      ${f.type === 'eq' ? '<button type="button" class="t-act t-put" data-act="f-put" data-k="0" title="הנוסחה עוברת לשורת החישוב, עם הערכים שכבר מולאו (F3)">[ העברת הנוסחה למחשבון ]</button>' : ''}
+      ${f.eq ? `<div class="t-formula" dir="ltr">${M.html(showLine(f), { names: [...vset], on: st.target })}<button type="button" class="t-act t-put" dir="rtl" data-act="f-put" data-k="0" title="הנוסחה עוברת לשורת החישוב, עם הערכים שכבר מולאו (F3)">[ למחשבון ]</button></div>` : ''}
       ${rows}
-      <div class="t-results" id="f-results" aria-live="polite"></div>
+      ${foot ? '' : '<div class="t-results" id="f-results" aria-live="polite"></div>'}
       ${f.type === 'compute' ? `<div class="t-section">העברת הנוסחה למחשבון</div>${f.lines.map((l, k) => `<button type="button" class="t-act t-line" data-act="f-put" data-k="${k}" title="העברה לשורת החישוב, עם הערכים שכבר מולאו">
         <span>${esc(l.label)}</span><span class="t-src" dir="ltr">${M.html(showLine(f, k))}</span><span>[למחשבון]</span></button>`).join('')}` : ''}
       ${notes.map(n => `<p class="t-note">${esc(n)}</p>`).join('')}
     </div>`;
+    fitFormula();
     computeFormula(i);
+  }
+  // a long formula leaves the middle, and then is written smaller, so that all of it is seen beside its button
+  function fitFormula() {
+    const box = bookDetail.querySelector('.t-formula'), line = box?.querySelector('.mth');
+    if (!line || !line.offsetWidth) return;
+    const wide = line.offsetWidth, room = box.clientWidth - 130;
+    if (wide > box.clientWidth - 236) box.style.paddingRight = '6px';
+    if (wide > room) box.style.fontSize = `${Math.max(14, Math.floor(25 * room / wide))}px`;
   }
   // Which fields hold a kept variable, and which could.
   function renderLinks(i) {
@@ -2501,8 +2515,14 @@
       b.classList.toggle('linked', !!l?.linked);
       if (b.hidden) continue;
       b.title = linkTitle(name, l);
-      b.innerHTML = l.constant ? `${l.linked ? 'הקבוע' : '[ הצבת הקבוע'} <span dir="ltr">${mathHTML(l.text)} = ${esc(constValue(l.constant))}</span>${l.linked ? '' : ' ]'}` : l.linked ? `מהמשתנה השמור <span dir="ltr">${mathHTML(name)}</span>`
-        : `[ הצבת המשתנה השמור <span dir="ltr">${mathHTML(name)} = ${esc(fmt(engine.vars.get(name)))}</span> ]${l.meaning && !sameQuantity(l.meaning, labelIn(FORMULAS[i], name) || '') ? ` ${esc(l.meaning)}` : ''}`;
+      // a variable kept with another meaning says which, on a line of its own
+      const other = !l.linked && !l.constant && l.meaning && !sameQuantity(l.meaning, labelIn(FORMULAS[i], name) || '');
+      b.classList.toggle('far', !!other);
+      if (!other) {
+        b.innerHTML = l.linked ? (l.constant ? 'קבוע' : 'משתנה') : `[ <span dir="ltr">${mathHTML(l.constant ? l.text : name)}${l.constant ? '' : ` = ${esc(fmt(engine.vars.get(name)))}`}</span> ]`;
+        continue;
+      }
+      b.innerHTML = `[ הצבת המשתנה השמור <span dir="ltr">${mathHTML(name)} = ${esc(fmt(engine.vars.get(name)))}</span> ] ${esc(l.meaning)}`;
     }
   }
   function computeFormula(i) {
@@ -2513,7 +2533,9 @@
     const oldTarget = bookDetail.querySelector('.t-var.target .screen-field');
     if (oldTarget) oldTarget.value = '';
     const done = html => { out.innerHTML = html; renderSoft(); };
-    const waiting = '<p class="t-wait">תוצאת חישוב לאחר מילוי ערכים בשדות</p>';
+    const need = f.type === 'eq' ? Object.keys(f.vars).filter(v => v !== st.target) : f.inputs.filter(p => !p.optional).map(p => p.name);
+    const open = need.filter(v => !valueIn(i, v));
+    const waiting = `<p class="t-wait">${f.type === 'eq' && open.length < need.length ? `חסר ערך: <span dir="ltr">${open.map(v => mathHTML(v)).join(', ')}</span>` : f.type === 'eq' ? 'הערך אותו יש לחשב; לחיצה על אות בנוסחה או שורה' : 'תוצאת חישוב לאחר מילוי ערכים בשדות'}</p>`;
     const results = [];
     try {
       if (f.type === 'eq') {
@@ -2604,6 +2626,12 @@
     if (b.dataset.kept !== undefined && ui.formula !== null) {
       e.preventDefault();
       if (!b.classList.contains('linked')) { activeField()?.blur(); placeVar(ui.formula, b.dataset.kept); }
+      return;
+    }
+    if (b.dataset.find !== undefined) {
+      const field = $('f-query');
+      field.value = ui.formulaQuery = b.dataset.find; term.sel = 0;
+      renderList(); field.focus();
       return;
     }
     if (b.dataset.row !== undefined && formulaBook.contains(b)) { activateRow(Number(b.dataset.row)); return; }

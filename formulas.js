@@ -641,5 +641,170 @@
     return !!x.unit && x.unit === y.unit && (x.text.includes(y.text) || y.text.includes(x.text));
   }
 
-  return { sameQuantity, CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, showLine, fillLine, namesIn };
+  /* ---- search ----
+     A formula is found by its name, by the quantities in it (in Hebrew or English), by its
+     number, or by the way it is written: mv^2, F=ma, E=1/2mv². */
+  const fold = s => String(s).toLowerCase().replace(/[\u0591-\u05c7״׳'"`]/g, '').replace(/יי/g, 'י')
+    .replace(/[םןץףך]/g, c => ({ ם: 'מ', ן: 'נ', ץ: 'צ', ף: 'פ', ך: 'כ' })[c]);
+  const wordsOf = s => fold(s).split(/[^a-zα-ωא-ת0-9]+/).filter(Boolean);
+  // other words for the same thing: what is typed on the left also finds what stands on the right
+  const ALSO = Object.fromEntries(Object.entries({
+    force: 'כוח', friction: 'חיכוך', spring: 'הוק קפיץ', hooke: 'הוק', newton: 'ניוטון', gravity: 'כבידה כובדית', gravitational: 'כבידה כובדית', weight: 'משקל', mass: 'מסה',
+    acceleration: 'תאוצה', velocity: 'מהירות', speed: 'מהירות', distance: 'מרחק דרך', displacement: 'העתק', position: 'מקום', time: 'זמן', height: 'גובה', depth: 'עומק', length: 'אורך',
+    energy: 'אנרגיה', kinetic: 'קינטית', potential: 'פוטנציאלית', elastic: 'אלסטית', work: 'עבודה', power: 'הספק', momentum: 'תנע', impulse: 'מתקף', centripetal: 'צנטריפטלית', pendulum: 'מטוטלת',
+    projectile: 'זריקה', fall: 'נפילה', free: 'חופשית', wave: 'גל', wavelength: 'גל', frequency: 'תדירות', photon: 'פוטון', planck: 'פלאנק', light: 'אור', pressure: 'לחץ', density: 'צפיפות', hydrostatic: 'הידרוסטטי',
+    heat: 'חום', temperature: 'טמפרטורה', ohm: 'אוהם', voltage: 'מתח', current: 'זרם', resistance: 'התנגדות', resistor: 'נגדים', resistors: 'נגדים', parallel: 'במקביל', electric: 'חשמלי', electricity: 'חשמלי אוהם קולון', coulomb: 'קולון', charge: 'מטען',
+    area: 'שטח', volume: 'נפח', circle: 'עיגול מעגל', circumference: 'היקף', perimeter: 'היקף', radius: 'רדיוס', sphere: 'כדור', cylinder: 'גליל', cone: 'חרוט', triangle: 'משולש', pythagoras: 'פיתגורס', pythagorean: 'פיתגורס', slope: 'שיפוע',
+    sine: 'סינוס', sines: 'סינוסים', cosine: 'קוסינוסים', cosines: 'קוסינוסים', quadratic: 'ריבועית', arithmetic: 'חשבונית', geometric: 'הנדסית', sequence: 'סדרה', series: 'סדרה טור', sum: 'סכום', logarithm: 'לוגריתם לוג', percent: 'אחוז אחוזים', percentage: 'אחוז אחוזים',
+    derivative: 'נגזרת', integral: 'אינטגרל', limit: 'גבול', tangent: 'משיק', extremum: 'קיצון', root: 'שורש', equation: 'משוואה', solve: 'פתרון', solver: 'פתרון', factorial: 'עצרת',
+    mole: 'מולים', moles: 'מולים', molar: 'מולרית מולרי', molarity: 'מולרי', concentration: 'ריכוז', dilution: 'מיהול', gas: 'גז הגזים', ideal: 'אידיאלי', yield: 'נצילות', avogadro: 'אבוגדרו', boltzmann: 'בולצמן', stefan: 'סטפן', constant: 'קבוע',
+    dew: 'טל', humidity: 'לחות', vapor: 'אדים', vapour: 'אדים', wind: 'רוח', chill: 'צינת', coriolis: 'קוריוליס', geostrophic: 'גאוסטרופית', rain: 'גשם', radiation: 'קרינה', wien: 'וין', albedo: 'אלבדו', greenhouse: 'חממה', solar: 'השמש', sun: 'השמש', latitude: 'רוחב', luminosity: 'בהירות', atmosphere: 'אטמוספרה', declination: 'נטיית',
+    mean: 'ממוצע', average: 'ממוצע ממוצעת', median: 'חציון', variance: 'שונות', deviation: 'תקן', standard: 'תקן', normal: 'נורמלית', binomial: 'בינומית', poisson: 'פואסון', regression: 'רגרסיה', confidence: 'סמך', combinations: 'צירופים', permutations: 'תמורות', probability: 'הסתברות התפלגות', statistics: 'סטטיסטיקה', weighted: 'משוקלל',
+    interest: 'ריבית', compound: 'דריבית', simple: 'פשוטה', loan: 'הלוואה שפיצר', mortgage: 'שפיצר', משכנתא: 'שפיצר', saving: 'חיסכון', savings: 'חיסכון', vat: 'מעמ', tax: 'מעמ', מס: 'מעמ', discount: 'הנחה', growth: 'צמיחה', profit: 'רווח', price: 'מחיר', elasticity: 'גמישות', present: 'נוכחי', future: 'עתידי', inflation: 'אינפלציה',
+    convert: 'המרות', conversion: 'המרות', המר: 'המרות', להמיר: 'המרות', mile: 'מייל', miles: 'מייל', kilometer: 'קילומטר', km: 'קילומטר', קמ: 'קילומטר', kmh: 'קמש', kph: 'קמש', inch: 'אינץ', inches: 'אינץ', foot: 'רגל', feet: 'רגל', pound: 'פאונד', pounds: 'פאונד', lb: 'פאונד', kg: 'קילוגרם', קילו: 'קילוגרם', קג: 'קילוגרם', gallon: 'גלון', liter: 'ליטר', litre: 'ליטר', celsius: 'צלזיוס', fahrenheit: 'פרנהייט', kelvin: 'קלווין', degrees: 'מעלות', radians: 'רדיאנים', calorie: 'קלוריה', calories: 'קלוריה', joule: 'גול', kwh: 'קוטש', pascal: 'פסקל', סמ: 'סנטימטר', cm: 'סנטימטר',
+    גרביטציה: 'כבידה כובדית', משיכה: 'כבידה', כובד: 'כבידה כובדית משקל', תנופה: 'תנע', חשמל: 'חשמלי אוהם קולון', קפיץ: 'הוק', יתר: 'פיתגורס', מעגל: 'עיגול', עיגול: 'מעגל', טרינום: 'ריבועית', שורשים: 'ריבועית', גרדיאנט: 'שיפוע', הסתברות: 'התפלגות', הלוואה: 'שפיצר', קינמטיקה: 'תאוצה', תזוזה: 'העתק מקום', מרחק: 'דרך', דרך: 'מרחק', איינשטיין: 'שקילות', einstein: 'שקילות', relativity: 'שקילות', יחסות: 'שקילות'
+  }).map(([k, v]) => [fold(k), v.split(' ').map(fold)]));
+  const SKIP = new Set('של את עם על או איך מה לחשב חישוב חשב נוסחה נוסחת נוסחא חוק משפט the of a an to in from formula law theorem equation for and'.split(' ').map(fold));
+
+  // the forms a typed word is looked up in: [form, how far it is from what was typed]
+  function formsOf(word) {
+    const out = [[word, 0]], add = (w, d) => { if (w.length > 1) out.push([w, d]); };
+    const bare = /^[הבלמשוכ]/.test(word) && word.length > 3 ? word.slice(1) : null;
+    for (const [w, d] of bare ? [[word, 0], [bare, 4]] : [[word, 0]]) {
+      if (d) add(w, d);
+      for (const also of ALSO[w] || []) add(also, d + 2);
+      if (/[א-ת]/.test(w)) {
+        if (w.length > 4 && /(ות|ימ)$/.test(w)) add(w.slice(0, -2), d + 4);
+        if (w.length > 3 && /[הת]$/.test(w)) add(w.slice(0, -1), d + 3);
+      }
+    }
+    return out;
+  }
+  const near = (a, b) => {   // one letter wrong, missing, extra, or two swapped
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    const x = a.slice(i, a.length - j), y = b.slice(i, b.length - j);
+    return x.length <= 1 && y.length <= 1 || (x.length === 2 && x[0] === y[1] && x[1] === y[0]);
+  };
+  // how well one form fits one word: 1 the word itself, less for its beginning or a part of it
+  const fit = (form, word) => word === form ? 1 : word.startsWith(form) ? .85 : /^[הבלמשוכ]/.test(word) && word.slice(1).startsWith(form) ? .75 : form.length > 3 && word.includes(form) ? .5 : 0;
+  function wordScore(forms, fields, loose) {
+    let best = 0, by = null;
+    for (const field of fields) for (const word of field.words) {
+      let s = 0;
+      for (const [form, d] of forms) {
+        const f = fit(form, word) || (loose && form.length > 3 && near(form, word) ? .4 : 0);
+        if (f) s = Math.max(s, field.w * f - d);
+      }
+      if (s > best) { best = s; by = field; }
+    }
+    return { best, by };
+  }
+
+  // An equation as a hand types it: no signs of multiplication, brackets or powers.
+  const GREEK = { delta: 'Δ', lambda: 'λ', rho: 'ρ', theta: 'θ', sigma: 'σ', alpha: 'α', beta: 'β', gamma: 'γ', omega: 'ω', mu: 'μ', pi: 'π', sqrt: '√' };
+  const flat = s => String(s).replace(/c[₀0]/g, 'c').replace(/g[₀0]/g, 'g').replace(/ℎ/g, 'h').replace(/k_e/g, 'k').replace(/R_u/g, 'R').replace(/σ_SB/g, 'σ')
+    .replace(/[²³]/g, c => c === '²' ? '2' : '3').replace(/[₀-₉]/g, c => String(c.charCodeAt(0) - 0x2080)).replace(/−/g, '-').replace(/÷/g, '/').replace(/½/g, '1/2')
+    .replace(/[\s·*×()^_°]/g, '');
+  const typed = s => flat(s.replace(new RegExp(Object.keys(GREEK).join('|'), 'gi'), m => GREEK[m.toLowerCase()])).replace(/(^|=)(?:1\/2|0?\.5)([^=]+)/, '$1$2/2');
+  // the letters of a formula that make up what was typed, or null when something else is in it
+  function lettersIn(text, names) {
+    const used = new Set(), sorted = [...names].sort((a, b) => b.length - a.length);
+    let rest = text.replace(/sin|cos|tan|ln|log|exp|abs/g, '|');
+    while (rest) {
+      const n = sorted.find(n => rest.startsWith(n));
+      if (n) { used.add(n); rest = rest.slice(n.length); }
+      else if (/^[\d=+\-/|.,√]/.test(rest)) rest = rest.slice(1);
+      else return null;
+    }
+    return used;
+  }
+  function writtenScore(q, item) {
+    if (!q || !item.flat) return 0;
+    const signs = /[=+\-/]/.test(q), low = s => s.toLowerCase();
+    const turned = q.split('=').length === 2 ? q.split('=').reverse().join('=') : q;
+    for (const [is, cost] of [[s => s, 0], [low, 12]]) {
+      const t = is(item.flat), names = item.names.map(is), [left, right] = t.split('=');
+      const used = lettersIn(is(q), names);
+      if (!used || !used.size) continue;
+      if (q.length === 1) return left === is(q) ? 70 - cost : 42 - cost - names.length;
+      for (const x of [is(q), is(turned)]) {
+        if (x === t) return 100 - cost;
+        if (x === right || x === left) return 90 - cost;
+        if (t.includes(x)) return 76 - cost - Math.min(12, (t.length - x.length) / 2);
+      }
+      // the same letters in another order: d = vt finds v = d/t
+      if (used.size > 1 && (signs || q.length < 4)) return 58 - cost - 7 * (names.length - used.size);
+    }
+    return 0;
+  }
+
+  let index = null;
+  function buildIndex() {
+    const seen = {};
+    index = F.map((f, i) => {
+      const c = CATEGORIES.findIndex(c => c.id === f.cat), left = f.type === 'eq' ? f.eq.split('=')[0].trim() : '';
+      const labels = f.type === 'eq' ? Object.entries(f.vars) : f.inputs.map(i => [i.name, i.label]);
+      const consts = f.type === 'eq' ? Object.keys(Noam.CONSTANTS).filter(k => f.eq.includes(k) && !(k in f.vars) && namesIn(f.eq, [k]).length) : [];
+      return { kind: 'formula', i, f, no: `${c + 1}.${seen[f.cat] = (seen[f.cat] || 0) + 1}`,
+        flat: f.type === 'eq' ? flat(f.eq) : '', names: f.type === 'eq' ? [...Object.keys(f.vars), ...consts].map(flat) : [], title: flat(f.name),
+        fields: [{ w: 50, words: wordsOf(f.name) }, { w: 10, words: wordsOf(CATEGORIES[c].name) },
+          ...labels.map(([name, label]) => ({ w: name === left ? 52 : 24, words: wordsOf(label), why: { name, label } })),
+          ...(f.lines || []).map(l => ({ w: 30, words: wordsOf(l.label), why: { label: l.label } }))] };
+    });
+    for (const c of CONSTANT_LIST) index.push({ kind: 'const', c, sym: [flat(c.symbol), c.symbol.replace(/_/g, '')], fields: [{ w: 46, words: wordsOf(c.label) }, { w: 10, words: ['קבועימ'] }] });
+    for (const f of FUNCTION_LIST) index.push({ kind: 'func', f, fn: f.insert.replace(/\W+$/, '').toLowerCase(), fields: [{ w: 36, words: wordsOf(f.label) }, { w: 10, words: ['פונקציות'] }] });
+  }
+  // The same formula in two chapters is one answer.
+  const sameFormula = (a, b) => !!a.flat && a.flat.toLowerCase() === b.flat.toLowerCase() &&
+    (([x, y]) => x.every(l => y.some(m => sameQuantity(l, m))))([Object.values(a.f.vars), Object.values(b.f.vars)].sort((x, y) => x.length - y.length));
+
+  /* What fits a query, best first: { items: [{ kind, i | c | f, why }], near }. near says that
+     nothing fits as typed, and these are the closest. */
+  function search(query) {
+    if (!index) buildIndex();
+    const text = query.trim();
+    if (!text) return { items: [], near: false };
+    const q = typed(text), signs = /[=+*/^·×²³]/.test(text), all = wordsOf(text);
+    let words = all.filter(w => !SKIP.has(w) && !/^\d+$/.test(w));
+    if (!words.length) words = all.filter(w => !/^\d+$/.test(w));
+    const byWords = (!signs || /[א-ת]/.test(text)) && words.some(w => w.length > 1 || /[א-ת]/.test(w)), forms = words.map(formsOf);
+    const run = loose => {
+      const out = [];
+      index.forEach((it, k) => {
+        let score = 0, why = null, whole = true;
+        if (it.no && /^\d+\.\d*$/.test(text)) score = it.no === text ? 200 : it.no.startsWith(text) ? 90 : 0;
+        else if (!/[א-ת]/.test(text)) {
+          score = it.kind === 'formula' ? writtenScore(q, it) : 0;
+          if (!score && signs && it.title && it.title.includes(q)) score = 80;
+          if (it.sym) score = it.sym.includes(q) ? 95 : it.sym.some(s => s.toLowerCase() === q.toLowerCase()) ? (q.length > 1 ? 80 : 55) : 0;
+          if (it.fn) score = it.fn === text.toLowerCase() ? 85 : text.length > 1 && it.fn.startsWith(text.toLowerCase()) ? 62 : 0;
+        }
+        if (byWords) {
+          let sum = 0, hits = 0, reason = null;
+          for (const f of forms) {
+            const { best, by } = wordScore(f, it.fields, loose);
+            if (best > 0) { sum += best; hits++; reason = by.why || reason; }
+          }
+          const every = hits === forms.length, s = every || (loose && hits * 2 >= forms.length) ? sum / forms.length : 0;
+          whole = every || score > 0;
+          // the quantity is named beside the formula only when its name does not already say it
+          if (s > score) { score = s; why = forms.every(f => wordScore(f, it.fields.slice(0, 1), loose).best > 0) ? null : reason; }
+          if (s && it.f?.name && fold(it.f.name) === fold(text)) score += 8;
+        }
+        if (score > 0) out.push({ it, score, k, why, whole });
+      });
+      out.sort((a, b) => b.score - a.score || a.k - b.k);
+      // beside a formula written just so, those that only share its letters are noise; so is half a match beside a whole one
+      const exact = q.length > 1 && !/[א-ת]/.test(text) && out[0]?.score > 63, full = out.some(r => r.whole);
+      return out.filter((r, n) => !(exact && !r.why && r.it.flat && r.score < 59 && !byWords) && (r.whole || !full) && (r.it.kind !== 'formula' || !out.slice(0, n).some(o => o.it.kind === 'formula' && sameFormula(o.it, r.it))));
+    };
+    let found = run(false), loose = false;
+    if (!found.length && byWords) { found = run(true).slice(0, 12); loose = found.length > 0; }
+    return { near: loose, items: found.map(({ it, why }) => it.kind === 'formula' ? { kind: 'formula', i: it.i, why } : it.kind === 'const' ? { kind: 'const', c: it.c } : { kind: 'func', f: it.f }) };
+  }
+
+  return { search, sameQuantity, CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, showLine, fillLine, namesIn };
 });

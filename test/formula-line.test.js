@@ -110,3 +110,21 @@ test('digits typed one after another into a cell are one step back', () => {
   ed.undo();
   assert.equal(vars.get('m'), 5);
 });
+
+test('the search finds a formula as it is written, by its quantities, in English, by number and with a slip', () => {
+  const { search, FORMULAS } = require('../formulas.js');
+  const names = q => search(q).items.map(r => r.kind === 'formula' ? FORMULAS[r.i].name : r.c ? r.c.symbol : r.f.insert);
+  const first = { 'mv^2': 'אנרגיה קינטית', 'E=1/2mv²': 'אנרגיה קינטית', 'E=mc': 'שקילות מסה־אנרגיה', 'f=ma': 'החוק השני של ניוטון', 'd=vt': 'מהירות ממוצעת', 'PV=nRT': 'גז אידיאלי',
+    'c': 'c₀', 'sin': 'sin(', 'כוח': 'החוק השני של ניוטון', 'kinetic energy': 'אנרגיה קינטית', 'המרת מיל': 'מייל ⇄ קילומטר', 'קמ"ש': 'קמ״ש ⇄ מטר לשנייה', '3.12': 'כבידה (ניוטון)', 'חוק פיתגורס': 'משפט פיתגורס' };
+  for (const [q, name] of Object.entries(first)) assert.equal(names(q)[0], name, q);
+  assert.deepEqual(search('פתגורס').near, true);
+  assert.equal(names('פתגורס')[0], 'משפט פיתגורס');
+  assert.deepEqual(names('xyzzy'), []);
+  // a formula kept in two chapters is one answer
+  assert.equal(names('צפיפות').filter(n => n === 'צפיפות').length, 1);
+  // every formula is found by its own name and by its own equation
+  FORMULAS.forEach((f, i) => {
+    assert.ok(names(f.name).includes(f.name), f.name);
+    if (f.eq) assert.ok(search(f.eq).items.slice(0, 3).some(r => r.kind === 'formula' && (r.i === i || FORMULAS[r.i].eq.toLowerCase().replace(/[₀\s·]/g, '') === f.eq.toLowerCase().replace(/[₀\s·]/g, ''))), f.eq);
+  });
+});
