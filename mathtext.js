@@ -6,10 +6,10 @@
 
    Brackets that only hold a part together (of a fraction, a root, a power) are not drawn. */
 (function (root, factory) {
-  const api = factory();
+  const api = factory(root.NoamUnits || (typeof require === 'function' ? require('./units.js') : null));
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.NoamMath = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (U) {
   'use strict';
   const LETTER = 'A-Za-zα-ωΑ-Ωϑϕℎℏ_';
   const NAME = new RegExp(`[${LETTER}][${LETTER}0-9₀-₉]*`, 'y');
@@ -66,6 +66,12 @@
       while (i < to) {
         const ch = text[i];
         let m;
+        // a unit after its number, or after the arrow of a conversion, is one thing
+        if (ch === ' ' && out.length) {
+          const prev = out[out.length - 1], after = prev.k === 'exp' || prev.k === 'pow' || (prev.k === 'ch' && /[\d.]/.test(text[prev.s])) ? U.after(text, i)
+            : text[prev.s] === '→' ? U.read(text, i + 1) : null;
+          if (after && after.e <= to) { push({ k: 'unit', s: i, e: after.e, text: after.u.text }); continue; }
+        }
         if (ch === '"') { const q = text.indexOf('"', i + 1); const e = q < 0 || q >= to ? to : q + 1; for (; i < e; i++) out.push({ k: 'ch', s: i, e: i + 1, quote: true }); continue; }
         if (ch === '(') {
           const c = match.get(i);
@@ -178,6 +184,7 @@
       while (i < to) {
         if ('+−-=,;'.includes(text[i]) || /\s/.test(text[i])) { out += text[i++]; continue; }
         const from = i;
+        if (text[i] === '→') { const r = U.read(text, i + 1 + /^ */.exec(text.slice(i + 1))[0].length); if (r) { out += '→ ' + r.u.text; i = r.e; continue; } }
         out += product(to);
         if (i === from) out += text[i++];
       }
@@ -210,7 +217,7 @@
       if (text[i] === '(') {
         out = `(${inside(i)})`;
         if (text[i] === '⁄' && text[i + 1] === '(') { i++; out += `⁄(${inside(i)})`; return out; }
-      } else if ((m = /^(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ[−-]?\d+)?/.exec(text.slice(i, to)))) { out = m[0]; i += out.length; }
+      } else if ((m = /^(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ[−-]?\d+)?/.exec(text.slice(i, to)))) { out = m[0]; i += out.length; const r = U.after(text, i); if (r && r.e <= to) { out += ' ' + r.u.text; i = r.e; } }
       else if ((m = at(DERIV, text, i))) { i += m[0].length - 1; out = m[0] + inside(i) + ')'; }
       else if (text.startsWith('ⁿ√(', i)) { i += 2; out = `ⁿ√(${inside(i)})`; }
       else if ('√∛∫ΣΠ'.includes(text[i])) { out = text[i++]; if (text[i] === '(') { const t = inside(i); out += `(${'√∛'.includes(out) ? unwrap(t) : t})`; } else out += factor(to); }
@@ -239,7 +246,7 @@
   /* One line of plain text, for the paper roll and for copying. */
   const RAISED = { '-': '⁻', '−': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
   const raise = t => [...t].map(c => RAISED[c]).join('');
-  const plain = text => String(text)
+  const plain = text => String(text).replace(/→ ?/g, ' → ')
     .replace(/ᴇ([−-]?\d+)/g, (_, n) => '×10' + raise(n))
     .replace(/ⁿ√\((\d+),/g, (_, n) => raise(n) + '√(')
     .replace(/\^\(?([−-]?\d+)(?![\d.])\)?/g, (all, n) => all[1] === '(' && !all.endsWith(')') ? all : raise(n))
@@ -255,6 +262,7 @@
     const [base, sub] = splitName(n);
     return `<var${base.length > 1 ? ' class="long"' : ''}>${esc(base)}</var>${sub ? `<sub>${esc(sub)}</sub>` : ''}`;
   }
+  const unitHTML = t => esc(t).replace(/⁻([¹²³⁴])/g, '−$1').replace(/[¹²³⁴]/g, c => `<sup>${'¹²³⁴'.indexOf(c) + 1}</sup>`);
   const RADICAL = '<svg class="rad" viewBox="0 0 10 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="0.4,14.5 2.8,12.8 6,23 9.8,0"/></svg>';
   const TALL = new Set(['frac', 'nroot', 'big', 'deriv', 'lim']);
   const tall = slot => slot.items.some(it => TALL.has(it.k) || (it.slots && !['pow', 'exp'].includes(it.k) && it.slots.some(tall)));
@@ -299,13 +307,14 @@
             kind = unary ? ' neg' : ' op';
             if ('×·*'.includes(ch)) ch = [prev, next].some(x => x && x.k === 'name') ? '·' : '×';
             if (ch === '-') ch = '−';
-          } else if (ch === ',') kind = ' comma';
+          } else if (ch === ',') kind = ' comma'; else if (ch === '→') kind = ' op'; else if (ch === ' ') kind = ' gap';
           return `<span class="ch${kind}${cls}" data-i="${it.s}">${esc(ch)}</span>`;
         }
         case 'name': {
           const v = names && names.includes(it.name);
           return `${m}<span class="nm${v ? ' v' : ''}${it.name === on ? ' on' : ''}${cls}"${v ? ` data-v="${esc(it.name)}"` : ''}>${nameHTML(it.name)}</span>`;
         }
+        case 'unit': return `${m}<span class="un${cls}">${unitHTML(it.text)}</span>`;
         case 'raised': return `${m}<sup class="${cls.trim()}">${it.text}</sup>`;
         case 'pow': return `${m}<sup class="${cls.trim()}">${part(s[0])}</sup>`;
         case 'exp': return `${m}<span class="exp10${cls}"><span class="op">×</span>10<sup>${part(s[0])}</sup></span>`;
@@ -372,5 +381,5 @@
     return null;
   }
 
-  return { read, stops, around, wholeRange, operandStart, unwrap, balance, brackets, stack, plain, html, nameHTML, splitName, exact };
+  return { read, stops, around, wholeRange, operandStart, unwrap, balance, brackets, stack, plain, html, unitHTML, nameHTML, splitName, exact };
 });

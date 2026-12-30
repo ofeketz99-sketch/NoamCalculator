@@ -1,10 +1,11 @@
 /* Noam calculation core: expression parser, evaluator, numeric calculus and the keypad editor.
    No DOM access, so the same file runs in the app and in the Node tests. */
 (function (root, factory) {
-  const api = factory(root.NoamMath || (typeof require === 'function' ? require('./mathtext.js') : null));
+  const need = (have, file) => have || (typeof require === 'function' ? require(file) : null);
+  const api = factory(need(root.NoamMath, './mathtext.js'), need(root.NoamUnits, './units.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Noam = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (M) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (M, U) {
   'use strict';
 
   class CalcError extends Error {}
@@ -24,8 +25,13 @@
     infinite: 'הגבול אינסופי',
     reserved: name => `${name} הוא שם שמור`,
     depth: 'רקורסיה עמוקה מדי',
-    integer: 'נדרש מספר שלם'
+    integer: 'נדרש מספר שלם',
+    unit: 'יחידה לא מוכרת',
+    mixed: (a, b) => `היחידות לא מתאימות: ${a} ו־${b}`,
+    bare: name => `${name} מקבל מספר בלי יחידה`,
+    degrees: 'אי אפשר לחבר שתי טמפרטורות. את ההפרש כותבים ב־K'
   };
+  const unitName = (d, seen = []) => U.isNone(d) ? 'מספר בלי יחידה' : (seen.find(u => U.same(u.dims, d)) || U.si(d)).text;
 
   /* ---------- constants ---------- */
   const ALIASES = { c0: 'c₀', c_0: 'c₀', g0: 'g₀', g_0: 'g₀', kB: 'k_B', NA: 'N_A', hbar: 'ℏ', eps0: 'ε₀', 'ε0': 'ε₀', 'ε_0': 'ε₀', mu0: 'μ₀', 'μ0': 'μ₀', 'μ_0': 'μ₀', 'σSB': 'σ_SB' };
@@ -455,7 +461,15 @@
       let m;
       if ((m = /^(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ[+\-−]?\d+|e[\-−]?\d+(?![A-Za-z(]))?/.exec(rest))) {
         tokens.push({ t: 'num', v: Number(m[0].replace('ᴇ', 'e').replace('−', '-')) });
-        i += m[0].length; continue;
+        i += m[0].length;
+        const u = U.after(src, i, isWord);
+        if (u) { tokens.push({ t: 'unit', u: u.u }); i = u.e; }
+        continue;
+      }
+      if (ch === '→') {
+        const from = i + 1 + /^\s*/.exec(src.slice(i + 1))[0].length, u = U.read(src, from);
+        if (!u) fail(MSG.unit);
+        tokens.push({ t: 'to', u: u.u }); i = u.e; continue;
       }
       if ((m = /^d(²?)\/d([A-Za-z])\1(?=\s*\()/.exec(rest))) {
         tokens.push({ t: 'id', v: m[1] ? 'd²/d' : 'd/d', bound: m[2] }); i += m[0].length; continue;
@@ -495,7 +509,7 @@
   function parse(src, isWord = () => false) {
     const tokens = tokenize(src, isWord);
     if (!tokens.length) fail(MSG.incomplete);
-    let p = 0;
+    let p = 0, raised = false;       // raised: in an exponent, where 10^5 km leaves the unit to the whole power
     const peek = () => tokens[p];
     const isOp = v => peek() && peek().t === 'op' && peek().v === v;
     const startsOperand = tok => tok && (tok.t === 'num' || tok.t === 'id' || tok.t === 'str' ||
@@ -503,6 +517,12 @@
     const close = () => { if (isOp(')')) p++; else if (peek()) fail(MSG.syntax); };
 
     function equation() {
+      const node = sides();
+      if (!peek() || peek().t !== 'to') return node;
+      const { u } = tokens[p++];
+      return node.type === 'eq' ? { ...node, right: { type: 'to', arg: node.right, u } } : { type: 'to', arg: node, u };
+    }
+    function sides() {
       const left = expr();
       if (isOp('=')) { p++; return { type: 'eq', left, right: expr() }; }
       return left;
@@ -525,13 +545,26 @@
       }
     }
     function unary() {
-      if (isOp('-')) { p++; return { type: 'neg', arg: unary() }; }
+      if (isOp('-')) {
+        p++;
+        const arg = unary();
+        // −5 °C is five below zero, not the opposite of a warm day
+        return arg.type === 'unit' && arg.u.o ? { ...arg, arg: { type: 'neg', arg: arg.arg } } : { type: 'neg', arg };
+      }
       if (isOp('+')) { p++; return unary(); }
       return power();
     }
     function power() {
       const base = postfix();
-      if (isOp('^')) { p++; return { type: 'bin', op: '^', left: base, right: unary() }; }
+      if (isOp('^')) {
+        p++;
+        const was = raised;
+        raised = true;
+        const right = unary();
+        raised = was;
+        const node = { type: 'bin', op: '^', left: base, right };
+        return !raised && peek() && peek().t === 'unit' ? { type: 'unit', arg: node, u: tokens[p++].u } : node;
+      }
       return base;
     }
     function postfix() {
@@ -545,12 +578,28 @@
     function primary() {
       const tok = peek();
       if (!tok) fail(MSG.incomplete);
-      if (tok.t === 'num') { p++; return { type: 'num', v: tok.v }; }
+      if (tok.t === 'num') {
+        p++;
+        const num = { type: 'num', v: tok.v }, unit = () => peek() && peek().t === 'unit' && !raised;
+        if (!unit()) return num;
+        let node = { type: 'unit', arg: num, u: tokens[p++].u };
+        // 1 h 30 min is one length of time
+        while (peek() && peek().t === 'num' && tokens[p + 1]?.t === 'unit' && !node.u?.o && U.same(tokens[p + 1].u.dims, (node.u || node.last).dims)) {
+          const last = tokens[p + 1].u;
+          node = { type: 'group', last, arg: { type: 'bin', op: '+', left: node, right: { type: 'unit', arg: { type: 'num', v: tokens[p].v }, u: last } } };
+          p += 2;
+        }
+        return node;
+      }
+      if (tok.t === 'unit' || tok.t === 'to') fail(MSG.syntax);
       if (tok.t === 'str') { p++; return { type: 'str', v: tok.v }; }
       if (tok.t === 'op' && tok.v === '(') {
         p++;
         if (isOp(')')) fail(MSG.incomplete);
+        const was = raised;
+        raised = false;
         const inner = expr();
+        raised = was;
         close();
         return { type: 'group', arg: inner };
       }
@@ -668,6 +717,9 @@
       this.funcs = new Map();
       this.angle = 'DEG';
       this.ans = 0;
+      this.ansUnit = null;       // the unit it was read in, as text
+      this.units = new Map();    // name → { v, text }: the unit a variable is read in; its value is kept in SI
+      this.si = false;           // a calculation with units is worked out in SI throughout
       this.fns = builtins(this);
       this.depth = 0;
     }
@@ -677,6 +729,19 @@
     aliasOf(name) {
       const c = Object.hasOwn(ALIASES, name) ? ALIASES[name] : null;
       return c && !this.vars.has(name) && ![...name].every(ch => this.vars.has(ch)) ? c : null;
+    }
+    /* A variable's value (in SI when it has a unit) and the unit it is read in. */
+    setVar(name, value, unit = null) {
+      this.vars.set(name, value);
+      if (unit) this.units.set(name, { v: value, text: unit }); else this.units.delete(name);
+    }
+    unitOf(name) {
+      const u = this.units.get(name);
+      return u && this.vars.has(name) && Object.is(this.vars.get(name), u.v) ? U.parse(u.text) : null;
+    }
+    // km where a number cannot stand right before it, as in ½ km, when it is nobody's letter
+    unitWord(name, scope) {
+      return U.ATTACHED.has(name) && !this.isKnownName(name, scope) && !this.splitName(name, scope) ? U.parse(name) : null;
     }
     isKnownName(name, scope) {
       return (scope && scope.has(name)) || name === 'Ans' || this.vars.has(name) || name in CONSTANTS || !!this.aliasOf(name);
@@ -701,17 +766,195 @@
       if (scope && scope.has(name)) return scope.get(name);
       if (name === 'Ans') return this.ans;
       if (this.vars.has(name)) return this.vars.get(name);
-      if (name in CONSTANTS) return CONSTANTS[name].value;
-      if (this.aliasOf(name)) return CONSTANTS[this.aliasOf(name)].value;
+      const constant = name in CONSTANTS ? name : this.aliasOf(name);
+      if (constant) return CONSTANTS[constant].value * (this.si && CONSTANTS[constant].unit ? U.parse(CONSTANTS[constant].unit).f : 1);
       const parts = name.length > 1 && this.splitName(name, scope);
       if (parts) return parts.reduce((acc, part) => acc * this.lookup(part, scope), 1);
+      if (this.unitWord(name, scope)) return U.parse(name).f;
       fail(MSG.unknown(name));
     }
     parse(src) { return parse(src, name => this.isFunctionName(name) || this.isKnownName(name)); }
-    evaluate(src, scope) {
+    evaluate(src, scope) { return this.quantity(src, scope).value; }
+    /* { value, unit }: a calculation with units in it comes out in SI, with the unit it reads best in
+       (unit is null where there is none). units gives the units of the letters in scope. */
+    quantity(src, scope, units) {
       const node = typeof src === 'string' ? this.parse(src) : src;
       if (node.type === 'eq') fail('סימן = מתאים רק למשוואה או להגדרה');
-      return this.check(this.ev(node, scope));
+      const c = this.context(scope, units);
+      c.seen = this.unitsIn(node, c);
+      if (!c.seen.length) return { value: this.check(this.ev(node, scope)), unit: null };
+      const dims = this.dims(node, c);
+      return { value: this.inSI(() => this.check(this.ev(node, scope))), unit: this.unitFor(node, dims, c) };
+    }
+    inSI(fn) {
+      const was = this.si;
+      this.si = true;
+      try { return fn(); } finally { this.si = was; }
+    }
+    /* ---- units ----
+       The numbers are worked out by ev() as always; beside it dims() follows the powers of the
+       basic units through the same tree, and says when two things cannot be added. */
+    context(scope, units) {
+      const c = { units: new Map(), scope: scope || new Map(), open: null };
+      for (const n of c.scope.keys()) c.units.set(n, units?.get(n) || null);
+      return c;
+    }
+    // each name in a name: xy may be x·y
+    partsOf(name, c) { return c.units.has(name) || this.isKnownName(name) ? [name] : this.splitName(name, c.scope) || [name]; }
+    unitOfName(name, c) {
+      if (c.units.has(name)) return c.units.get(name);
+      if (name === 'Ans') return U.parse(this.ansUnit);
+      if (this.vars.has(name)) return this.unitOf(name);
+      return this.unitWord(name, c.scope);
+    }
+    // the units written in a calculation, in their order
+    unitsIn(node, c, out = []) {
+      if (!node || typeof node !== 'object') return out;
+      if (node.type === 'to') out.push(node.u);
+      if (node.type === 'var') for (const n of this.partsOf(node.name, c)) { const u = this.unitOfName(n, c); if (u) out.push(u); }
+      if (node.type === 'call' && !(node.name in this.fns) && !this.funcs.has(node.name)) for (const n of this.partsOf(node.name, c)) { const u = this.unitOfName(n, c); if (u) out.push(u); }
+      if (node.type === 'call' && this.funcs.has(node.name) && (c.depth || 0) < 8) {
+        const f = this.funcs.get(node.name), inner = { ...c, depth: (c.depth || 0) + 1, units: new Map(c.units) };
+        f.params.forEach(p => inner.units.set(p, null));
+        this.unitsIn(f.body, inner, out);
+      }
+      for (const key of ['left', 'right', 'arg', 'pct']) this.unitsIn(node[key], c, out);
+      if (node.type === 'unit') out.push(node.u);
+      (node.args || []).forEach(a => this.unitsIn(a, c, out));
+      return out;
+    }
+    hasUnits(node, c = this.context()) { return this.unitsIn(node, c).length > 0; }
+    unitFor(node, dims, c) {
+      while (node.type === 'group') node = node.arg;
+      return node.type === 'to' ? node.u : U.choose(dims, this.unitsIn(node, c), this.isDegrees(node, c));
+    }
+    // a temperature, as against a difference of two
+    isDegrees(node, c) {
+      const is = n => this.isDegrees(n, c);
+      switch (node.type) {
+        case 'unit': case 'to': return !!node.u.o;
+        case 'var': return !!this.unitOfName(node.name, c)?.o;
+        case 'group': return is(node.arg);
+        case 'bin': return node.op === '+' ? is(node.left) !== is(node.right) : node.op === '-' && is(node.left) && !is(node.right);
+        case 'call': return ['min', 'max', 'mean', 'median'].includes(node.name) && node.args.every(is);
+      }
+      return false;
+    }
+    /* c.open is the letter an equation is solved for: { name, dims }, its dims null until they
+       are found. While they are not, a side that holds it comes with how many times (n). */
+    dims(node, c) { return this.dimsOf(node, c).d; }
+    dimsOf(node, c) {
+      const none = { d: U.NONE, n: 0 }, of = n => this.dimsOf(n, c);
+      const plain = (n, name) => { this.match(of(n), none, c, () => MSG.bare(name)); return none; };
+      const scaled = (x, k) => ({ d: U.times(x.d, k), n: x.n * k });
+      const both = (a, b, k = 1) => ({ d: U.plus(a.d, b.d, k), n: a.n + k * b.n });
+      const alike = list => list.reduce((a, b) => this.match(a, b, c), of(node.args[0]));
+      switch (node.type) {
+        case 'num': case 'str': return none;
+        case 'unit': plain(node.arg, 'יחידה'); return { d: node.u.dims, n: 0 };
+        case 'to': return this.match(of(node.arg), { d: node.u.dims, n: 0 }, c);
+        case 'group': case 'neg': return of(node.arg);
+        case 'pct': return of(node.arg);
+        case 'pctadd': plain(node.pct, '%'); return of(node.left);
+        case 'var': return this.partsOf(node.name, c).reduce((sum, n) => both(sum, this.dimsOfName(n, c)), none);
+        case 'post': {
+          const k = { '²': 2, '³': 3, '⁻¹': -1 }[node.op];
+          return k ? scaled(of(node.arg), k) : plain(node.arg, node.op);
+        }
+        case 'eq': return this.match(of(node.left), of(node.right), c);
+        case 'bin': {
+          const a = of(node.left);
+          if (node.op === '^') {
+            plain(node.right, 'מעריך');
+            if (U.isNone(a.d) && !a.n) return none;
+            return scaled(a, this.inSI(() => this.ev(node.right, c.scope)));
+          }
+          const b = of(node.right);
+          if (node.op === '*') return both(a, b);
+          if (node.op === '/') return both(a, b, -1);
+          if (node.op === '+' && this.isDegrees(node.left, c) && this.isDegrees(node.right, c)) fail(MSG.degrees);
+          return this.match(a, b, c);
+        }
+        case 'call': {
+          const { name, args } = node;
+          if (this.funcs.has(name) && !c.units.has(name)) {
+            const f = this.funcs.get(name);
+            if (args.length !== f.params.length) fail(MSG.args(name));
+            if ((c.deep || 0) > 50) fail(MSG.depth);
+            const inner = { ...c, deep: (c.deep || 0) + 1, units: new Map(c.units), scope: new Map(c.scope), known: new Map(c.known || []) };
+            f.params.forEach((p, i) => { inner.units.set(p, null); inner.known.set(p, of(args[i])); try { inner.scope.set(p, this.inSI(() => this.ev(args[i], c.scope))); } catch { inner.scope.set(p, 1); } });
+            return this.dimsOf(f.body, inner);
+          }
+          if (LAZY.has(name)) return this.lazyDims(node, c);
+          if (!(name in this.fns) || c.units.has(name) || this.vars.has(name)) {
+            if (args.length !== 1) fail(MSG.unknown(name));
+            return both(this.partsOf(name, c).reduce((sum, n) => both(sum, this.dimsOfName(n, c)), none), of(args[0]));
+          }
+          const power = n => this.inSI(() => this.ev(n, c.scope));
+          switch (name) {
+            case 'sqrt': return scaled(of(args[0]), 1 / 2);
+            case 'cbrt': return scaled(of(args[0]), 1 / 3);
+            case 'root': plain(args[1], name); return scaled(of(args[0]), 1 / power(args[1]));
+            case 'ⁿ√': plain(args[0], name); return scaled(of(args[1]), 1 / power(args[0]));
+            case 'abs': return of(args[0]);
+            case 'min': case 'max': case 'sum': case 'mean': case 'median': case 'stdev': case 'stdevp': case 'hypot': case 'mod': return args.length ? alike(args.slice(1).map(of)) : none;
+            case 'var': case 'varp': return scaled(alike(args.slice(1).map(of)), 2);
+            case 'atan2': alike(args.slice(1).map(of)); return none;
+            case 'sign': of(args[0]); return none;
+          }
+          args.forEach(a => plain(a, name));
+          return none;
+        }
+      }
+      return none;
+    }
+    dimsOfName(name, c) {
+      if (c.open && c.open.name === name) return c.open.dims ? { d: c.open.dims, n: 0 } : { d: U.NONE, n: 1 };
+      if (c.known?.has(name)) return c.known.get(name);
+      if (c.units.has(name)) return { d: c.units.get(name)?.dims || U.NONE, n: 0 };
+      const u = this.unitOfName(name, c);
+      if (u) return { d: u.dims, n: 0 };
+      const constant = this.vars.has(name) ? null : name in CONSTANTS ? name : this.aliasOf(name);
+      return { d: constant && CONSTANTS[constant].unit ? U.parse(CONSTANTS[constant].unit).dims : U.NONE, n: 0 };
+    }
+    // Two things that are added or equal: the same dimensions, or what the open letter must have for them to be.
+    match(a, b, c, message) {
+      if (Math.abs(a.n - b.n) > 1e-9) { c.open.dims = U.times(U.plus(b.d, a.d, -1), 1 / (a.n - b.n)); return { d: U.plus(a.d, c.open.dims, a.n), n: 0 }; }
+      if (!U.same(a.d, b.d)) fail(message ? message() : MSG.mixed(unitName(a.d, c.seen), unitName(b.d, c.seen)));
+      return a;
+    }
+    lazyDims(node, c) {
+      const { name, args } = node, none = { d: U.NONE, n: 0 };
+      const bind = (v, x) => ({ ...c, units: new Map(c.units).set(v, null), scope: new Map(c.scope).set(v, 1), known: new Map(c.known || []).set(v, x) });
+      const named = n => args.length === n && args[1].type === 'var';
+      if (name === 'molar') return { d: U.parse('g/mol').dims, n: 0 };
+      if (name === 'solve') {
+        const v = args[1]?.type === 'var' && this.freeNames(args[0]).has(args[1].name) ? args[1].name : this.equationVariable(args[0], c.scope);
+        return { d: this.openDims(args[0], v, c), n: 0 };
+      }
+      if (['d/d', 'd²/d', 'diff'].includes(name)) {
+        const v = name === 'diff' ? args[1]?.name : node.bound, at = name === 'diff' ? args[2] : args[1];
+        const x = at ? this.dimsOf(at, c) : this.dimsOfName(v, c), f = this.dimsOf(args[0], bind(v, x)), k = name === 'd²/d' ? 2 : 1;
+        return { d: U.plus(f.d, x.d, -k), n: f.n - k * x.n };
+      }
+      if (args.length < 2) return none;
+      if (name === 'lim') { const v = named(3) ? args[1].name : this.boundVariable(args[0], c.scope); return this.dimsOf(args[0], bind(v, this.dimsOf(args[args.length - 1], c))); }
+      const v = named(4) ? args[1].name : this.boundVariable(args[0], c.scope, 'ΣΠ'.includes(name) ? 'n' : undefined);
+      if ('ΣΠ'.includes(name)) { const f = this.dimsOf(args[0], bind(v, none)); if (name === 'Π' && !U.isNone(f.d)) fail(MSG.bare('Π')); return f; }
+      const [a, b] = args.slice(-2), ends = [a, b].filter(x => !this.isInfinite(x)).map(x => this.dimsOf(x, c));
+      const x = ends.length > 1 ? this.match(ends[0], ends[1], c) : ends[0] || none, f = this.dimsOf(args[0], bind(v, x));
+      return { d: U.plus(f.d, x.d), n: f.n + x.n };
+    }
+    isInfinite(n) { while (n.type === 'neg' || n.type === 'group') n = n.arg; return n.type === 'var' && n.name === '∞'; }
+    // The dimensions the letter v must have for the equation to stand.
+    openDims(eq, v, c) {
+      const open = { name: v, dims: null }, ctx = { ...c, units: new Map(c.units), scope: new Map(c.scope), open };
+      ctx.units.delete(v);
+      ctx.scope.set(v, 1);
+      const whole = () => eq.type === 'eq' ? this.dimsOf(eq, ctx) : this.match(this.dimsOf(eq, ctx), { d: this.dimsOf(eq, ctx).d, n: 0 }, ctx);
+      whole();
+      if (open.dims) whole();      // and again, now that it is known, so that every part of it is checked
+      return open.dims || U.NONE;
     }
     check(v) {
       if (Number.isNaN(v)) fail(MSG.domain);
@@ -722,7 +965,8 @@
       switch (node.type) {
         case 'num': return node.v;
         case 'str': fail('טקסט מתאים רק לנוסחה כימית: molar("H2O")');
-        case 'group': return this.ev(node.arg, scope);
+        case 'group': case 'to': return this.ev(node.arg, scope);
+        case 'unit': return U.toSI(this.ev(node.arg, scope), node.u);
         case 'var': return this.lookup(node.name, scope);
         case 'neg': return -this.ev(node.arg, scope);
         case 'pct': return this.ev(node.arg, scope) / 100;
@@ -809,7 +1053,7 @@
       const walk = (n, bound) => {
         if (!n || typeof n !== 'object') return;
         if (n.type === 'var') {
-          if (bound.includes(n.name) || n.name === 'Ans' || (n.name in CONSTANTS && !this.vars.has(n.name)) || this.aliasOf(n.name)) return;
+          if (bound.includes(n.name) || n.name === 'Ans' || (n.name in CONSTANTS && !this.vars.has(n.name)) || this.aliasOf(n.name) || this.unitWord(n.name)) return;
           if (n.name.length > 1 && !this.vars.has(n.name)) {
             if (this.splitName(n.name)) { [...new Set(n.name)].filter(c => this.vars.has(c) && !bound.includes(c)).forEach(add); return; }
             if (n.name.includes('π')) { n.name.split('π').filter(Boolean).forEach(add); return; }
@@ -863,7 +1107,7 @@
       switch (name) {
         case 'molar':
           if (args.length !== 1 || args[0].type !== 'str') fail('כתבו נוסחה במירכאות: molar("H2O")');
-          return molarMass(args[0].v);
+          return molarMass(args[0].v) * (this.si ? 1e-3 : 1);
         case 'd/d': case 'd²/d': case 'diff': {
           let body = args[0], v = node.bound, at;
           if (name === 'diff') {
@@ -913,7 +1157,16 @@
       if (unknown.length === 1) return unknown[0];
       return this.boundVariable(eq, scope);
     }
-    solveFor(eq, v, scope, guess) {
+    solveFor(eq, v, scope, guess, units) {
+      const c = this.context(scope, units);
+      c.units.set(v, null);
+      if (this.si || !this.hasUnits(eq, c)) return { ...this.findFor(eq, v, scope, guess), unit: null };
+      const target = eq.type === 'eq' && eq.right.type === 'to' ? eq.right.u : null;     // solved in the unit that is asked for, when it is the letter's own
+      const seen = c.seen = this.unitsIn(eq, c), dims = this.openDims(eq, v, c);
+      const own = this.unitOf(v), unit = target && U.same(target.dims, dims) ? target : own && U.same(own.dims, dims) ? own : U.choose(dims, seen, seen.some(u => u.o && U.same(u.dims, dims)));
+      return { ...this.inSI(() => this.findFor(eq, v, scope, guess)), unit };
+    }
+    findFor(eq, v, scope, guess) {
       const residual = eq.type === 'eq'
         ? { type: 'bin', op: '-', left: eq.left, right: eq.right }
         : eq;
@@ -921,20 +1174,26 @@
       let start = guess;
       if (start === undefined) start = (scope && scope.has(v)) ? scope.get(v) : this.vars.has(v) ? this.vars.get(v) : 1;
       if (!isNum(start)) start = 1;
+      if (this.si) {          // in SI a value may be 1e-19: what is linear is solved outright
+        try {
+          const a = g(0), b = g(1), r = -a / (b - a);
+          if (isNum(r) && Math.abs(g(2) - 2 * b + a) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b)) && Math.abs(g(r)) <= 1e-12 * Math.abs(a)) return { name: v, value: roundSig(r, 14) };
+        } catch { /* not linear, or not defined there */ }
+      }
       const value = findRoot(g, start, { preferGuess: guess !== undefined });
       return { name: v, value };
     }
     /* Runs a line from the calculator: value, assignment (A=5), definition (f(x)=x²) or equation (x²=2). */
     run(src) {
       const node = this.parse(src);
-      if (node.type !== 'eq') return { kind: 'value', value: this.evaluate(node) };
+      if (node.type !== 'eq') return { kind: 'value', ...this.quantity(node) };
       const { left, right } = node;
       if (left.type === 'var' && !this.freeNames(right).has(left.name)) {
         if (RESERVED.has(left.name)) fail(MSG.reserved(left.name));
         if (left.name in this.fns || LAZY.has(left.name)) fail(MSG.reserved(left.name));
-        const value = this.evaluate(right);
-        this.vars.set(left.name, value);
-        return { kind: 'assign', name: left.name, value };
+        const { value, unit } = this.quantity(right);
+        this.setVar(left.name, value, unit?.text);
+        return { kind: 'assign', name: left.name, value, unit };
       }
       if (left.type === 'call' && !(left.name in this.fns) && !LAZY.has(left.name) && left.args.length &&
           left.args.every(a => a.type === 'var')) {
@@ -946,8 +1205,8 @@
       }
       const v = this.equationVariable(node);
       const result = this.solveFor(node, v);
-      this.vars.set(result.name, result.value);
-      return { kind: 'solve', name: result.name, value: result.value };
+      this.setVar(result.name, result.value, result.unit?.text);
+      return { kind: 'solve', name: result.name, value: result.value, unit: result.unit };
     }
     defineFunction(name, params, source) {
       return this.run(`${name}(${params.join(',')})=${source}`);
@@ -978,6 +1237,9 @@
     if (s.includes('.')) s = s.replace(/\.?0+$/, '');
     return s === '-0' ? '0' : s;
   }
+
+  /* A value kept in SI, written in its unit: 300 km. */
+  const formatQuantity = (v, unit, decimals, notation) => unit ? `${formatNumber(U.fromSI(v, unit), decimals, notation)} ${unit.text}` : formatNumber(v, decimals, notation);
 
   /* Exponent notation: a mantissa and a power of ten, written mᴇn. With F the mantissa keeps
      the digits it needs (up to 10 places); otherwise exactly that many places. */
@@ -1055,32 +1317,40 @@
   const sameState = (a, b) => a.text === b.text &&
     a.finished === b.finished && a.result === b.result && a.memory === b.memory && a.error === b.error;
   /* The variables a step changed: name → [before, after], undefined where there was none. */
-  function varChanges(was, now) {
-    const out = {};
-    for (const n of new Set([...was.keys(), ...now.keys()])) if (!Object.is(was.get(n), now.get(n))) out[n] = [was.get(n), now.get(n)];
+  function varChanges(was, engine) {
+    const out = {}, now = engine.vars, unit = n => engine.unitOf(n)?.text;
+    for (const n of new Set([...was.vars.keys(), ...now.keys()])) if (!Object.is(was.vars.get(n), now.get(n)) || was.unit[n] !== unit(n)) out[n] = [was.vars.get(n), now.get(n), was.unit[n], unit(n)];
     return out;
+  }
+  const keepVars = engine => ({ vars: new Map(engine.vars), unit: Object.fromEntries([...engine.vars.keys()].map(n => [n, engine.unitOf(n)?.text])) });
+  function unitPending(text) {
+    const m = /(\d\.?|→) ?((?:[A-Za-zμΩ°²³·/]|\^[−-]?\d?)*)$/.exec(text);
+    if (!m || (m[1] !== '→' && text[m.index + m[1].length] !== ' ') || U.parse(m[2])) return null;
+    if (m[1] !== '→' && /[A-Za-zα-ωΑ-Ω_][\w₀-₉]*$/.test(text.slice(0, m.index + 1))) return null;       // the 2 of x2
+    return m[2] && !U.begins(m[2]).length ? null : { typed: m[2], s: text.length - m[2].length, to: m[1] === '→' };
   }
   const NUMBER_TAIL = /(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ[−-]?\d*)?$/;
   class Editor {
     constructor(engine = new Engine()) {
       this.engine = engine;
-      this.memory = 0;
+      this.memory = 0; this.memoryUnit = null;
       this.history = [];
       this.decimals = 'F';
       this.notation = 'NORM';   // NORM or SCI
       this.undoStack = []; this.redoStack = []; this.actions = [];
       this.live = undefined;     // the value of a line with letters, as the display works it out
+      this.liveUnit = null;
       this.clearAll();
     }
     /* ---- undo, redo and the log of actions ---- */
     snapshot() {
       return { text: this.text, selStart: this.selStart, selEnd: this.selEnd, finished: this.finished, result: this.result,
-        seed: this.seed, soft: this.soft, past: this.past, error: this.error, message: this.message, shown: this.shown, memory: this.memory, ans: this.engine.ans };
+        seed: this.seed, soft: this.soft, past: this.past, error: this.error, message: this.message, shown: this.shown, memory: this.memory, memoryUnit: this.memoryUnit, ans: this.engine.ans, ansUnit: this.engine.ansUnit };
     }
     restore(s) {
-      const { ans, ...rest } = s;
+      const { ans, ansUnit, ...rest } = s;
       Object.assign(this, rest);
-      if (ans !== undefined) this.engine.ans = ans;
+      if (ans !== undefined) { this.engine.ans = ans; this.engine.ansUnit = ansUnit || null; }
     }
     logAction(label, state, merge) {
       const entry = { label, text: state.text, result: state.finished && state.result ? state.result.text : null, state, at: Date.now(), merge };
@@ -1090,15 +1360,15 @@
     /* Runs fn as one step that undo can take back. Steps with the same merge key that follow
        each other within a second and a half (typing digits, deleting) are one step. */
     track(label, fn, merge = null) {
-      const before = this.snapshot(), vars = new Map(this.engine.vars);
+      const before = this.snapshot(), vars = keepVars(this.engine);
       const out = fn();
-      const after = this.snapshot(), changed = varChanges(vars, this.engine.vars);
+      const after = this.snapshot(), changed = varChanges(vars, this.engine);
       if (sameState(before, after) && !Object.keys(changed).length) return out;
       const last = this.actions[0];
       if (merge && last && last.merge === merge && Date.now() - last.at < 1500 && this.undoStack.length && this.undoStack[this.undoStack.length - 1].merge === merge) {
         Object.assign(last, { text: after.text, result: null, state: after, at: Date.now() });
         const step = this.undoStack[this.undoStack.length - 1];
-        for (const [n, [a, b]] of Object.entries(changed)) step.vars[n] = [step.vars[n] ? step.vars[n][0] : a, b];
+        for (const [n, [a, b, ua, ub]] of Object.entries(changed)) step.vars[n] = [step.vars[n] ? step.vars[n][0] : a, b, step.vars[n] ? step.vars[n][2] : ua, ub];
       } else {
         this.undoStack.push({ state: before, label, merge, vars: changed });
         if (this.undoStack.length > 200) this.undoStack.shift();
@@ -1109,7 +1379,7 @@
     }
     // Only what the step itself changed goes back: a variable kept since then stays.
     turnVars(vars, side) {
-      for (const [n, pair] of Object.entries(vars || {})) if (pair[side] === undefined) this.engine.vars.delete(n); else this.engine.vars.set(n, pair[side]);
+      for (const [n, pair] of Object.entries(vars || {})) if (pair[side] === undefined) this.engine.vars.delete(n); else this.engine.setVar(n, pair[side], pair[side + 2]);
     }
     undo() {
       const step = this.undoStack.pop();
@@ -1157,10 +1427,47 @@
     /* The / of the keyboard: a fraction whose denominator ends at the next + − × ÷, so that
        6/3+1 is worth what it always was. ) → or a space leave it as well. */
     slash() {
+      // after a unit it goes on with it: 60 km/h
+      const last = this.unitBefore();
+      if (last && !last.u.text.includes('/')) { this.error = ''; this.replaceSelection('/'); return; }
       const at = M.around(this.text, this.selEnd).pop();
       if (this.soft && at.item?.k === "frac" && at.index === 1 && at.slot.to === this.selEnd && at.slot.from < at.slot.to) this.selStart = this.selEnd = at.item.e;
       this.fraction();
       this.soft = this.text.slice(0, this.selEnd).endsWith('⁄(');
+    }
+    /* The unit that ends at the caret, when nothing is selected: { u, s, e }, else null. */
+    unitBefore(text = this.text.slice(0, this.selEnd)) {
+      if (this.finished || this.selStart !== this.selEnd) return null;
+      const m = /(?:\d\.?|→) [^+−×÷()=,"→]*$/.exec(text);
+      if (!m) return null;
+      const s = m.index + m[0].indexOf(' '), arrow = m[0][0] === '→', r = arrow ? U.read(text, s + 1) : U.after(text, s);
+      return r && r.e === text.length ? { u: r.u, s, e: r.e } : null;
+    }
+    /* What is being written after a number and a space, and is not a unit yet: { typed, s, to },
+       to when it follows the arrow of a conversion. */
+    unitPending() { return this.finished || this.selStart !== this.selEnd ? null : unitPending(this.text.slice(0, this.selEnd)); }
+    /* The space bar: after a number it makes room for a unit; inside a fraction, a root or a
+       power it steps out of it, unless units are already in use there. */
+    space() {
+      const before = this.text.slice(0, this.selEnd), deep = M.around(this.text, this.selEnd).length > 1 && !['paren', 'fn'].includes(M.around(this.text, this.selEnd).pop().item?.k);
+      if (this.finished) return false;
+      if (/ $/.test(before)) {
+        this.text = before.slice(0, -1) + this.text.slice(this.selEnd);
+        this.selStart = this.selEnd = before.length - 1;
+        if (deep) this.stepOut();
+        return true;
+      }
+      const raised = ['pow', 'exp'].includes(M.around(this.text, this.selEnd).pop().item?.k), used = U.split(this.text).some(p => p.u);
+      const number = /(?:^|[^A-Za-zα-ωΑ-Ω_\d.₀-₉])(?:\d+\.?\d*|\.\d+)$/.test(before) || /ᴇ[−-]?\d+$/.test(before);
+      if (number && !(raised && !/ᴇ[−-]?\d+$/.test(before)) && (!deep || used || raised)) { this.replaceSelection(' '); return true; }
+      if (this.unitBefore() && !deep) { this.replaceSelection(' '); return true; }
+      return this.stepOut();
+    }
+    /* A unit chosen from a list takes the place of what was typed of it. */
+    putUnit(text) {
+      const p = this.unitPending();
+      this.selStart = p ? p.s : this.selEnd;
+      this.replaceSelection((p || / $/.test(this.text.slice(0, this.selEnd)) ? '' : ' ') + text);
     }
     /* the innermost fraction around the caret, and which part of it the caret is in */
     fractionAt(pos = this.selEnd) {
@@ -1191,7 +1498,7 @@
     clearAll() {
       this.text = ''; this.selStart = 0; this.selEnd = 0;
       this.finished = false; this.result = null; this.seed = null; this.soft = false; this.past = false;
-      this.error = ''; this.message = ''; this.shown = 0;
+      this.error = ''; this.message = ''; this.shown = 0; this.shownUnit = null;
     }
     get caret() { return this.selEnd; }
     setText(text, selStart = text.length, selEnd = selStart) {
@@ -1236,11 +1543,31 @@
     /* kind: digit | op | post | value | type (a letter typed on the keyboard) */
     insert(str, kind = 'value') {
       this.error = ''; this.message = '';
+      if (kind === 'op' && !this.finished && this.selStart === this.selEnd && / $/.test(this.text.slice(0, this.selEnd))) { this.selStart = this.selEnd - 1; this.replaceSelection(''); }     // a space that no unit came after
+      const over = !this.finished && this.selStart === this.selEnd && / [^ ]*\/$/.test(this.text.slice(0, this.selEnd)) && this.unitBefore(this.text.slice(0, this.selEnd - 1));
+      if (over && !(kind === 'type' && U.begins(str).length)) {        // 100 km/2: a fraction after all
+        this.selStart = this.selEnd - 1;
+        this.replaceSelection('');
+        this.fraction();
+        this.soft = true;
+      }
+      if (str === '→') {
+        if (this.finished && !this.result) return;
+        if (this.finished) { const t = this.result.text; this.finished = false; this.seed = { text: t, value: this.result.value }; this.startFrom(t); }
+        else if (!this.text) return;
+        else this.selStart = this.selEnd = this.text.length;
+        this.text = this.text.replace(/ *(?:→.*)?$/, '');
+        this.selStart = this.selEnd = this.text.length;
+        this.replaceSelection('→ ');
+        return;
+      }
       if (this.finished) {
         this.finished = false; this.soft = false;
         if ((kind === 'op' || kind === 'post') && this.result) {
-          this.seed = { text: this.result.text, value: this.result.value };
-          this.startFrom(this.result.text + str);
+          // the square of 5 km is not 5 km²
+          const { text: was, unit } = this.result, text = unit && (kind === 'post' || str === '^') ? `(${was})` : was;
+          this.seed = { text, value: this.result.value };
+          this.startFrom(text + str);
           return;
         }
         this.text = ''; this.selStart = this.selEnd = 0; this.seed = null;
@@ -1296,6 +1623,16 @@
       }
       if (/["(]$/.test(str) && (str.endsWith('(') || str.endsWith('("'))) { this.open(str); return; }
       this.replaceSelection(str);
+      if (kind === 'type') {                      // 300km is 300 km
+        if (/\d°[CF]$/.test(this.text.slice(0, this.selEnd))) { const at = this.selEnd - 2; this.text = this.text.slice(0, at) + ' ' + this.text.slice(at); this.selStart = this.selEnd = at + 3; }
+        const text = this.text.slice(0, this.selEnd), m = /(?:^|[^A-Za-zα-ωΑ-Ω_\d.₀-₉])(?:\d+\.?\d*|\.\d+)((?:[A-Za-z]|μ)+)$/.exec(text);
+        const known = n => this.engine.isKnownName(n) || !!this.engine.splitName(n);
+        // and beside other units so is 2h, when h is not a letter with a value
+        if (m && (U.after(text, text.length - m[1].length, known) || (U.parse(m[1]) && !known(m[1]) && U.split(this.text).some(p => p.u)))) {
+          this.text = text.slice(0, -m[1].length) + ' ' + m[1] + this.text.slice(this.selEnd);
+          this.selStart = this.selEnd = text.length + 1;
+        }
+      }
     }
     /* An opening comes with its close, and with a place for each of its parts; what was
        selected goes inside. */
@@ -1375,7 +1712,7 @@
     }
     negate() {
       this.error = '';
-      if (this.finished && this.result) { this.setResult(-this.result.value); return; }
+      if (this.finished && this.result) { const { value, unit } = this.result; this.setResult(U.toSI(-U.fromSI(value, unit), unit), unit); return; }
       const end = this.selEnd;
       const before = this.text.slice(0, end), after = this.text.slice(end);
       const tail = NUMBER_TAIL.exec(before);
@@ -1414,16 +1751,25 @@
     source(text = this.text) {
       let src = text;
       if (this.seed && src.startsWith(this.seed.text) && this.seed.value === this.engine.ans) src = 'Ans' + src.slice(this.seed.text.length);
-      src = src.replace(/[+−×÷^,=ᴇ]+(?=\)*$)/, '');
+      src = src.replace(/(?:[+−×÷^,=ᴇ→/]| (?=[ )]*$))+(?=\)*$)/, '');
       for (let was = ''; was !== src;) { was = src; src = src.replace(/,\)/g, ')'); }   // parts left empty at the end
       const opens = (src.match(/\(/g) || []).length - (src.match(/\)/g) || []).length;
       return src + ')'.repeat(Math.max(0, opens));
     }
-    setResult(value) {
-      this.result = { value, text: formatNumber(value, 'F') };
+    setResult(value, unit = null) {
+      this.result = { value, text: formatQuantity(value, unit), ...(unit && { unit }) };
       this.engine.ans = value;
+      this.engine.ansUnit = unit ? unit.text : null;
       this.finished = true;
-      this.shown = value;
+      this.shown = U.fromSI(value, unit);
+      this.shownUnit = unit;
+    }
+    /* The same result in another unit. from is the unit of a number that came without one. */
+    resultIn(unit, from = null) {
+      const value = this.result.unit ? this.result.value : U.toSI(this.result.value, from);
+      const h = this.history.find(h => h.result !== undefined), own = h && h.result === this.result.text;
+      this.setResult(value, unit);
+      if (own) this.history[this.history.indexOf(h)] = { ...h, value, result: this.result.text, unit: unit.text };
     }
     equals() {
       if (!this.text.trim()) return null;
@@ -1440,9 +1786,9 @@
         }
         const opens = (this.text.match(/\(/g) || []).length - (this.text.match(/\)/g) || []).length;
         if (opens > 0) { this.text += ')'.repeat(opens); this.selStart = this.selEnd = this.text.length; }
-        this.setResult(run.value);
-        if (run.kind === 'assign' || run.kind === 'solve') this.message = `${run.name} = ${formatNumber(run.value)}`;
-        this.history.unshift({ expr, value: run.value, result: this.result.text, kind: run.kind, name: run.name });
+        this.setResult(run.value, run.unit);
+        if (run.kind === 'assign' || run.kind === 'solve') this.message = `${run.name} = ${this.result.text}`;
+        this.history.unshift({ expr, value: run.value, result: this.result.text, kind: run.kind, name: run.name, ...(run.unit && { unit: run.unit.text }) });
         if (this.history.length > 200) this.history.length = 200;
         this.seed = null;
         return run;
@@ -1453,48 +1799,63 @@
       }
     }
     /* The value of a line whose letters were given values in the cells under it. */
-    finishWith(value, entry) {
+    finishWith(value, entry, unit = null) {
       this.error = '';
-      this.setResult(value);
+      this.setResult(value, unit);
       this.message = '';
       this.seed = null;
-      this.history.unshift({ value, result: this.result.text, ...entry });
+      this.history.unshift({ value, result: this.result.text, ...(unit && { unit: unit.text }), ...entry });
       if (this.history.length > 200) this.history.length = 200;
     }
-    preview() {
-      if (this.live !== undefined) return this.live;
-      if (!this.text.trim() || /[∫Σ]|solve|lim|=/.test(this.text)) return null;
-      try { return this.engine.evaluate(this.source()); }
-      catch { return null; }
+    preview() { return this.running().value; }
+    /* { value, unit } of the line as it stands, value null where it has none yet. */
+    running() {
+      if (this.live !== undefined) return { value: this.live, unit: this.live === null ? null : this.liveUnit };
+      if (!this.text.trim() || /[∫Σ]|solve|lim|=/.test(this.text)) return { value: null, unit: null };
+      try { return this.engine.quantity(this.source()); }
+      catch { return { value: null, unit: null }; }
     }
-    value() {
-      if (this.finished && this.result) return this.result.value;
-      const p = this.preview();
-      return p === null ? (this.result ? this.result.value : 0) : p;
+    amount() {
+      const { result } = this;
+      if (this.finished && result) return { value: result.value, unit: result.unit || null };
+      const p = this.running();
+      return p.value !== null ? p : result ? { value: result.value, unit: result.unit || null } : { value: 0, unit: null };
+    }
+    value() { return this.amount().value; }
+    // the unit beside the number of the readout
+    unit() {
+      if (this.error) return null;
+      if (this.finished && this.result) return this.result.unit || null;
+      const p = this.text ? this.running() : { value: null };
+      if (p.value !== null) this.shownUnit = p.unit;
+      return this.text ? this.shownUnit || null : null;
     }
     /* What the large readout shows: the number being typed, else the running value. */
     readout() {
       if (this.error) return 'Error';
-      if (this.finished && this.result) return formatNumber(this.result.value, this.decimals, this.notation);
+      if (this.finished && this.result) return formatNumber(U.fromSI(this.result.value, this.result.unit), this.decimals, this.notation);
       if (!this.text) return '0';
       const tail = /(?:^|[+−×÷(])(−?(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ−?\d*)?)$/.exec(this.text);
       if (tail && !/[A-Za-zπ√∛!²³⁻%]/.test(this.text) && this.selEnd === this.text.length) return tail[1].replace('−', '-');
-      const p = this.preview();
-      if (p !== null) this.shown = p;
+      const p = this.running();
+      if (p.value !== null) { this.shown = U.fromSI(p.value, p.unit); this.shownUnit = p.unit; }
       return formatNumber(this.shown, this.decimals, this.notation);
     }
     memoryAdd(sign) {
       if (!this.finished) this.equals();
       if (this.error) return;
-      this.memory += sign * this.value();
+      const { value, unit } = this.amount(), kept = U.parse(this.memoryUnit);
+      if (this.memory !== 0 && !U.same(unit?.dims || U.NONE, kept?.dims || U.NONE)) { this.error = MSG.mixed(kept ? kept.text : unitName(), unit ? unit.text : unitName()); return; }
+      if (this.memory === 0) this.memoryUnit = unit ? unit.text : null;
+      this.memory += sign * value;
     }
-    memoryRecall() { this.insert(formatNumber(this.memory), 'value'); }
-    memoryClear() { this.memory = 0; }
+    memoryRecall() { this.insert(formatQuantity(this.memory, U.parse(this.memoryUnit)), 'value'); }
+    memoryClear() { this.memory = 0; this.memoryUnit = null; }
   }
 
   return {
     Engine, Editor, CalcError, CONSTANTS, MSG, fractions, powers,
-    parse, formatNumber, molarMass, parseChemical, ATOMIC_MASS,
+    parse, formatNumber, formatQuantity, unitPending, molarMass, parseChemical, ATOMIC_MASS,
     stats: { mean, median, quantile, variance, modes, regression, sorted },
     dist: { normcdf, normpdf, invnorm, binompdf, binomcdf, poissonpdf, poissoncdf, combinations, permutations },
     finance: { npv, irr },

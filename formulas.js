@@ -2,10 +2,11 @@
    "compute" entries take inputs and return a list of labelled results. */
 (function (root, factory) {
   const api = factory(root.Noam || (typeof require === 'function' ? require('./engine.js') : null),
-    root.NoamMath || (typeof require === 'function' ? require('./mathtext.js') : null));
+    root.NoamMath || (typeof require === 'function' ? require('./mathtext.js') : null),
+    root.NoamUnits || (typeof require === 'function' ? require('./units.js') : null));
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.NoamFormulas = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Noam, M) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Noam, M, U) {
   'use strict';
   const { stats, dist, finance, formatNumber } = Noam;
 
@@ -561,21 +562,24 @@
      or stands alone between brackets and commas; a name still open is kept, with its × in
      plain sight (2θ is 2×θ), so that a number typed over it does not run on into the 2. */
   function fillLine(line, values, names = Object.keys(values)) {
+    // a unit is kept aside as one sign, so that nothing in it is taken for a letter
+    const held = [], hold = t => U.split(U.tidy(t)).map(p => p.u ? String.fromCharCode(0xE000 + held.push(p.text) - 1) : p.text).join('');
+    line = hold(line);
     const parts = (line.match(PARTS) || []).filter(p => p.trim());
     let out = '';
     parts.forEach((part, k) => {
       const next = parts[k + 1] || '';
       if (part[0] === '"') { const v = values[part.replace(/"/g, '')]; out += v ? `"${v.trim()}"` : part; return; }
       if (!names.includes(part) || !isName(part, next)) { out += SIGNS[part] || part; return; }
-      if (/[\dA-Za-zα-ωΑ-Ω₀-₉)°²³]$/.test(out)) out += '×';
+      if (/[\dA-Za-zα-ωΑ-Ω₀-₉)°²³\uE000-\uF8FF]$/.test(out)) out += '×';
       let v = String(values[part] ?? '').trim();
       if (!v) { out += part; return; }
-      v = v.replace(/^([\d.]+)e([−-]?\d+)$/i, '$1ᴇ$2').replace(/\s+/g, '').replace(/[·*]/g, '×').replace(/\/(?!d[A-Za-z]²?\()/g, '÷').replace(/-/g, '−');
+      v = hold(v).replace(/^([\d.]+)e([−-]?\d+)$/i, '$1ᴇ$2').replace(/\s+/g, '').replace(/[·*]/g, '×').replace(/\/(?!d[A-Za-z]²?\()/g, '÷').replace(/-/g, '−');
       v += ')'.repeat(Math.max(0, v.split('(').length - v.split(')').length));
-      const plain = /^(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ−?\d+)?$/.test(v), alone = /(^|[(,=])$/.test(out) && /^[),=]?$/.test(next);
+      const plain = (/^(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ−?\d+)?$/.test(v) || (/^[\d.]+(?:ᴇ−?\d+)?[\uE000-\uF8FF]$/.test(v) && !/^[\^²³]/.test(next))), alone = /(^|[(,=])$/.test(out) && /^[),=]?$/.test(next);
       out += plain || alone ? v : `(${v})`;
     });
-    return out;
+    return out.replace(/[\uE000-\uF8FF]/g, c => held[c.charCodeAt(0) - 0xE000]);
   }
   /* A formula ready for the calculator: { text, names, target }. names gives each letter's
      meaning. An equation comes out as target = …, or, when its unknown does not stand alone
@@ -628,17 +632,22 @@
   ].map(([insert, label]) => ({ insert, label }));
 
   /* Whether two labels name the same quantity: the same words, or one inside the other when
-     both are in the same units. "אלבדו [%]" and "אלבדו (0–1)" are not: a value of one is
-     wrong in the other. */
+     both are in units of one kind, which are converted on the way (m/s and km/h). "אלבדו [%]"
+     and "אלבדו (0–1)" are not: a value of one is wrong in the other. */
+  function sameKind(a, b) {
+    const x = U.ofLabel(a), y = U.ofLabel(b);
+    return !!x && !!y && U.same(x.dims, y.dims);
+  }
   function sameQuantity(a, b) {
     const cut = s => {
       const m = /^(.*?)\s*[[(]([^\])]*)[\])]\s*$/.exec(s.trim());
       return m ? { text: m[1].trim(), unit: m[2].trim() } : { text: s.trim(), unit: '' };
     };
     const x = cut(a), y = cut(b);
-    if (x.unit && y.unit && x.unit !== y.unit) return false;
+    const alike = x.unit === y.unit || sameKind(a, b);
+    if (x.unit && y.unit && !alike) return false;
     if (x.text === y.text) return true;
-    return !!x.unit && x.unit === y.unit && (x.text.includes(y.text) || y.text.includes(x.text));
+    return !!x.unit && !!y.unit && alike && (x.text.includes(y.text) || y.text.includes(x.text));
   }
 
   /* Whether a result can go into a letter of another formula: the same quantity, or the same
@@ -814,5 +823,5 @@
     return { near: loose, items: found.map(({ it, why }) => it.kind === 'formula' ? { kind: 'formula', i: it.i, why } : it.kind === 'const' ? { kind: 'const', c: it.c } : { kind: 'func', f: it.f }) };
   }
 
-  return { search, takes, sameQuantity, CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, showLine, fillLine, namesIn };
+  return { search, takes, sameQuantity, sameKind, CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, showLine, fillLine, namesIn };
 });

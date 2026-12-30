@@ -1627,3 +1627,15 @@ body[data-desk=oak] .shapes button[aria-pressed=true], body[data-desk=teak] .sha
 .vs-var:hover, .vs-more:hover { background: var(--vfd); color: var(--vfd-ink); text-shadow: none; }
 .vs-var sub { font-size: .7em; line-height: 1; }
 .hint { flex-wrap: wrap; row-gap: 4px; }
+
+/* ---------- units ---------- */
+.mth .un { display: inline-block; margin-left: .22em; white-space: nowrap; }
+.mth .un sup, .digits-unit sup, .chip.unit sup, .vs-var sup, .t-res-val sup, .t-kept sup { font-size: .68em; line-height: 0; vertical-align: .5em; }
+.mth .ch.gap { display: inline-block; width: .3em; }
+.digits-unit { all: unset; flex: none; box-sizing: border-box; padding: 0 2px 8px; font: 27px/1 var(--dots); color: var(--vfd); text-shadow: var(--vfd-shadow); white-space: nowrap; cursor: pointer; position: relative; z-index: 4; }
+.digits-unit[hidden] { display: none; }
+.digits-unit:not(:disabled) { box-shadow: inset 0 -1px 0 var(--vfd-line); }
+.digits-unit:not(:disabled):hover { background: var(--vfd); color: var(--vfd-ink); text-shadow: none; }
+.digits-unit:disabled { cursor: text; }
+.chip.unit { order: 1; }
+.chip.unit sup { position: relative; }

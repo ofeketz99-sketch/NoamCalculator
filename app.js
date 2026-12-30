@@ -1,7 +1,7 @@
 (function () {
   'use strict';
-  const { Engine, Editor, formatNumber, CONSTANTS, CalcError } = Noam;
-  const M = NoamMath;
+  const { Engine, Editor, formatNumber, formatQuantity, unitPending, CONSTANTS, CalcError } = Noam;
+  const M = NoamMath, U = NoamUnits;
   const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST, calcLine, showLine, fillLine, namesIn, sameQuantity, takes, search } = NoamFormulas;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,7 +15,7 @@
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
   const PAPERS = ['white', 'yellow', 'beige'];
-  const ui = { sci: false, notes: false, book: false, tall: false, square: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, tips: true, tipsSeen: {}, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, unknown: null, sto: false, formulaCat: 'math', formulaQuery: '', forms: {}, meanings: {}, local: {}, born: new Set(), done: null, flash: null, historyIndex: -1, favs: [], recent: [] };
+  const ui = { sci: false, notes: false, book: false, tall: false, square: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, tips: true, tipsSeen: {}, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, unknown: null, sto: false, units: false, formulaCat: 'math', formulaQuery: '', forms: {}, meanings: {}, local: {}, born: new Set(), done: null, flash: null, historyIndex: -1, favs: [], recent: [] };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -23,12 +23,13 @@
     try { saved = JSON.parse(localStorage.getItem(STORE)); } catch { saved = null; }
     if (!saved) return;
     engine.angle = saved.angle === 'RAD' ? 'RAD' : 'DEG';
-    engine.ans = Number(saved.ans) || 0;
+    const unit = t => typeof t === 'string' && U.parse(t) ? t : null;
+    engine.ans = Number(saved.ans) || 0; engine.ansUnit = unit(saved.ansUnit);
     editor.decimals = ['0', '1', '2', '3', '4', 'F'].includes(String(saved.decimals)) ? String(saved.decimals) : 'F';
     if (['NORM', 'SCI'].includes(saved.notation)) editor.notation = saved.notation;
-    editor.memory = Number(saved.memory) || 0;
+    editor.memory = Number(saved.memory) || 0; editor.memoryUnit = unit(saved.memoryUnit);
     editor.history = Array.isArray(saved.history) ? saved.history : [];
-    (saved.vars || []).forEach(([k, v]) => engine.vars.set(k, Number(v)));
+    (saved.vars || []).forEach(([k, v, u]) => engine.setVar(k, Number(v), unit(u)));
     // x, y, A and B used to start out as 0, which made x+1 quietly worth 1: a letter has a value once it is given one
     if (!saved.lettersOpen) ['x', 'y', 'A', 'B'].forEach(n => { if (engine.vars.get(n) === 0) engine.vars.delete(n); });
     (saved.funcs || []).forEach(f => { try { engine.defineFunction(f.name, f.params, f.source); } catch { /* skip broken */ } });
@@ -61,8 +62,8 @@
   function save() {
     try {
       localStorage.setItem(STORE, JSON.stringify({
-        angle: engine.angle, ans: engine.ans, decimals: editor.decimals, notation: editor.notation, memory: editor.memory,
-        history: editor.history.slice(0, 80), vars: [...engine.vars],
+        angle: engine.angle, ans: engine.ans, ansUnit: engine.ansUnit, memoryUnit: editor.memoryUnit, decimals: editor.decimals, notation: editor.notation, memory: editor.memory,
+        history: editor.history.slice(0, 80), vars: [...engine.vars].map(([k, v]) => engine.unitOf(k) ? [k, v, engine.unitOf(k).text] : [k, v]),
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
         sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk, paper: ui.paper,
         sound: ui.sound, tips: ui.tips, tipsSeen: ui.tipsSeen, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW, tall: ui.tall, square: ui.square, tallW: ui.tallW,
@@ -172,6 +173,7 @@
     } catch { return ''; }
   }
   function renderHint() {
+    if (unitHint()) return;
     let text = '', error = false, template = null;
     if (editor.error) { text = editor.error; error = true; }
     else if (ui.flash && ui.flash.until > Date.now()) text = ui.flash.text;
@@ -195,12 +197,16 @@
     }
     const named = /^([^=]+)=/.exec(editor.text)?.[1];       // m=2.5 is kept already
     const isKept = named && Object.is(engine.vars.get(named), editor.result?.value);
-    if (editor.finished && editor.result && !error && ui.go) {
+    if (editor.finished && editor.result && !error && ui.units && shownUnit()) {
+      const now = shownUnit();
+      more = U.family(now.dims).filter(u => u.text !== now.text).slice(0, 9).map(u => `<button type="button" class="chip unit" dir="ltr" data-unit="${esc(u.text)}">${M.unitHTML(u.text)}</button>`).join('');
+      text = 'התוצאה ב־';
+    } else if (editor.finished && editor.result && !error && ui.go) {
       const { label } = lastResult();
       more = `<button type="button" class="chip" id="go-calc" title="חישוב חדש שמתחיל בתוצאה">בחישוב חדש</button><button type="button" class="chip" id="go-form" title="הנוסחאות שהתוצאה נכנסת אליהן">בנוסחה עם ${esc(bareLabel(label))}</button>`;
       text = '';
     } else if (editor.finished && editor.result && !error) {
-      const same = M.exact(editor.result.value);
+      const same = editor.result.unit ? null : M.exact(editor.result.value);
       more = (same && same !== editor.text ? `<span class="same" dir="ltr" title="אותה תוצאה בכתיב מדויק">= ${M.html(same)}</span>` : '')
         + (ui.sto ? '<input class="screen-field sto-in" id="sto-in" maxlength="12" placeholder="שם" title="שם המשתנה, ואז Enter" dir="ltr" autocomplete="off" spellcheck="false">'
           : isKept ? '' : '<button type="button" class="chip" id="sto" title="שמירת התוצאה במשתנה, לשימוש בחישובים הבאים">שמירה כמשתנה</button>')
@@ -211,6 +217,43 @@
     if (was && ui.sto && more.includes('sto-in')) { hint.classList.toggle('error', error); return; }
     hint.innerHTML = more + (template ? `<code dir="ltr">${esc(template)}</code>  ` : '') + esc(text);
     hint.classList.toggle('error', error);
+  }
+  /* While a unit is being written, the ones it may become, each a press away: in a cell the
+     units of what it measures, after the arrow those that the value can be turned into. */
+  function unitHint() {
+    const cell = document.activeElement?.dataset?.cell !== undefined ? document.activeElement : null;
+    if (cell && (!sheet || cell.readOnly)) return false;
+    const p = cell ? unitPending(cell.value.slice(0, cell.selectionStart)) : editor.unitPending();
+    if (!p || (!cell && editor.error)) return false;
+    let list = U.begins(p.typed);
+    const kin = dims => { const all = U.family(dims).map(u => u.text); if (all.length) list = all.filter(t => t.startsWith(p.typed)); };
+    if (cell && sheet.form) { const u = U.ofLabel(sheet.letters.find(l => l.name === cell.dataset.cell)?.label); if (u) kin(u.dims); }
+    if (p.to) try { const { unit } = engine.quantity(editor.source(editor.text.slice(0, editor.text.indexOf('→')))); if (unit) kin(unit.dims); } catch { /* half a line */ }
+    if (!list.length) return false;
+    hint.classList.remove('error');
+    hint.innerHTML = list.slice(0, 9).map(t => `<button type="button" class="chip unit" dir="ltr" data-unit-put="${esc(t)}">${M.unitHTML(t)}</button>`).join('') + (p.to ? 'המרה ל־' : 'יחידה');
+    return true;
+  }
+  function putUnit(text) {
+    const cell = activeField();
+    if (cell?.dataset.cell !== undefined) {
+      const p = unitPending(cell.value.slice(0, cell.selectionStart));
+      if (p) { cell.setRangeText(text, p.s, cell.selectionStart, 'end'); cell.dispatchEvent(new Event('input', { bubbles: true })); }
+      return;
+    }
+    syncCaret();
+    editor.track(`יחידה: ${text}`, () => editor.putUnit(text));
+    save(); render(); focusExpr();
+  }
+  /* The unit beside the number: its own, or, when a formula was given plain numbers, the one
+     that its label says. */
+  function shownUnit() {
+    if (editor.error) return null;
+    if (sheet && !editor.finished) return worked.value === undefined ? null : worked.unit || worked.label || null;
+    const u = editor.unit();
+    if (u || !editor.finished || !editor.result) return u;
+    const last = lastResult();
+    return last && !last.unit && Object.is(last.value, editor.result.value) ? U.ofLabel(last.label) : null;
   }
   function flash(text) {
     ui.flash = { text, until: Date.now() + 1800 };
@@ -235,23 +278,27 @@
     const m = ui.meanings[name];
     return m && engine.vars.has(name) && Object.is(engine.vars.get(name), m.value) ? m.label : '';   // set anew by hand, it is just a number
   }
-  function keepVar(name, value, label = '') {
-    engine.vars.set(name, value);
+  function keepVar(name, value, label = '', unit = null) {
+    engine.setVar(name, value, unit?.text);
     if (label) ui.meanings[name] = { label, value }; else delete ui.meanings[name];
   }
   /* A calculation typed by hand reads its letters from the variables. A value changed in its
      cell belongs to this calculation alone (ui.local); the variable stays as it was kept. A
      letter that had no value anywhere becomes a variable with the first one it is given. */
-  const varText = name => formatNumber(engine.vars.get(name));
+  const quantityText = q => formatQuantity(q.value, q.unit);
+  // shorter, for where there is little room
+  const shortText = (q, digits) => { const n = formatNumber(Number(U.fromSI(q.value, q.unit).toPrecision(digits))); return q.unit ? `${n} ${q.unit.text}` : n; };
+  const varOf = name => ({ value: engine.vars.get(name), unit: engine.unitOf(name) });
+  const varText = name => quantityText(varOf(name));
   function giveLetter(name, raw) {
     if (engine.vars.has(name) && !ui.born.has(name)) {
-      if (raw && formatNumber(parseField(raw)) === varText(name)) delete ui.local[name]; else ui.local[name] = raw;
+      if (raw && quantityText(parseQuantity(raw)) === varText(name)) delete ui.local[name]; else ui.local[name] = raw;
       return;
     }
-    const value = raw ? parseField(raw) : null;
+    const q = raw ? parseQuantity(raw) : null;
     delete ui.local[name];
     ui.born.add(name);
-    editor.track(`משתנה: ${name}`, () => { if (raw) engine.vars.set(name, value); else engine.vars.delete(name); }, 'cell:' + name);
+    editor.track(`משתנה: ${name}`, () => { if (raw) engine.setVar(name, q.value, q.unit?.text); else engine.vars.delete(name); }, 'cell:' + name);
   }
   // Another calculation has begun: it reads the variables afresh.
   function freshLetters() {
@@ -260,7 +307,11 @@
     if (!editor.text || other) { ui.local = {}; ui.born.clear(); }
     if (editor.text !== ui.done) ui.done = null;
   }
-  const lettersScope = () => new Map(sheet.letters.filter(l => l.name !== sheet.target && ui.local[l.name]).map(l => [l.name, parseField(ui.local[l.name])]));
+  // [scope, units] of the letters whose values are this calculation's own
+  function lettersScope() {
+    const own = sheet.letters.filter(l => l.name !== sheet.target && ui.local[l.name]).map(l => [l.name, parseQuantity(ui.local[l.name])]);
+    return [new Map(own.map(([n, q]) => [n, q.value])), new Map(own.map(([n, q]) => [n, q.unit]))];
+  }
   // A letter that has no value and is the usual sign of a constant.
   const USUAL = { c: 'c₀', g: 'g₀', h: 'ℎ', k: 'k_B', R: 'R_u' };
   const constantOf = symbol => CONSTANT_LIST.find(c => c.symbol === symbol);
@@ -269,8 +320,8 @@
   const fixedIn = (f, name) => constantOf(FIXED[(labelIn(f, name) || '').replace(/\s*\[.*$/, '')]);
   // The value in the cell becomes the variable's own.
   function updateVar(name) {
-    const value = parseField(valueOf(name)), i = sheet.form ? sheet.i : -1;
-    editor.track(`עדכון המשתנה ${name}`, () => keepVar(name, value, i >= 0 ? labelIn(FORMULAS[i], name) : meaningOf(name)));
+    const q = parseQuantity(valueOf(name)), i = sheet.form ? sheet.i : -1;
+    editor.track(`עדכון המשתנה ${name}`, () => keepVar(name, q.value, i >= 0 ? labelIn(FORMULAS[i], name) : meaningOf(name), q.unit));
     delete ui.local[name];
     if (i >= 0) placeVar(i, name); else { save(); refreshBook(); render(); }
     flash(`${name} = ${varText(name)}`);
@@ -291,15 +342,24 @@
     }
     if (st.target === name || (f.type !== 'eq' && f.inputs.find(inp => inp.name === name)?.type)) return null;       // an expression or a text
     const own = String(st.values[name] ?? '').trim(), last = own ? null : lastResult();
-    const result = last && last.name !== f.name && takes(last.label, labelIn(f, name) || '') ? { text: formatNumber(last.value), linked: false, offer: true, meaning: bareLabel(last.label), result: true } : null;
+    const result = last && last.name !== f.name && takes(last.label, labelIn(f, name) || '') ? { text: textFor(last, last.label, labelIn(f, name)), linked: false, offer: true, meaning: bareLabel(last.label), result: true } : null;
     if (!engine.vars.has(name) || !Number.isFinite(engine.vars.get(name))) return result;
-    const text = formatNumber(engine.vars.get(name)), meaning = meaningOf(name);
-    const fits = !meaning || sameQuantity(meaning, labelIn(f, name) || '');
+    const label = labelIn(f, name) || '', meaning = meaningOf(name), unit = engine.unitOf(name), own1 = U.ofLabel(label);
+    if (unit && own1 && !U.same(own1.dims, unit.dims)) return result;      // kilograms do not go into metres
+    const text = textFor(varOf(name), meaning, label);
+    // a value with a unit goes by itself only where that is what the letter measures
+    const fits = (!meaning || sameQuantity(meaning, label)) && (!unit || !!own1 || U.sounds(label, unit.dims));
     const linked = !own && (st.on?.[name] === meaning || (fits && !st.off?.[name]));
     let equal = false;
-    if (own && !linked) try { equal = formatNumber(parseField(own)) === text; } catch { /* half a number */ }
+    if (own && !linked) try { equal = quantityText(parseQuantity(own)) === text; } catch { /* half a number */ }
     if (result && !linked && !fits) return result;
     return { text, linked, offer: !linked && !equal && (fits || !own), meaning };
+  }
+  // A value on its way to another letter: it takes its unit along where the letter is in another one.
+  function textFor(q, from, to) {
+    if (q.unit) return quantityText(q);
+    const a = U.ofLabel(from), b = U.ofLabel(to);
+    return formatNumber(q.value) + (a && b && a.text !== b.text ? ' ' + a.text : '');
   }
   const valueIn = (i, name) => {
     const own = String(formState(i).values[name] ?? '').trim();
@@ -335,6 +395,7 @@
 
   function readSheet() {
     freshLetters();
+    if (!ui.onLine && editor.unitPending()?.typed) return null;      // 300 k is on its way to km
     const form = ui.onLine;
     if (form && editor.text === form.text) {
       const f = FORMULAS[form.i], st = formState(form.i);
@@ -362,7 +423,44 @@
     }
     return names.length ? { form: false, text: editor.text, letters: names.map(name => ({ name, label: '' })), target, node } : null;
   }
-  const valueOf = name => sheet.form ? valueIn(sheet.i, name) : name in ui.local ? ui.local[name] : engine.vars.has(name) ? formatNumber(engine.vars.get(name)) : '';
+  const valueOf = name => sheet.form ? valueIn(sheet.i, name) : name in ui.local ? ui.local[name] : engine.vars.has(name) ? varText(name) : '';
+  /* The values of formula i when units were written in any of them, else null. A formula works
+     in the units of its labels, so each value is turned into the unit of its letter:
+     { vals, numbers: true }. One whose letters say no unit (the area of a circle) is worked
+     out with the units themselves: { value, unit }. */
+  function withUnits(i, target, label) {
+    const f = FORMULAS[i], given = [];
+    for (const name of lettersOf(f)) {
+      if (name === target || (f.type !== 'eq' && f.inputs.find(inp => inp.name === name)?.type)) continue;
+      const raw = valueIn(i, name);
+      if (raw) given.push({ name, raw, label: labelIn(f, name), ...parseQuantity(raw) });
+    }
+    const measured = given.filter(g => g.unit);
+    if (!measured.length) return null;
+    const vals = { ...valuesOf(i) };
+    let all = true;
+    for (const g of measured) {
+      const n = U.forLabel(g.value, g.unit, g.label), own = U.ofLabel(g.label);
+      if (n === null && (own || /\[/.test(g.label))) throw new CalcError(`${bareLabel(g.label)}: ${own ? 'נדרשת יחידה כמו ' + own.text : 'מספר בלי יחידה'}, ולא ${g.unit.text}`);
+      if (n === null) all = false; else vals[g.name] = String(n).replace('e+', 'ᴇ').replace('e', 'ᴇ');
+    }
+    const numbers = { vals, numbers: true };
+    if (f.type !== 'eq') { if (!all) throw new CalcError(`${bareLabel(measured.find(g => !U.ofLabel(g.label)).label)}: מספר בלי יחידה`); return numbers; }
+    if (all && (U.ofLabel(label) || /[[(]/.test(label))) return numbers;
+    try {
+      const scope = new Map(), units = new Map();
+      for (const g of given) {
+        const own = g.unit ? null : U.ofLabel(g.label), rise = g.unit?.o && U.isRise(g.label);
+        scope.set(g.name, rise ? g.value - g.unit.o : own ? U.toSI(g.value, own) : g.value);
+        units.set(g.name, rise ? U.parse('K') : g.unit || own);
+      }
+      f.node = f.node || engine.parse(f.eq);
+      const q = f.node.left.type === 'var' && f.node.left.name === target ? engine.quantity(f.node.right, scope, units) : engine.solveFor(f.node, target, scope, undefined, units);
+      return { value: q.value, unit: q.unit };
+    } catch (err) { if (all && err instanceof CalcError) return numbers; throw err; }
+  }
+  // A number that came out of a formula, in the unit of its label when the formula was given units.
+  const measuredAs = (n, label) => { const u = U.ofLabel(label); return { value: U.toSI(n, u), unit: u }; };
   const missing = () => sheet.letters.filter(l => l.name !== sheet.target && !l.optional && !valueOf(l.name));
   /* { value } when every letter has one, { error } when they cannot be worked out, else {} */
   function workOut() {
@@ -370,11 +468,16 @@
     try {
       if (!sheet.form) {
         if (!sheet.node) return {};
-        return { value: sheet.target ? engine.solveFor(sheet.node, sheet.target, lettersScope()).value : engine.evaluate(sheet.node, lettersScope()) };
+        const [scope, units] = lettersScope();
+        const { value, unit } = sheet.target ? engine.solveFor(sheet.node, sheet.target, scope, undefined, units) : engine.quantity(sheet.node, scope, units);
+        return { value, unit };
       }
-      const f = FORMULAS[sheet.i], { text } = calcLine(f, { values: valuesOf(sheet.i), target: sheet.target, line: sheet.line });
+      const f = FORMULAS[sheet.i], label = sheet.target ? f.vars[sheet.target] : sheet.result, given = withUnits(sheet.i, sheet.target, label);
+      if (given && !given.numbers) return given;
+      const { text } = calcLine(f, { values: given ? given.vals : valuesOf(sheet.i), target: sheet.target, line: sheet.line });
       const right = sheet.target && !text.startsWith('solve(') ? text.slice(text.indexOf('=') + 1) : text;
-      return { value: engine.evaluate(editor.source(right)) };
+      const value = engine.evaluate(editor.source(right));
+      return given ? measuredAs(value, label) : { value, label: U.ofLabel(label) };
     } catch (err) { return { error: err instanceof CalcError ? err.message : 'ביטוי לא תקין' }; }
   }
   let worked = {};
@@ -427,10 +530,10 @@
   let stripKey = '';
   function renderStrip() {
     const vars = [...engine.vars].filter(([, v]) => typeof v === 'number').reverse(), used = new Set(sheet ? sheet.letters.map(l => l.name) : []);
-    const key = JSON.stringify([vars.map(([n, v]) => [n, String(v), ui.meanings[n]?.label]), [...used], strip.clientWidth]);
+    const key = JSON.stringify([vars.map(([n, v]) => [n, String(v), engine.unitOf(n)?.text, ui.meanings[n]?.label]), [...used], strip.clientWidth]);
     if (key === stripKey) return;
     strip.hidden = !vars.length;
-    strip.innerHTML = vars.map(([n, v]) => `<button type="button" class="vs-var${used.has(n) ? ' used' : ''}" tabindex="-1" data-put="${esc(n)}" title="${esc(n)} = ${esc(formatNumber(v))}${meaningOf(n) ? ` (${esc(meaningOf(n))})` : ''}. לחיצה כותבת אותו במקום הסמן">${mathHTML(n)}<span class="vs-eq">=</span>${esc(formatNumber(Number(v.toPrecision(5))))}</button>`).join('')
+    strip.innerHTML = vars.map(([n, v]) => `<button type="button" class="vs-var${used.has(n) ? ' used' : ''}" tabindex="-1" data-put="${esc(n)}" title="${esc(n)} = ${esc(varText(n))}${meaningOf(n) ? ` (${esc(meaningOf(n))})` : ''}. לחיצה כותבת אותו במקום הסמן">${mathHTML(n)}<span class="vs-eq">=</span><span>${M.unitHTML(shortText(varOf(n), 5))}</span></button>`).join('')
       + '<button type="button" class="vs-more" tabindex="-1" id="vs-more" title="כל המשתנים: עריכה ומחיקה"></button>';
     const more = $('vs-more'), chips = [...strip.querySelectorAll('.vs-var')];
     let hidden = 0;
@@ -473,7 +576,7 @@
     if (!sheet) return;
     for (const l of sheet.letters) {
       const el = cellInput(l.name), on = l.name === sheet.target;
-      const v = on ? (worked.value === undefined ? '' : formatNumber(Number(worked.value.toPrecision(9)))) : valueOf(l.name);
+      const v = on ? (worked.value === undefined ? '' : shortText(editor.finished && editor.result?.unit ? editor.result : worked, 9)) : valueOf(l.name);
       if (el !== document.activeElement) el.value = v;
       el.classList.remove('bad');
       el.nextElementSibling.innerHTML = !v ? '' : /^[\d.,\s−-]+$/.test(v) || l.name === 'formula' ? esc(v) : M.html(M.stack(fillLine(v, {})));
@@ -485,7 +588,7 @@
       if (!tag.hidden) tag.title = linkTitle(l.name, link);
       tag.nextElementSibling.hidden = !(link?.offer && v && !link.constant);
       // room for the mark: the number is shown shorter, and is whole in the field and in the calculation
-      if (link?.linked && !link.constant && v.length > 10) el.nextElementSibling.innerHTML = M.html(M.stack(formatNumber(Number(engine.vars.get(l.name).toPrecision(8)))));
+      if (link?.linked && !link.constant && v.length > 10) el.nextElementSibling.innerHTML = M.html(M.stack(shortText(varOf(l.name), engine.unitOf(l.name) ? 5 : 8)));
     }
   }
   sheetEl.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
@@ -509,18 +612,18 @@
     const old = sheet.target;
     if (!old || name === old) return;
     // what was worked out becomes a value like the others, so nothing is lost by the change
-    const was = worked.value;
+    const was = worked.value === undefined ? undefined : quantityText(worked);
     if (sheet.form) {
       const st = formState(sheet.i);
-      if (was !== undefined) st.values[old] = formatNumber(was);
+      if (was !== undefined) st.values[old] = was;
       st.target = name;
       if (ui.book && ui.formula === sheet.i) renderFormulaForm(sheet.i);
-    } else { if (was !== undefined) giveLetter(old, formatNumber(was)); ui.unknown = name; }
+    } else { if (was !== undefined) giveLetter(old, was); ui.unknown = name; }
     editor.finished = false; editor.message = '';
     save(); render();
     focusCell(missing()[0]?.name);
   }
-  sheetEl.addEventListener('focusin', e => { if (e.target.dataset.cell !== undefined) { ui.sto = ui.go = false; render(); } });
+  sheetEl.addEventListener('focusin', e => { if (e.target.dataset.cell !== undefined) { ui.sto = ui.go = ui.units = false; render(); } });
   sheetEl.addEventListener('focusout', () => setTimeout(() => { if (sheet) render(); }, 0));
   sheetEl.addEventListener('input', e => {
     const name = e.target.dataset.cell;
@@ -539,8 +642,8 @@
   sheetEl.addEventListener('pointerdown', e => {
     const el = e.target.closest('[data-scrub]'), name = el?.dataset.scrub;
     if (!name || e.button !== 0 || name === sheet.target || sheet.letters.find(l => l.name === name)?.wide) return;
-    let v0;
-    try { v0 = valueOf(name) ? parseField(valueOf(name)) : 0; } catch { return; }
+    let v0, unit = '';
+    try { const q = valueOf(name) ? parseQuantity(valueOf(name)) : { value: 0 }; v0 = U.fromSI(q.value, q.unit); if (q.unit) unit = ' ' + q.unit.text; } catch { return; }
     const x0 = e.clientX, size = v0 === 0 ? 1 : 10 ** Math.floor(Math.log10(Math.abs(v0)));
     let moved = false;
     const move = ev => {
@@ -548,7 +651,7 @@
       if (!sheet) return;
       if (!moved) { moved = true; activeField()?.blur(); try { el.setPointerCapture(ev.pointerId); } catch { /* ignore */ } }
       const step = size * (ev.shiftKey ? .001 : .01);
-      setValue(name, formatNumber(Number((Math.round(v0 / step + (ev.clientX - x0) / 2) * step).toPrecision(9))));
+      setValue(name, formatNumber(Number((Math.round(v0 / step + (ev.clientX - x0) / 2) * step).toPrecision(9))) + unit);
       render();
     };
     const up = () => { el.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); if (moved) save(); };
@@ -561,10 +664,30 @@
     e.stopPropagation();
     const usual = e.target.closest('[data-usual]')?.dataset.usual;
     if (usual) { activeField()?.blur(); ui.local[usual] = USUAL[usual]; render(); focusExpr(); return; }
+    const unit = e.target.closest('[data-unit]')?.dataset.unit, put = e.target.closest('[data-unit-put]')?.dataset.unitPut;
+    if (put) { putUnit(put); return; }
+    if (unit) { showIn(unit); return; }
     if (e.target.id === 'go') { if (lastResult() && usesOf(lastResult()).length) { ui.go = true; renderHint(); } else continueWith(); return; }
     if (e.target.id === 'go-calc') { continueWith(); return; }
     if (e.target.id === 'go-form') { ui.go = false; ui.carry = lastResult(); if (!ui.book) setBook(true); openList('uses'); renderHint(); return; }
     if (e.target.id === 'sto') { ui.sto = true; renderHint(); $('sto-in')?.focus(); $('sto-in')?.select(); }
+  });
+  // The result in another unit: the unit beside the number opens the others it can be read in.
+  function showIn(unit) {
+    const from = shownUnit();
+    editor.track(`המרה ל־${unit}`, () => editor.resultIn(U.parse(unit), from));
+    ui.units = false;
+    save(); render(); focusExpr();
+    if (ui.panel === 'history') renderPanel();
+    if (ui.book) refreshBook();
+  }
+  $('digits-unit').addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
+  $('digits-unit').addEventListener('click', e => {
+    e.stopPropagation();
+    if (!editor.finished) { activeField()?.blur(); editor.track('חישוב', equals); save(); render(); focusExpr(); if (!editor.finished || !shownUnit()) return; ui.units = false; }
+    ui.sto = ui.go = false;
+    ui.units = !ui.units;
+    renderHint();
   });
   /* ---------- on with the result ----------
      The last result, when it came from a formula, is known by what it measures: { value, label,
@@ -573,13 +696,14 @@
   function lastResult() {
     const h = editor.history.find(h => h.result !== undefined), form = h?.form, f = form && FORMULAS.find(f => f.name === form.name);
     const label = !f ? '' : f.type === 'eq' ? f.vars[form.target] : f.lines[form.line]?.label;
-    return label && Number.isFinite(h.value) ? { value: h.value, label, name: form.name } : null;
+    return label && Number.isFinite(h.value) ? { value: h.value, unit: U.parse(h.unit), label, name: form.name } : null;
   }
   const lettersFor = (f, r) => (f.type === 'eq' ? Object.entries(f.vars) : f.inputs.filter(inp => !inp.type).map(inp => [inp.name, inp.label]))
     .filter(([n, label]) => takes(r.label, label) && !fixedIn(f, n)).map(([n]) => n);
   const usesOf = r => FORMULAS.map((f, i) => i).filter(i => FORMULAS[i].name !== r.name && lettersFor(FORMULAS[i], r).length);
   function continueWith() {
     ui.go = false;
+    ui.units = false;
     const { text, value } = editor.result;
     editor.track('המשך עם התוצאה', () => { editor.clearAll(); editor.seed = { text, value }; editor.startFrom(text); });
     save(); render(); focusExpr();
@@ -590,7 +714,7 @@
     const exact = fits.filter(n => sameQuantity(ui.carry.label, labelIn(f, n))), to = exact.length === 1 ? exact[0] : fits.length === 1 ? fits[0] : null;
     if (!to) return;
     if (st.target === to) st.target = Object.keys(f.vars).find(n => n !== to && !fixedIn(f, n)) || st.target;
-    typeValue(i, to, formatNumber(ui.carry.value));
+    typeValue(i, to, textFor(ui.carry, ui.carry.label, labelIn(f, to)));
     save();
   }
   function storeResult(field) {
@@ -602,10 +726,10 @@
       // what it measures, when it is the result of a formula
       const last = editor.history.find(h => h.result !== undefined), form = last?.form && Object.is(last.value, editor.result.value) ? last.form : null;
       const f = form && FORMULAS.find(f => f.name === form.name);
-      editor.track(`שמירה: ${name}`, () => keepVar(name, editor.result.value, !f ? '' : f.type === 'eq' ? f.vars[form.target] : f.lines[form.line]?.label));
+      editor.track(`שמירה: ${name}`, () => keepVar(name, editor.result.value, !f ? '' : f.type === 'eq' ? f.vars[form.target] : f.lines[form.line]?.label, editor.result.unit));
       ui.sto = false; field.blur(); refreshBook();
       save(); render(); if (ui.book && term.view === 'vars') renderVars();
-      flash(`${name} = ${formatNumber(editor.result.value)}`); focusExpr();
+      flash(`${name} = ${editor.result.text}`); focusExpr();
     } catch (err) { field.classList.add('bad'); field.title = err.message; }
   }
 
@@ -615,15 +739,21 @@
     if (document.activeElement === exprInput) {
       try { exprInput.setSelectionRange(Math.min(editor.selStart, editor.selEnd), Math.max(editor.selStart, editor.selEnd)); } catch { /* detached */ }
     }
-    if (!editor.finished) ui.sto = ui.go = false;
+    if (!editor.finished) ui.sto = ui.go = ui.units = false;
     sheet = readSheet();
     worked = sheet && !(editor.finished && editor.error) ? workOut() : {};
     editor.live = sheet && !editor.finished ? (worked.value ?? null) : undefined;
+    editor.liveUnit = worked.unit || null;
     const height = sheetEl.offsetHeight + exprLine.offsetHeight;
     exprLine.classList.toggle('finished', editor.finished && !!editor.result && !editor.text.includes('='));
     renderNatural();
     renderSheet();
     renderStrip();
+    editor.readout();                         // the number first: its unit goes by it
+    const unit = shownUnit(), unitEl = $('digits-unit');
+    unitEl.hidden = !unit;
+    unitEl.innerHTML = unit ? M.unitHTML(unit.text) : '';
+    unitEl.disabled = !unit || U.family(unit.dims).length < 2;
     renderDigits(sheet && !editor.finished && worked.value === undefined ? '0' : editor.readout());
     const of = sheet?.target || sheet?.result;
     digits.classList.toggle('waiting', !!sheet && !editor.finished && worked.value === undefined);
@@ -792,6 +922,11 @@
     editor.insert(ins, kind);
   }
   function equals() {
+    const half = editor.unitPending();
+    if (half?.typed && !half.to) {                // it was a letter after all
+      editor.setText(editor.text.slice(0, half.s).replace(/ $/, '') + editor.text.slice(half.s));
+      sheet = readSheet(); worked = sheet ? workOut() : {}; renderSheet();
+    }
     if (sheet) {
       const open = missing()[0];
       if (open || editor.finished) { focusCell(open ? open.name : sheet.letters.find(l => l.name !== sheet.target)?.name); return; }
@@ -801,9 +936,9 @@
       const entry = { expr: filledText(), letters: editor.text, given, name: target || sheet.result || '', title, kind: 'sheet' };
       if (form) entry.form = { name: title, line, target, values: valuesOf(i) };
       activeField()?.blur();
-      editor.finishWith(worked.value, entry);
+      editor.finishWith(worked.value, entry, worked.unit || null);
       // E=… keeps E; a letter solved for keeps its variable, if it had one
-      if (!form && target && (sheet.node.left.name === target || !engine.vars.has(target))) { engine.vars.set(target, worked.value); editor.message = `${target} נשמר`; }
+      if (!form && target && (sheet.node.left.name === target || !engine.vars.has(target))) { engine.setVar(target, worked.value, worked.unit?.text); editor.message = `${target} נשמר`; }
       ui.historyIndex = -1;
       if (ui.panel === 'history') renderPanel();
       if (ui.book && term.view === 'vars') renderVars();
@@ -919,7 +1054,8 @@
       return /[A-Za-zα-ωΑ-Ω]/.test(editor.text) && !editor.finished ? () => insert('=', 'op') : run(equals, keyButton(undefined, 'equals'));
     }
     if (ch === '%' || ch === '!') return run(() => insert(ch, 'post'), keyButton(ch));
-    if (ch === ' ') return () => editor.stepOut();
+    if (ch === ' ') return () => editor.space();
+    if (ch === '>') return () => insert('→', 'op');
     return () => insert(ch, /[A-Za-zα-ωΑ-Ω]/.test(ch) ? 'type' : 'value');
   }
   /* The calculator reads the keyboard as a US English one, whatever layout Windows has on:
@@ -1065,7 +1201,7 @@
     focusExpr();
   });
   /* Pasted or IME text: use the calculator's own operator signs. */
-  const normalize = s => s.replace(/\*/g, '×').replace(/\/(?!d[A-Za-z])/g, '÷').replace(/-/g, '−');
+  const normalize = s => U.tidy(s, t => t.replace(/\*/g, '×').replace(/\/(?!d[A-Za-z])/g, '÷').replace(/-/g, '−').replace(/ *([+−×÷=^(),]) */g, '$1'), n => engine.isKnownName(n) || !!engine.splitName(n));
   exprInput.addEventListener('input', e => {
     const raw = exprInput.value, caret = exprInput.selectionStart;
     const value = normalize(raw);
@@ -1095,7 +1231,7 @@
   });
   function copyResult() {
     if (editor.error) return;
-    const text = formatNumber(editor.value(), editor.decimals, editor.notation).replace('ᴇ', 'E');
+    const { value, unit } = editor.amount(), text = formatQuantity(value, unit, editor.decimals, editor.notation).replace('ᴇ', 'E');
     if (window.desktop) window.desktop.copyResult(text);
     else if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
     flash(`הועתק: ${text}`);
@@ -1884,7 +2020,7 @@
     noteFromPanel(noteOf(last));
     tapeButton.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-3px)' }, { transform: 'translateY(0)' }], { duration: calm.matches ? 0 : 220 });
   });
-  const noteOf = h => ({ expr: h.expr, src: h.expr, result: h.result, value: h.value, title: h.title, letters: h.letters, given: h.given, name: h.name, form: h.form });
+  const noteOf = h => ({ expr: h.expr, src: h.expr, result: h.result, value: h.value, title: h.title, unit: h.unit, letters: h.letters, given: h.given, name: h.name, form: h.form });
   function noteFromPanel(entry) {
     setNotes(true);
     notebook.addCalc(entry);
@@ -2021,24 +2157,27 @@
       </div>
       ${rows || '<div class="muted">לא נעשו פעולות</div>'}`;
   }
-  function parseField(raw) {
-    const t = String(raw).trim();
-    if (/^[−-]?(∞|inf(inity)?)$/i.test(t)) return /^[−-]/.test(t) ? -Infinity : Infinity;
-    return engine.evaluate(editor.source(t));
+  function parseField(raw) { return parseQuantity(raw).value; }
+  // { value, unit }: 300 km is 300000, with the unit it was written in
+  function parseQuantity(raw) {
+    const t = U.tidy(String(raw).trim());
+    if (/^[−-]?(∞|inf(inity)?)$/i.test(t)) return { value: /^[−-]/.test(t) ? -Infinity : Infinity, unit: null };
+    return engine.quantity(editor.source(t));
   }
   const fmt = v => formatNumber(v);
+  const ansText = () => formatQuantity(engine.ans, U.parse(engine.ansUnit));
 
   /* variables: a page of the formula computer, as the pocket computers kept them */
   function renderVars() {
     if (!ui.book || term.view !== 'vars') return;
     setBar('ספר נוסחאות <b>›</b> משתנים', `${engine.vars.size + engine.funcs.size}`);
-    const vars = [...engine.vars].map(([name, value]) => `
+    const vars = [...engine.vars.keys()].map(name => `
       <div class="var-row">
         <div class="name">${mathHTML(name)}</div>
-        <input class="screen-field" data-var="${esc(name)}" value="${esc(fmt(value))}" title="אפשרות להזנת מספר או ביטוי">
+        <input class="screen-field" data-var="${esc(name)}" value="${esc(varText(name))}" title="מספר, מספר עם יחידה (300 km) או ביטוי">
         <div class="actions">
           <button class="t-act" data-act="use" data-name="${esc(name)}" title="הכנסת ${esc(name)} לשורת החישוב">[הכנסה]</button>
-          <button class="t-act" data-act="store" data-name="${esc(name)}" title="שמירת התוצאה האחרונה (${esc(fmt(engine.ans))}) ב־${esc(name)}">[<span dir="ltr">←Ans</span>]</button>
+          <button class="t-act" data-act="store" data-name="${esc(name)}" title="שמירת התוצאה האחרונה (${esc(ansText())}) ב־${esc(name)}">[<span dir="ltr">←Ans</span>]</button>
           <button class="t-act" data-act="del" data-name="${esc(name)}" title="מחיקה">[×]</button>
         </div>
       </div>`).join('');
@@ -2085,7 +2224,7 @@
     const value = $('new-value').value.trim();
     if (!name || !value) return;
     try {
-      engine.run(`${name}=${editor.source(value)}`);
+      engine.run(`${name}=${editor.source(U.tidy(value))}`);
       save();
       renderVars();
       render();
@@ -2310,7 +2449,7 @@
     const empty = { search: 'לא נמצא דבר בשם הזה.', favs: 'לא קיימות סימניות, הוסף בעזרת F2 בדף נוסחא', recent: 'עוד לא נפתחו נוסחאות.' }[term.src] || 'הפרק ריק.';
     if (term.src === 'search' && !q) { bookDetail.innerHTML = SEARCH_HELP; return; }
     bookDetail.innerHTML = term.items.length
-      ? `${term.near ? '<p class="t-lead">לא נמצא בדיוק. הקרוב ביותר:</p>' : term.src === 'uses' ? `<p class="t-lead">${esc(bareLabel(ui.carry.label))} = <bdi>${esc(fmt(ui.carry.value))}</bdi> תיכנס לנוסחה שתיבחר</p>` : ''}<div class="t-list" role="listbox" aria-label="${esc(title)}">${term.items.map((it, k) => rowHTML(it, k, q)).join('')}</div>`
+      ? `${term.near ? '<p class="t-lead">לא נמצא בדיוק. הקרוב ביותר:</p>' : term.src === 'uses' ? `<p class="t-lead">${esc(bareLabel(ui.carry.label))} = <bdi>${M.unitHTML(quantityText(ui.carry))}</bdi> תיכנס לנוסחה שתיבחר</p>` : ''}<div class="t-list" role="listbox" aria-label="${esc(title)}">${term.items.map((it, k) => rowHTML(it, k, q)).join('')}</div>`
       : `<p class="t-empty">${esc(empty)}</p>`;
     markSel();
   }
@@ -2450,7 +2589,7 @@
       // the last result, kept under the first free letter
       if (n === 4) {
         const name = 'ABCDEFGHJKLMNPQRSTUVWZ'.split('').find(c => !engine.vars.has(c)) || 'R';
-        engine.vars.set(name, engine.ans); save(); renderVars(); render(); flash(`${name} = ${fmt(engine.ans)}`);
+        engine.setVar(name, engine.ans, engine.ansUnit); save(); renderVars(); render(); flash(`${name} = ${varText(name)}`);
       }
       return;
     }
@@ -2600,10 +2739,10 @@
       const other = !l.linked && !l.constant && !l.result && l.meaning && !sameQuantity(l.meaning, labelIn(FORMULAS[i], name) || '');
       b.classList.toggle('far', !!other);
       if (!other) {
-        b.innerHTML = l.result ? `[ התוצאה: <span dir="ltr">${esc(formatNumber(Number(lastResult().value.toPrecision(6))))}</span> ]` : l.linked ? (l.constant ? 'קבוע' : 'משתנה') : `[ <span dir="ltr">${mathHTML(l.constant ? l.text : name)}${l.constant ? '' : ` = ${esc(fmt(engine.vars.get(name)))}`}</span> ]`;
+        b.innerHTML = l.result ? `[ התוצאה: <span dir="ltr">${M.unitHTML(shortText(lastResult(), 6))}</span> ]` : l.linked ? (l.constant ? 'קבוע' : 'משתנה') : `[ <span dir="ltr">${mathHTML(l.constant ? l.text : name)}${l.constant ? '' : ` = ${M.unitHTML(l.text)}`}</span> ]`;
         continue;
       }
-      b.innerHTML = `[ הצבת המשתנה השמור <span dir="ltr">${mathHTML(name)} = ${esc(fmt(engine.vars.get(name)))}</span> ] ${esc(l.meaning)}`;
+      b.innerHTML = `[ הצבת המשתנה השמור <span dir="ltr">${mathHTML(name)} = ${M.unitHTML(l.text)}</span> ] ${esc(l.meaning)}`;
     }
   }
   function computeFormula(i) {
@@ -2619,25 +2758,26 @@
     const waiting = `<p class="t-wait">${f.type === 'eq' && open.length < need.length ? `חסר ערך: <span dir="ltr">${open.map(v => mathHTML(v)).join(', ')}</span>` : f.type === 'eq' ? 'הערך אותו יש לחשב; לחיצה על אות בנוסחה או שורה' : 'תוצאת חישוב לאחר מילוי ערכים בשדות'}</p>`;
     const results = [];
     try {
+      const given = open.length ? null : withUnits(i, st.target, f.type === 'eq' ? f.vars[st.target] : ''), rawOf = name => given?.numbers ? given.vals[name] ?? '' : valueIn(i, name);
       if (f.type === 'eq') {
+        if (open.length) { done(waiting); return; }
         f.node = f.node || engine.parse(f.eq);
         const scope = new Map(Object.entries(CONSTANTS).map(([k, c]) => [k, c.value]));
         for (const v of Object.keys(f.vars)) {
           if (v === st.target) continue;
-          const raw = valueIn(i, v);
-          if (!raw) { done(waiting); return; }
-          scope.set(v, parseField(raw));
+          scope.set(v, parseField(rawOf(v)));
         }
-        const value = f.node.left.type === 'var' && f.node.left.name === st.target
+        const value = given && !given.numbers ? given.value : f.node.left.type === 'var' && f.node.left.name === st.target
           ? engine.evaluate(f.node.right, scope)
           : engine.solveFor(f.node, st.target, scope).value;
-        results.push({ label: f.vars[st.target], name: st.target, value });
+        const label = f.vars[st.target], q = !given ? { value } : given.numbers ? measuredAs(value, label) : given;
+        results.push({ label, name: st.target, value: q.value, unit: q.unit || null });
         const targetField = bookDetail.querySelector(`[data-fvar="${CSS.escape(st.target)}"]`);
-        if (targetField) targetField.value = fmt(value);
+        if (targetField) targetField.value = quantityText(q);
       } else {
         const vals = {};
         for (const inp of f.inputs) {
-          const raw = valueIn(i, inp.name);
+          const raw = rawOf(inp.name);
           if (!raw) {
             if (inp.optional) continue;
             done(waiting);
@@ -2645,7 +2785,7 @@
           }
           vals[inp.name] = inp.type === 'expr' || inp.type === 'text' ? raw : parseField(raw);
         }
-        results.push(...f.run(vals, engine));
+        results.push(...f.run(vals, engine).map(r => given && r.value !== undefined && r.text === undefined ? { ...r, ...measuredAs(r.value, r.label) } : r));
       }
     } catch (err) {
       done(`<p class="t-error">${esc(err instanceof CalcError ? err.message : 'ביטוי לא תקין')}</p>`);
@@ -2654,7 +2794,7 @@
     ui.lastResults = { i, results };
     done(results.map((r, k) => `<div class="t-res">
         <span class="t-res-label">${esc(r.label)}</span>
-        <span class="t-res-val" dir="ltr">${r.name && r.text === undefined ? `${mathHTML(r.name)}<span class="mo">=</span>` : ''}${esc(r.text ?? fmt(r.value))}</span>
+        <span class="t-res-val" dir="ltr">${r.name && r.text === undefined ? `${mathHTML(r.name)}<span class="mo">=</span>` : ''}${r.text !== undefined ? esc(r.text) : `<span>${M.unitHTML(quantityText(r))}</span>`}</span>
         <span class="t-acts">
           ${r.value !== undefined ? `<button type="button" class="t-act" data-act="r-use" data-k="${k}" title="הכנס תוצאה לשורת חישוב">[לחישוב]</button>` : ''}
           ${r.name ? `<button type="button" class="t-act" data-act="r-store" data-k="${k}" title="שמירה כמשתנה ${esc(r.name)}">[שמירה כ־<span dir="ltr">${esc(r.name)}</span>]</button>` : ''}
@@ -2666,7 +2806,7 @@
     const r = ui.lastResults.results[k];
     if (activeField()) activeField().blur();
     syncCaret();
-    editor.track('הוסף תוצאה מהספר', () => editor.insert(formatNumber(r.value), 'value'));
+    editor.track('הוסף תוצאה מהספר', () => editor.insert(quantityText(r), 'value'));
     save(); render(); flash('נוסף לשורת החישוב'); focusExpr();
   }
   function formulaNote(k) {
@@ -2677,7 +2817,7 @@
     const vals = valuesOf(i);
     const given = names.filter(([n]) => n !== st.target && String(vals[n] ?? '').trim()).map(([n, label]) => [n, vals[n], label]);
     const line = f.type === 'eq' ? 0 : f.lines.findIndex(l => l.label === r.label);
-    noteFromPanel({ title: f.name, given, letters: line >= 0 ? showLine(f, line) : null, name: r.name || r.label, result: r.text ?? fmt(r.value), value: r.value,
+    noteFromPanel({ title: f.name, given, letters: line >= 0 ? showLine(f, line) : null, name: r.name || r.label, result: r.text ?? quantityText(r), value: r.value, unit: r.unit?.text,
       expr: null, src: r.expr || null, form: line >= 0 ? { name: f.name, line, target: st.target, values: vals } : null });
   }
 
@@ -2740,13 +2880,13 @@
     }
     switch (act) {
       case 'use': editor.track(`הוספה: ${b.dataset.name}`, () => editor.insert(b.dataset.name, 'value')); render(); flash(`נוסף: ${b.dataset.name}`); break;
-      case 'store': engine.vars.set(b.dataset.name, engine.ans); save(); renderVars(); flash(`${b.dataset.name} = ${fmt(engine.ans)}`); break;
+      case 'store': engine.setVar(b.dataset.name, engine.ans, engine.ansUnit); save(); renderVars(); flash(`${b.dataset.name} = ${ansText()}`); break;
       case 'del': editor.track(`מחיקת ${b.dataset.name}`, () => engine.vars.delete(b.dataset.name)); save(); renderVars(); render(); flash(`${b.dataset.name} נמחק. Ctrl+Z מחזיר`); break;
       case 'delf': engine.funcs.delete(b.dataset.name); save(); renderVars(); break;
       case 'add': addVariable(); break;
       case 'f-put': putFormula(ui.formula, Number(b.dataset.k)); break;
       case 'r-use': useResult(Number(b.dataset.k)); break;
-      case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; editor.track(`שמירה: ${r.name}`, () => keepVar(r.name, r.value, r.label)); save(); render(); flash(`${r.name} = ${fmt(r.value)}`); break; }
+      case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; editor.track(`שמירה: ${r.name}`, () => keepVar(r.name, r.value, r.label, r.unit)); save(); render(); flash(`${r.name} = ${quantityText(r)}`); break; }
       case 'r-note': formulaNote(Number(b.dataset.k)); break;
       case 'h-note': { const h = editor.history[Number(b.dataset.k)]; noteFromPanel(noteOf(h)); break; }
       case 'h-clear': editor.history = []; save(); renderHistory(); render(); break;
@@ -2835,7 +2975,7 @@
       return;
     }
     if (t.dataset.var !== undefined) {
-      try { engine.vars.set(t.dataset.var, parseField(t.value)); save(); t.value = fmt(engine.vars.get(t.dataset.var)); render(); }
+      try { const q = parseQuantity(t.value); engine.setVar(t.dataset.var, q.value, q.unit?.text); save(); t.value = varText(t.dataset.var); render(); }
       catch (err) { t.classList.add('bad'); flash(err.message); }
     }
     if (t.dataset.func !== undefined) {

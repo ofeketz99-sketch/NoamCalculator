@@ -133,7 +133,7 @@ test('a result goes on into the letters that measure the same thing', () => {
   const { takes } = require('../formulas.js');
   assert.ok(takes('מהירות [m/s]', 'מהירות [m/s]'));
   assert.ok(takes('מהירות [m/s]', 'מהירות התחלתית'));
-  assert.ok(!takes('מהירות [m/s]', 'מהירות רוח [km/h]'));
+  assert.ok(takes('מהירות [m/s]', 'מהירות רוח [km/h]'), 'units of one kind are converted on the way');
   assert.ok(!takes('מסה מולרית [g/mol]', 'מסה כוללת'));
   assert.ok(!takes('כוח [N]', 'מסה [kg]'));
 });
