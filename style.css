@@ -1518,6 +1518,8 @@ body[data-desk=oak] .shapes button[aria-pressed=true], body[data-desk=teak] .sha
 .t-kept:not(.linked):hover, .t-kept:not(.linked):focus-visible { background: var(--vfd-tint); }
 .sheet .cv-var { all: unset; position: absolute; right: 4px; top: 50%; translate: 0 -50%; padding: 2px 4px 1px; font: 11px/1.2 var(--dots); color: var(--vfd); box-shadow: inset 0 0 0 1px var(--vfd-line); cursor: pointer; }
 .sheet .cv-show:has(+ .cv-var:not([hidden])) { right: 34px; padding-right: 0; }
+.sheet .cv-var.cv-keep { right: 32px; }
+.sheet .cv-show:has(~ .cv-keep:not([hidden])) { right: 72px; padding-right: 0; }
 .sheet .cv-var[hidden], .sheet .screen-field:focus ~ .cv-var.linked { display: none; }
 .sheet .cv-var:not(.linked):hover { background: var(--vfd-tint); box-shadow: inset 0 0 0 1px var(--vfd); }
 .sheet .cv-var.linked { background: var(--vfd-soft); color: var(--vfd-ink); box-shadow: none; cursor: default; }

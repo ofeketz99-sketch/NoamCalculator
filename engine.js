@@ -28,6 +28,7 @@
   };
 
   /* ---------- constants ---------- */
+  const ALIASES = { c0: 'c₀', c_0: 'c₀', g0: 'g₀', g_0: 'g₀', kB: 'k_B', NA: 'N_A', hbar: 'ℏ', eps0: 'ε₀', 'ε0': 'ε₀', 'ε_0': 'ε₀', mu0: 'μ₀', 'μ0': 'μ₀', 'μ_0': 'μ₀', 'σSB': 'σ_SB' };
   const CONSTANTS = {
     'π': { value: Math.PI, label: 'פאי' },
     'e': { value: Math.E, label: 'בסיס הלוגריתם הטבעי' },
@@ -671,8 +672,14 @@
       this.depth = 0;
     }
     isFunctionName(name) { return name in this.fns || LAZY.has(name) || this.funcs.has(name); }
+    /* A constant by the name a keyboard can write: c0 for c₀. Letters the person gave values
+       to come first: with k and B defined, kB is their product. */
+    aliasOf(name) {
+      const c = Object.hasOwn(ALIASES, name) ? ALIASES[name] : null;
+      return c && !this.vars.has(name) && ![...name].every(ch => this.vars.has(ch)) ? c : null;
+    }
     isKnownName(name, scope) {
-      return (scope && scope.has(name)) || name === 'Ans' || this.vars.has(name) || name in CONSTANTS;
+      return (scope && scope.has(name)) || name === 'Ans' || this.vars.has(name) || name in CONSTANTS || !!this.aliasOf(name);
     }
     splitName(name, scope) {
       // "xy" → x·y, "πr" → π·r: greedy split into known names, longest first
@@ -695,6 +702,7 @@
       if (name === 'Ans') return this.ans;
       if (this.vars.has(name)) return this.vars.get(name);
       if (name in CONSTANTS) return CONSTANTS[name].value;
+      if (this.aliasOf(name)) return CONSTANTS[this.aliasOf(name)].value;
       const parts = name.length > 1 && this.splitName(name, scope);
       if (parts) return parts.reduce((acc, part) => acc * this.lookup(part, scope), 1);
       fail(MSG.unknown(name));
@@ -801,7 +809,7 @@
       const walk = (n, bound) => {
         if (!n || typeof n !== 'object') return;
         if (n.type === 'var') {
-          if (bound.includes(n.name) || n.name === 'Ans' || (n.name in CONSTANTS && !this.vars.has(n.name))) return;
+          if (bound.includes(n.name) || n.name === 'Ans' || (n.name in CONSTANTS && !this.vars.has(n.name)) || this.aliasOf(n.name)) return;
           if (n.name.length > 1 && !this.vars.has(n.name)) {
             if (this.splitName(n.name)) { [...new Set(n.name)].filter(c => this.vars.has(c) && !bound.includes(c)).forEach(add); return; }
             if (n.name.includes('π')) { n.name.split('π').filter(Boolean).forEach(add); return; }
@@ -1046,6 +1054,12 @@
   /* moving the caret alone is not a step to undo */
   const sameState = (a, b) => a.text === b.text &&
     a.finished === b.finished && a.result === b.result && a.memory === b.memory && a.error === b.error;
+  /* The variables a step changed: name → [before, after], undefined where there was none. */
+  function varChanges(was, now) {
+    const out = {};
+    for (const n of new Set([...was.keys(), ...now.keys()])) if (!Object.is(was.get(n), now.get(n))) out[n] = [was.get(n), now.get(n)];
+    return out;
+  }
   const NUMBER_TAIL = /(?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ[−-]?\d*)?$/;
   class Editor {
     constructor(engine = new Engine()) {
@@ -1076,34 +1090,42 @@
     /* Runs fn as one step that undo can take back. Steps with the same merge key that follow
        each other within a second and a half (typing digits, deleting) are one step. */
     track(label, fn, merge = null) {
-      const before = this.snapshot();
+      const before = this.snapshot(), vars = new Map(this.engine.vars);
       const out = fn();
-      const after = this.snapshot();
-      if (sameState(before, after)) return out;
+      const after = this.snapshot(), changed = varChanges(vars, this.engine.vars);
+      if (sameState(before, after) && !Object.keys(changed).length) return out;
       const last = this.actions[0];
       if (merge && last && last.merge === merge && Date.now() - last.at < 1500 && this.undoStack.length && this.undoStack[this.undoStack.length - 1].merge === merge) {
         Object.assign(last, { text: after.text, result: null, state: after, at: Date.now() });
+        const step = this.undoStack[this.undoStack.length - 1];
+        for (const [n, [a, b]] of Object.entries(changed)) step.vars[n] = [step.vars[n] ? step.vars[n][0] : a, b];
       } else {
-        this.undoStack.push({ state: before, label, merge });
+        this.undoStack.push({ state: before, label, merge, vars: changed });
         if (this.undoStack.length > 200) this.undoStack.shift();
         this.logAction(label, after, merge);
       }
       this.redoStack = [];
       return out;
     }
+    // Only what the step itself changed goes back: a variable kept since then stays.
+    turnVars(vars, side) {
+      for (const [n, pair] of Object.entries(vars || {})) if (pair[side] === undefined) this.engine.vars.delete(n); else this.engine.vars.set(n, pair[side]);
+    }
     undo() {
       const step = this.undoStack.pop();
       if (!step) return false;
-      this.redoStack.push({ state: this.snapshot(), label: step.label });
+      this.redoStack.push({ state: this.snapshot(), label: step.label, vars: step.vars });
       this.restore(step.state);
+      this.turnVars(step.vars, 0);
       this.logAction(`ביטול: ${step.label}`, this.snapshot());
       return true;
     }
     redo() {
       const step = this.redoStack.pop();
       if (!step) return false;
-      this.undoStack.push({ state: this.snapshot(), label: step.label });
+      this.undoStack.push({ state: this.snapshot(), label: step.label, vars: step.vars });
       this.restore(step.state);
+      this.turnVars(step.vars, 1);
       this.logAction(`חזרה: ${step.label}`, this.snapshot());
       return true;
     }

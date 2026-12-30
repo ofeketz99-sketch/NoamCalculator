@@ -78,3 +78,35 @@ test('a kept variable fits a letter only when both measure the same thing in the
   assert.ok(!sameQuantity('קבוע השמש [W/m²]', 'שטח'));
   assert.ok(!sameQuantity('שטח', 'ערך התחלתי'));
 });
+
+test('constants answer to names a keyboard can write, and give way to the letters of the person', () => {
+  const engine = new Engine();
+  assert.equal(engine.evaluate('c0'), 299792458);
+  assert.equal(engine.evaluate('2·g0'), 2 * 9.80665);
+  assert.deepEqual(engine.openNames(engine.parse('E=m·c0^2')), ['E', 'm']);
+  engine.run('k=3'); engine.run('B=2');
+  assert.equal(engine.evaluate('kB'), 6);
+  engine.run('c0=5');
+  assert.equal(engine.evaluate('c0'), 5);
+});
+
+test('undo gives back a variable that a step deleted or changed, and leaves the others', () => {
+  const ed = new Editor(new Engine()), vars = ed.engine.vars;
+  ed.track('a', () => { ed.setText('m=7'); ed.equals(); });
+  ed.track('b', () => vars.delete('m'));
+  vars.set('v', 12);
+  ed.undo();
+  assert.equal(vars.get('m'), 7); assert.equal(vars.get('v'), 12);
+  ed.redo();
+  assert.equal(vars.has('m'), false);
+  ed.undo(); ed.undo();
+  assert.equal(vars.has('m'), false); assert.equal(vars.get('v'), 12);
+});
+
+test('digits typed one after another into a cell are one step back', () => {
+  const ed = new Editor(new Engine()), vars = ed.engine.vars;
+  vars.set('m', 5);
+  ed.track('m', () => vars.set('m', 1), 'cell:m'); ed.track('m', () => vars.set('m', 12), 'cell:m');
+  ed.undo();
+  assert.equal(vars.get('m'), 5);
+});

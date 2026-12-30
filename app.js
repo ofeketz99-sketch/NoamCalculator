@@ -15,7 +15,7 @@
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
   const PAPERS = ['white', 'yellow', 'beige'];
-  const ui = { sci: false, notes: false, book: false, tall: false, square: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, tips: true, tipsSeen: {}, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, unknown: null, sto: false, formulaCat: 'math', formulaQuery: '', forms: {}, meanings: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
+  const ui = { sci: false, notes: false, book: false, tall: false, square: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, tips: true, tipsSeen: {}, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, unknown: null, sto: false, formulaCat: 'math', formulaQuery: '', forms: {}, meanings: {}, local: {}, born: new Set(), done: null, flash: null, historyIndex: -1, favs: [], recent: [] };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -184,15 +184,24 @@
         if (template && /^(∫|Σ|Π|ⁿ√|root|d\/dx|d²|lim)/.test(template)) template = null;      // drawn on the display already
       }
     }
-    if (!text && sheet) text = sheetHint();
     let more = '';
+    if (sheet) {
+      if (!text) text = sheetHint();
+      // the constant that a letter with no value usually stands for, one press away
+      if (!worked.error && !sheet.form) more = missing().filter(l => USUAL[l.name]).slice(0, 2).map(l => {
+        const c = constantOf(USUAL[l.name]);
+        return `<button type="button" class="chip" dir="rtl" data-usual="${esc(l.name)}" title="${esc(c.symbol)} = ${esc(constValue(c))}">${mathHTML(l.name)} = ${esc(c.label)}</button>`; }).join('');
+    }
+    const named = /^([^=]+)=/.exec(editor.text)?.[1];       // m=2.5 is kept already
+    const isKept = named && Object.is(engine.vars.get(named), editor.result?.value);
     if (editor.finished && editor.result && !error) {
       const same = M.exact(editor.result.value);
       more = (same && same !== editor.text ? `<span class="same" dir="ltr" title="אותה תוצאה בכתיב מדויק">= ${M.html(same)}</span>` : '')
         + (ui.sto ? '<input class="screen-field sto-in" id="sto-in" maxlength="12" placeholder="שם" title="שם המשתנה, ואז Enter" dir="ltr" autocomplete="off" spellcheck="false">'
-          : '<button type="button" class="chip" id="sto" title="שמירת התוצאה במשתנה, לשימוש בחישובים הבאים">שמירה כמשתנה</button>');
+          : isKept ? '' : '<button type="button" class="chip" id="sto" title="שמירת התוצאה במשתנה, לשימוש בחישובים הבאים">שמירה כמשתנה</button>');
     }
     const was = $('sto-in');
+    if (ui.sto && !was && sheet?.target) more = more.replace('id="sto-in"', `id="sto-in" value="${esc(sheet.target)}"`);     // the letter that was worked out
     if (was && ui.sto && more.includes('sto-in')) { hint.classList.toggle('error', error); return; }
     hint.innerHTML = more + (template ? `<code dir="ltr">${esc(template)}</code>  ` : '') + esc(text);
     hint.classList.toggle('error', error);
@@ -224,10 +233,56 @@
     engine.vars.set(name, value);
     if (label) ui.meanings[name] = { label, value }; else delete ui.meanings[name];
   }
+  /* A calculation typed by hand reads its letters from the variables. A value changed in its
+     cell belongs to this calculation alone (ui.local); the variable stays as it was kept. A
+     letter that had no value anywhere becomes a variable with the first one it is given. */
+  const varText = name => formatNumber(engine.vars.get(name));
+  function giveLetter(name, raw) {
+    if (engine.vars.has(name) && !ui.born.has(name)) {
+      if (raw && formatNumber(parseField(raw)) === varText(name)) delete ui.local[name]; else ui.local[name] = raw;
+      return;
+    }
+    const value = raw ? parseField(raw) : null;
+    delete ui.local[name];
+    ui.born.add(name);
+    editor.track(`משתנה: ${name}`, () => { if (raw) engine.vars.set(name, value); else engine.vars.delete(name); }, 'cell:' + name);
+  }
+  // Another calculation has begun: it reads the variables afresh.
+  function freshLetters() {
+    if (editor.finished) { ui.done = editor.text; return; }
+    const other = ui.done !== null && editor.text !== ui.done && !(ui.done.length > 3 && Math.abs(editor.text.length - ui.done.length) <= 1);
+    if (!editor.text || other) { ui.local = {}; ui.born.clear(); }
+    if (editor.text !== ui.done) ui.done = null;
+  }
+  const lettersScope = () => new Map(sheet.letters.filter(l => l.name !== sheet.target && ui.local[l.name]).map(l => [l.name, parseField(ui.local[l.name])]));
+  // A letter that has no value and is the usual sign of a constant.
+  const USUAL = { c: 'c₀', g: 'g₀', h: 'ℎ', k: 'k_B', R: 'R_u' };
+  const constantOf = symbol => CONSTANT_LIST.find(c => c.symbol === symbol);
+  // A letter of a formula that is a constant by its very meaning.
+  const FIXED = { 'מהירות האור': 'c₀' };
+  const fixedIn = (f, name) => constantOf(FIXED[(labelIn(f, name) || '').replace(/\s*\[.*$/, '')]);
+  // The value in the cell becomes the variable's own.
+  function updateVar(name) {
+    const value = parseField(valueOf(name)), i = sheet.form ? sheet.i : -1;
+    editor.track(`עדכון המשתנה ${name}`, () => keepVar(name, value, i >= 0 ? labelIn(FORMULAS[i], name) : meaningOf(name)));
+    delete ui.local[name];
+    if (i >= 0) placeVar(i, name); else { save(); refreshBook(); render(); }
+    flash(`${name} = ${varText(name)}`);
+  }
+  // { linked, offer, … } for a letter of the calculation on the display
+  function cellLink(name) {
+    if (sheet.form) return linkOf(sheet.i, name);
+    return name in ui.local && engine.vars.has(name) ? { text: varText(name), linked: false, offer: true, meaning: meaningOf(name) } : null;
+  }
   const labelIn = (f, name) => f.type === 'eq' ? f.vars[name] : f.inputs.find(inp => inp.name === name)?.label;
   // { text, linked, offer, meaning } for a letter of formula i that has a variable, else null
   function linkOf(i, name) {
     const f = FORMULAS[i], st = formState(i);
+    const fixed = st.target === name ? null : fixedIn(f, name);
+    if (fixed) {
+      const typed = String(st.values[name] ?? '').trim(), linked = !typed && !st.off?.[name];
+      return { text: fixed.symbol, linked, offer: !linked && typed !== fixed.symbol, meaning: fixed.label, constant: fixed };
+    }
     if (st.target === name || !engine.vars.has(name) || !Number.isFinite(engine.vars.get(name))) return null;
     if (f.type !== 'eq' && f.inputs.find(inp => inp.name === name)?.type) return null;       // an expression or a text
     const own = String(st.values[name] ?? '').trim(), text = formatNumber(engine.vars.get(name)), meaning = meaningOf(name);
@@ -261,12 +316,13 @@
     if (ui.book && ui.formula === i && term.view === 'form') computeFormula(i);
     render();
   }
-  const linkTitle = (name, l) => l.linked ? `הערך מגיע מהמשתנה השמור ${name}${l.meaning ? ` (${l.meaning})` : ''}. הקלדה מחליפה אותו`
+  const linkTitle = (name, l) => l.constant ? `${l.linked ? 'הקבוע' : 'הצבת הקבוע'} ${l.text} = ${constValue(l.constant)} (${l.meaning})${l.linked ? '. הקלדה מחליפה אותו' : ''}` : l.linked ? `הערך מגיע מהמשתנה השמור ${name}${l.meaning ? ` (${l.meaning})` : ''}. הקלדה מחליפה אותו`
     : `הצבת המשתנה השמור: ${name} = ${l.text}${l.meaning ? ` (${l.meaning})` : ''}`;
   // The formula's page in the book, after a variable was changed elsewhere.
   function refreshBook() { if (ui.book && ui.formula !== null && term.view === 'form') computeFormula(ui.formula); }
 
   function readSheet() {
+    freshLetters();
     const form = ui.onLine;
     if (form && editor.text === form.text) {
       const f = FORMULAS[form.i], st = formState(form.i);
@@ -284,16 +340,17 @@
     if (node.type === 'eq' && l.type === 'call' && l.args.every(a => a.type === 'var') && !engine.fns[l.name] && l.name.length < 4) return null;   // f(x)=…
     const names = engine.openNames(node);
     let target = null;
+    const given = n => engine.vars.has(n) || !!ui.local[n];
     if (node.type === 'eq') {
       if (l.type === 'var' && names.length === 1 && names[0] === l.name) return null;       // A=5
       target = names.includes(ui.unknown) ? ui.unknown
-        : names.filter(n => !engine.vars.has(n)).length === 1 ? names.find(n => !engine.vars.has(n))
+        : names.filter(n => !given(n)).length === 1 ? names.find(n => !given(n))
         : l.type === 'var' && names.includes(l.name) && !engine.openNames(node.right).includes(l.name) ? l.name
-        : names.find(n => !engine.vars.has(n)) || (names.length ? engine.equationVariable(node) : null);
+        : names.find(n => !given(n)) || (names.length ? engine.equationVariable(node) : null);
     }
     return names.length ? { form: false, text: editor.text, letters: names.map(name => ({ name, label: '' })), target, node } : null;
   }
-  const valueOf = name => sheet.form ? valueIn(sheet.i, name) : engine.vars.has(name) ? formatNumber(engine.vars.get(name)) : '';
+  const valueOf = name => sheet.form ? valueIn(sheet.i, name) : name in ui.local ? ui.local[name] : engine.vars.has(name) ? formatNumber(engine.vars.get(name)) : '';
   const missing = () => sheet.letters.filter(l => l.name !== sheet.target && !l.optional && !valueOf(l.name));
   /* { value } when every letter has one, { error } when they cannot be worked out, else {} */
   function workOut() {
@@ -301,7 +358,7 @@
     try {
       if (!sheet.form) {
         if (!sheet.node) return {};
-        return { value: sheet.target ? engine.solveFor(sheet.node, sheet.target).value : engine.evaluate(sheet.node) };
+        return { value: sheet.target ? engine.solveFor(sheet.node, sheet.target, lettersScope()).value : engine.evaluate(sheet.node, lettersScope()) };
       }
       const f = FORMULAS[sheet.i], { text } = calcLine(f, { values: valuesOf(sheet.i), target: sheet.target, line: sheet.line });
       const right = sheet.target && !text.startsWith('solve(') ? text.slice(text.indexOf('=') + 1) : text;
@@ -348,8 +405,7 @@
         if (twin && !twin.readOnly && twin !== document.activeElement) twin.value = raw;
         computeFormula(sheet.i);
       }
-    } else if (!raw) engine.vars.delete(name);
-    else engine.vars.set(name, parseField(raw));
+    } else giveLetter(name, raw);
     if (!sheet.form) refreshBook();
     editor.finished = false; editor.error = ''; editor.message = '';
   }
@@ -364,7 +420,7 @@
           const on = l.name === sheet.target;
           return `<div class="cellv${on ? ' target' : ''}${l.wide ? ' wide' : ''}">
             <span class="cv-name" data-scrub="${esc(l.name)}" title="${esc(l.label || l.name)}${on ? '' : '. גרירה לצדדים משנה את הערך'}"><b dir="ltr">${l.wide && l.name.length > 1 ? '' : mathHTML(l.name)}</b><span class="cv-label">${esc(l.label)}</span></span>
-            <span class="cv-val"><input class="screen-field" data-cell="${esc(l.name)}" dir="ltr" spellcheck="false" autocomplete="off" aria-label="${esc(l.label || l.name)}" placeholder="${on ? '?' : esc(l.placeholder || (l.optional ? 'אופציונלי' : ''))}"${on ? ' readonly tabindex="-1"' : ''}><span class="cv-show" dir="ltr" aria-hidden="true"></span><button type="button" class="cv-var" tabindex="-1" data-var-of="${esc(l.name)}" hidden>VAR</button></span>
+            <span class="cv-val"><input class="screen-field" data-cell="${esc(l.name)}" dir="ltr" spellcheck="false" autocomplete="off" aria-label="${esc(l.label || l.name)}" placeholder="${on ? '?' : esc(l.placeholder || (l.optional ? 'אופציונלי' : ''))}"${on ? ' readonly tabindex="-1"' : ''}><span class="cv-show" dir="ltr" aria-hidden="true"></span><button type="button" class="cv-var" tabindex="-1" data-var-of="${esc(l.name)}" hidden></button><button type="button" class="cv-var cv-keep" tabindex="-1" data-keep-of="${esc(l.name)}" title="עדכון המשתנה השמור ${esc(l.name)} לערך הזה" hidden>עדכון</button></span>
             ${sheet.target ? `<button type="button" class="cv-pick" tabindex="-1" data-pick="${esc(l.name)}" aria-pressed="${on}" title="${on ? 'זה הערך שמחושב' : 'לחשב את ' + esc(l.label || l.name)}">?</button>` : ''}
           </div>`; }).join('')}</div>`;
       sheetEl.hidden = !sheet;
@@ -379,20 +435,28 @@
       el.classList.remove('bad');
       el.nextElementSibling.innerHTML = !v ? '' : /^[\d.,\s−-]+$/.test(v) || l.name === 'formula' ? esc(v) : M.html(M.stack(fillLine(v, {})));
       el.closest('.cellv').classList.toggle('open', !v && !l.optional);
-      const link = sheet.form && !on ? linkOf(sheet.i, l.name) : null, tag = el.parentElement.querySelector('.cv-var');
+      const link = on ? null : cellLink(l.name), tag = el.parentElement.querySelector('.cv-var');
       tag.hidden = !(link?.linked || link?.offer);
       tag.classList.toggle('linked', !!link?.linked);
+      tag.textContent = link?.constant ? 'קבוע' : 'VAR';
       if (!tag.hidden) tag.title = linkTitle(l.name, link);
+      tag.nextElementSibling.hidden = !(link?.offer && v && !link.constant);
       // room for the mark: the number is shown shorter, and is whole in the field and in the calculation
-      if (link?.linked && v.length > 10) el.nextElementSibling.innerHTML = M.html(M.stack(formatNumber(Number(engine.vars.get(l.name).toPrecision(8)))));
+      if (link?.linked && !link.constant && v.length > 10) el.nextElementSibling.innerHTML = M.html(M.stack(formatNumber(Number(engine.vars.get(l.name).toPrecision(8)))));
     }
   }
   sheetEl.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
   sheetEl.addEventListener('click', e => {
     e.stopPropagation();
     if (e.target.closest('.sh-name')) { if (!ui.book) setBook(true); openFormula(sheet.i); return; }
+    const update = e.target.closest('.cv-keep')?.dataset.keepOf;
+    if (update) { try { activeField()?.blur(); updateVar(update); } catch (err) { flash(err.message); } return; }
     const kept = e.target.closest('.cv-var:not(.linked)')?.dataset.varOf;
-    if (kept) { activeField()?.blur(); placeVar(sheet.i, kept); return; }
+    if (kept) {
+      activeField()?.blur();
+      if (sheet.form) placeVar(sheet.i, kept); else { delete ui.local[kept]; editor.finished = false; editor.message = ''; render(); }
+      return;
+    }
     const pick = e.target.closest('[data-pick]')?.dataset.pick;
     if (pick) { pickUnknown(pick); return; }
     const name = e.target.closest('.cellv')?.querySelector('[data-cell]')?.dataset.cell;
@@ -408,7 +472,7 @@
       if (was !== undefined) st.values[old] = formatNumber(was);
       st.target = name;
       if (ui.book && ui.formula === sheet.i) renderFormulaForm(sheet.i);
-    } else { if (was !== undefined) engine.vars.set(old, was); ui.unknown = name; }
+    } else { if (was !== undefined) giveLetter(old, formatNumber(was)); ui.unknown = name; }
     editor.finished = false; editor.message = '';
     save(); render();
     focusCell(missing()[0]?.name);
@@ -452,7 +516,9 @@
   hint.addEventListener('mousedown', e => { if (e.target.id !== 'sto-in') e.preventDefault(); });
   hint.addEventListener('click', e => {
     e.stopPropagation();
-    if (e.target.id === 'sto') { ui.sto = true; renderHint(); $('sto-in')?.focus(); }
+    const usual = e.target.closest('[data-usual]')?.dataset.usual;
+    if (usual) { activeField()?.blur(); ui.local[usual] = USUAL[usual]; render(); focusExpr(); return; }
+    if (e.target.id === 'sto') { ui.sto = true; renderHint(); $('sto-in')?.focus(); $('sto-in')?.select(); }
   });
   function storeResult(field) {
     const name = field.value.trim().replace(/\s/g, '');
@@ -463,7 +529,7 @@
       // what it measures, when it is the result of a formula
       const last = editor.history.find(h => h.result !== undefined), form = last?.form && Object.is(last.value, editor.result.value) ? last.form : null;
       const f = form && FORMULAS.find(f => f.name === form.name);
-      keepVar(name, editor.result.value, !f ? '' : f.type === 'eq' ? f.vars[form.target] : f.lines[form.line]?.label);
+      editor.track(`שמירה: ${name}`, () => keepVar(name, editor.result.value, !f ? '' : f.type === 'eq' ? f.vars[form.target] : f.lines[form.line]?.label));
       ui.sto = false; field.blur(); refreshBook();
       save(); render(); if (ui.book && term.view === 'vars') renderVars();
       flash(`${name} = ${formatNumber(editor.result.value)}`); focusExpr();
@@ -635,8 +701,9 @@
     }
     return [CMD_LABEL[cmd] || cmd, cmd === 'back' ? 'back' : null];
   }
-  function undo() { if (!editor.undo()) flash('אין מה לבטל'); }
-  function redo() { if (!editor.redo()) flash('אין מה להחזיר'); }
+  const afterVars = () => { ui.flash = null; save(); refreshBook(); if (ui.book && term.view === 'vars') renderVars(); };
+  function undo() { if (!editor.undo()) flash('אין מה לבטל'); else afterVars(); }
+  function redo() { if (!editor.redo()) flash('אין מה להחזיר'); else afterVars(); }
 
   /* ---------- keypad ---------- */
   function insideCall(text) { return openFunctionBefore(text) !== null; }
@@ -656,7 +723,8 @@
       if (form) entry.form = { name: title, line, target, values: valuesOf(i) };
       activeField()?.blur();
       editor.finishWith(worked.value, entry);
-      if (!form && target) engine.vars.set(target, worked.value);
+      // E=… keeps E; a letter solved for keeps its variable, if it had one
+      if (!form && target && (sheet.node.left.name === target || !engine.vars.has(target))) { engine.vars.set(target, worked.value); editor.message = `${target} נשמר`; }
       ui.historyIndex = -1;
       if (ui.panel === 'history') renderPanel();
       if (ui.book && term.view === 'vars') renderVars();
@@ -815,6 +883,7 @@
   function recall(h) {
     const i = h.form ? FORMULAS.findIndex(f => f.name === h.form.name) : -1;
     editor.clearAll(); ui.onLine = null;
+    ui.local = {}; ui.born.clear(); ui.done = null;
     if (i >= 0) {
       ui.forms[i] = { target: h.form.target, values: { ...h.form.values },
         off: Object.fromEntries(lettersOf(FORMULAS[i]).map(n => [n, true])) };     // exactly the values it had
@@ -822,7 +891,7 @@
       ui.onLine = { i, line: h.form.line, text };
       editor.setText(text);
     } else if (h.letters) {
-      for (const [name, v] of h.given || []) try { engine.vars.set(name, parseField(v)); } catch { /* keep what there is */ }
+      for (const [name, v] of h.given || []) try { ui.born.delete(name); giveLetter(name, v); } catch { /* keep what there is */ }
       ui.unknown = h.name || null;
       editor.setText(h.letters);
     } else editor.setText(M.balance(h.expr ?? h.src));
@@ -840,7 +909,15 @@
     if (ui.book && formulaBook.contains(t)) { termBack(); return true; }
     if (t.id === 'sto-in') { ui.sto = false; t.blur(); render(); focusExpr(); return true; }
     if (sheetEl.contains(t)) {
-      if (t.value) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); } else { t.blur(); focusExpr(); }
+      // Esc takes back what was typed, never the variable that is kept
+      const name = t.dataset.cell;
+      if (sheet && !sheet.form && engine.vars.has(name) && !ui.born.has(name)) {
+        const typed = name in ui.local;
+        delete ui.local[name];
+        if (typed) { t.value = varText(name); t.select(); render(); return true; }
+      }
+      const same = sheet && (sheet.form ? linkOf(sheet.i, name)?.linked : engine.vars.has(name) && !ui.born.has(name));
+      if (t.value && !same) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); } else { t.blur(); focusExpr(); }
       return true;
     }
     if (ui.panel && panel.contains(t)) { closePanel(); return true; }
@@ -915,6 +992,13 @@
     const value = normalize(raw);
     if (value !== raw) { exprInput.value = value; exprInput.setSelectionRange(caret, caret); }
     editor.track('הקלדה', () => {
+      // Text put in after a result begins a new calculation, or goes on from the result, as typing does.
+      if (editor.finished && raw.length > editor.text.length && raw.startsWith(editor.text) && caret === raw.length) {
+        const added = normalize(raw.slice(editor.text.length)), on = /^[+−×÷^]/.test(added) && editor.result ? editor.result.text : '';
+        editor.clearAll();
+        editor.setText(M.stack(M.balance(on + added)));
+        return;
+      }
       editor.setText(M.balance(value), exprInput.selectionStart, exprInput.selectionEnd);
       editor.setCaret(editor.snapCaret(editor.selEnd));
       // what is pasted flat is drawn like the rest: its divisions become fractions, its brackets go where they say nothing
@@ -2417,7 +2501,7 @@
       b.classList.toggle('linked', !!l?.linked);
       if (b.hidden) continue;
       b.title = linkTitle(name, l);
-      b.innerHTML = l.linked ? `מהמשתנה השמור <span dir="ltr">${mathHTML(name)}</span>`
+      b.innerHTML = l.constant ? `${l.linked ? 'הקבוע' : '[ הצבת הקבוע'} <span dir="ltr">${mathHTML(l.text)} = ${esc(constValue(l.constant))}</span>${l.linked ? '' : ' ]'}` : l.linked ? `מהמשתנה השמור <span dir="ltr">${mathHTML(name)}</span>`
         : `[ הצבת המשתנה השמור <span dir="ltr">${mathHTML(name)} = ${esc(fmt(engine.vars.get(name)))}</span> ]${l.meaning && !sameQuantity(l.meaning, labelIn(FORMULAS[i], name) || '') ? ` ${esc(l.meaning)}` : ''}`;
     }
   }
@@ -2548,12 +2632,12 @@
     switch (act) {
       case 'use': editor.track(`הוספה: ${b.dataset.name}`, () => editor.insert(b.dataset.name, 'value')); render(); flash(`נוסף: ${b.dataset.name}`); break;
       case 'store': engine.vars.set(b.dataset.name, engine.ans); save(); renderVars(); flash(`${b.dataset.name} = ${fmt(engine.ans)}`); break;
-      case 'del': engine.vars.delete(b.dataset.name); save(); renderVars(); break;
+      case 'del': editor.track(`מחיקת ${b.dataset.name}`, () => engine.vars.delete(b.dataset.name)); save(); renderVars(); render(); flash(`${b.dataset.name} נמחק. Ctrl+Z מחזיר`); break;
       case 'delf': engine.funcs.delete(b.dataset.name); save(); renderVars(); break;
       case 'add': addVariable(); break;
       case 'f-put': putFormula(ui.formula, Number(b.dataset.k)); break;
       case 'r-use': useResult(Number(b.dataset.k)); break;
-      case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; keepVar(r.name, r.value, r.label); save(); render(); flash(`${r.name} = ${fmt(r.value)}`); break; }
+      case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; editor.track(`שמירה: ${r.name}`, () => keepVar(r.name, r.value, r.label)); save(); render(); flash(`${r.name} = ${fmt(r.value)}`); break; }
       case 'r-note': formulaNote(Number(b.dataset.k)); break;
       case 'h-note': { const h = editor.history[Number(b.dataset.k)]; noteFromPanel(noteOf(h)); break; }
       case 'h-clear': editor.history = []; save(); renderHistory(); render(); break;
