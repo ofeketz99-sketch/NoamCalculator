@@ -1,10 +1,10 @@
 /* Noam calculation core: expression parser, evaluator, numeric calculus and the keypad editor.
    No DOM access, so the same file runs in the app and in the Node tests. */
 (function (root, factory) {
-  const api = factory();
+  const api = factory(root.NoamMath || (typeof require === 'function' ? require('./mathtext.js') : null));
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Noam = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (M) {
   'use strict';
 
   class CalcError extends Error {}
@@ -461,6 +461,7 @@
       }
       if ((m = /^"([^"]*)"?/.exec(rest))) { tokens.push({ t: 'str', v: m[1] }); i += m[0].length; continue; }
       if (rest.startsWith('⁻¹')) { tokens.push({ t: 'post', v: '⁻¹' }); i += 2; continue; }
+      if (rest.startsWith('ⁿ√')) { tokens.push({ t: 'id', v: 'ⁿ√' }); i += 2; continue; }
       if (ch === '∫' || ch === '∞') { tokens.push({ t: 'id', v: ch }); i++; continue; }
       if ((m = ID_BODY.exec(rest))) {
         let name = m[0];
@@ -606,6 +607,13 @@
     const inRange = (fn, a, b) => x => { if (x < a || x > b) fail(MSG.domain); return fn(x); };
     const positive = fn => x => { if (x <= 0) fail(MSG.domain); return fn(x); };
     const list = fn => (...xs) => fn(xs);
+    const root = (x, n) => {
+      if (n === 0) fail(MSG.domain);
+      if (x < 0) { if (Number.isInteger(n) && n % 2) return -Math.pow(-x, 1 / n); fail(MSG.domain); }
+      // the whole root when there is one: ⁴√81 is 3, not 3.0000000000000004
+      const r = Math.pow(x, 1 / n), near = Math.round(r);
+      return Number.isInteger(n) && n > 0 && Math.pow(near, n) === x ? near : r;
+    };
     return {
       sin: [sin, 1], cos: [cos, 1], tan: [tan, 1],
       asin: [inRange(x => fromRad(Math.asin(x)), -1, 1), 1], acos: [inRange(x => fromRad(Math.acos(x)), -1, 1), 1],
@@ -621,11 +629,7 @@
       exp: [Math.exp, 1],
       sqrt: [x => { if (x < 0) fail(MSG.domain); return Math.sqrt(x); }, 1],
       cbrt: [Math.cbrt, 1],
-      root: [(x, n) => {
-        if (n === 0) fail(MSG.domain);
-        if (x < 0) { if (Number.isInteger(n) && n % 2) return -Math.pow(-x, 1 / n); fail(MSG.domain); }
-        return Math.pow(x, 1 / n);
-      }, 2],
+      root: [root, 2], 'ⁿ√': [(n, x) => root(x, n), 2],
       abs: [Math.abs, 1], sign: [Math.sign, 1], floor: [Math.floor, 1], ceil: [Math.ceil, 1],
       round: [(x, n = 0) => { const f = 10 ** n; return Math.round(x * f) / f; }, 1, 2],
       int: [Math.trunc, 1], frac: [x => x - Math.trunc(x), 1],
@@ -790,6 +794,43 @@
       if (node.args) node.args.forEach(a => this.freeNames(a, out));
       return out;
     }
+    /* The letters a calculation still needs a value for, in the order they stand: not the
+       constants, not the letter an integral, a sum or a solve( runs over. */
+    openNames(node) {
+      const out = [], add = n => { if (!out.includes(n)) out.push(n); };
+      const walk = (n, bound) => {
+        if (!n || typeof n !== 'object') return;
+        if (n.type === 'var') {
+          if (bound.includes(n.name) || n.name === 'Ans' || (n.name in CONSTANTS && !this.vars.has(n.name))) return;
+          if (n.name.length > 1 && !this.vars.has(n.name)) {
+            if (this.splitName(n.name)) { [...new Set(n.name)].filter(c => this.vars.has(c) && !bound.includes(c)).forEach(add); return; }
+            if (n.name.includes('π')) { n.name.split('π').filter(Boolean).forEach(add); return; }
+          }
+          add(n.name);
+          return;
+        }
+        let inner = bound;
+        if (n.type === 'call') {
+          if (n.name === 'molar') return;
+          if (LAZY.has(n.name)) {
+            const explicit = n.args[1] && n.args[1].type === 'var' && n.args.length === { '∫': 4, integral: 4, 'Σ': 4, 'Π': 4, lim: 3, diff: 3 }[n.name];
+            const by = n.bound || (explicit ? n.args[1].name
+              : n.name === 'solve' ? (n.args[1]?.type === 'var' ? n.args[1].name : this.equationVariable(n.args[0]))
+                : this.boundVariable(n.args[0], null, 'ΣΠ'.includes(n.name) ? 'n' : undefined));
+            if (n.bound && n.args.length < 2) add(by);          // d/dx(f) is taken where x is now
+            inner = [...bound, by];
+            walk(n.args[0], inner);
+            n.args.slice(1).forEach(a => walk(a, a.type === 'var' && a.name === by ? inner : bound));
+            return;
+          }
+          if (!this.isFunctionName(n.name) && !bound.includes(n.name) && !(n.name in CONSTANTS)) add(n.name);   // x(2+1)
+        }
+        for (const key of ['left', 'right', 'arg', 'pct']) walk(n[key], inner);
+        (n.args || []).forEach(a => walk(a, inner));
+      };
+      walk(node, []);
+      return out;
+    }
     boundVariable(node, scope, prefer) {
       const names = this.freeNames(node);
       if (prefer && names.has(prefer)) return prefer;
@@ -946,6 +987,7 @@
   }
 
   /* ---------- keypad editor ---------- */
+  const LETTERS = 'A-Za-zα-ωΑ-Ωℎℏ_';
   const OPERATOR_CHARS = '+−×÷^';
 
   /* ---------- stacked fractions ----------
@@ -1001,10 +1043,6 @@
     }
     return out;
   }
-  /* caret positions on hidden brackets, with no place on screen */
-  const deadCaret = (text, pos) => fractions(text).some(f => pos === f.op || pos === f.r0) ||
-    powers(text).some(p => p.paren && pos === p.k + 1);
-  const structured = text => text.includes('⁄') || text.includes('^') ? fractions(text).length + powers(text).length > 0 : false;
   /* moving the caret alone is not a step to undo */
   const sameState = (a, b) => a.text === b.text &&
     a.finished === b.finished && a.result === b.result && a.memory === b.memory && a.error === b.error;
@@ -1017,12 +1055,13 @@
       this.decimals = 'F';
       this.notation = 'NORM';   // NORM or SCI
       this.undoStack = []; this.redoStack = []; this.actions = [];
+      this.live = undefined;     // the value of a line with letters, as the display works it out
       this.clearAll();
     }
     /* ---- undo, redo and the log of actions ---- */
     snapshot() {
       return { text: this.text, selStart: this.selStart, selEnd: this.selEnd, finished: this.finished, result: this.result,
-        seed: this.seed, error: this.error, message: this.message, shown: this.shown, memory: this.memory, ans: this.engine.ans };
+        seed: this.seed, soft: this.soft, past: this.past, error: this.error, message: this.message, shown: this.shown, memory: this.memory, ans: this.engine.ans };
     }
     restore(s) {
       const { ans, ...rest } = s;
@@ -1076,8 +1115,9 @@
       return true;
     }
     /* ---- fractions ---- */
+    /* What stands before the caret goes over the bar: 2πr| becomes 2πr over an empty place. */
     fraction() {
-      this.error = ''; this.message = '';
+      this.error = ''; this.message = ''; this.soft = false;
       if (this.finished) {
         this.finished = false; this.seed = null;
         const t = this.result ? this.result.text : '';
@@ -1085,24 +1125,20 @@
         this.selStart = this.selEnd = t ? this.text.length - 1 : 1;
         return;
       }
-      const a = Math.min(this.selStart, this.selEnd), b = Math.max(this.selStart, this.selEnd);
-      const before = this.text.slice(0, a), after = this.text.slice(b);
-      if (a !== b) {
-        const sel = this.text.slice(a, b);
-        this.text = before + `(${sel})⁄()` + after;
-        this.selStart = this.selEnd = a + sel.length + 4;
-        return;
-      }
-      const num = /(?:^|[+−×÷(,=])((?:\d+(?:\.\d*)?|\.\d+)(?:ᴇ−?\d+)?)$/.exec(before);
-      if (num) {
-        const n = num[1], start = a - n.length;
-        this.text = before.slice(0, start) + `(${n})⁄()` + after;
-        this.selStart = this.selEnd = start + n.length + 4;
-        return;
-      }
-      const pre = /[\d.)A-Za-zπ²³!%]$/.test(before) ? '×' : '';
-      this.text = before + pre + '()⁄()' + after;
-      this.selStart = this.selEnd = a + pre.length + 1;
+      let [a, b] = M.wholeRange(this.text, this.selStart, this.selEnd);
+      if (a === b) a = M.operandStart(this.text, b);
+      const before = this.text.slice(0, a), over = M.unwrap(this.text.slice(a, b));
+      const inPower = before.endsWith('^') ? ['(', ')'] : ['', ''];
+      this.text = before + inPower[0] + `(${over})⁄()` + inPower[1] + this.text.slice(b);
+      this.selStart = this.selEnd = a + inPower[0].length + (over ? over.length + 4 : 1);
+    }
+    /* The / of the keyboard: a fraction whose denominator ends at the next + − × ÷, so that
+       6/3+1 is worth what it always was. ) → or a space leave it as well. */
+    slash() {
+      const at = M.around(this.text, this.selEnd).pop();
+      if (this.soft && at.item?.k === "frac" && at.index === 1 && at.slot.to === this.selEnd && at.slot.from < at.slot.to) this.selStart = this.selEnd = at.item.e;
+      this.fraction();
+      this.soft = this.text.slice(0, this.selEnd).endsWith('⁄(');
     }
     /* the innermost fraction around the caret, and which part of it the caret is in */
     fractionAt(pos = this.selEnd) {
@@ -1126,37 +1162,88 @@
     }
     /* a caret placed by a click or by the system on a hidden bracket moves to the nearest visible place */
     snapCaret(pos, dir = 1) {
-      let p = pos;
-      while (deadCaret(this.text, p)) p += dir;
-      return Math.max(0, Math.min(this.text.length, p));
+      const stops = M.stops(this.text), p = Math.max(0, Math.min(this.text.length, pos));
+      if (stops.includes(p)) return p;
+      return (dir > 0 ? stops.find(s => s > p) : stops.filter(s => s < p).pop()) ?? this.text.length;
     }
     clearAll() {
       this.text = ''; this.selStart = 0; this.selEnd = 0;
-      this.finished = false; this.result = null; this.seed = null;
+      this.finished = false; this.result = null; this.seed = null; this.soft = false; this.past = false;
       this.error = ''; this.message = ''; this.shown = 0;
     }
     get caret() { return this.selEnd; }
     setText(text, selStart = text.length, selEnd = selStart) {
       if (text !== this.text) { this.finished = false; this.error = ''; this.message = ''; }
-      this.text = text; this.selStart = selStart; this.selEnd = selEnd;
+      this.text = text; this.selStart = selStart; this.selEnd = selEnd; this.soft = false; this.past = false;
     }
-    setCaret(start, end = start) { this.selStart = start; this.selEnd = end; }
-    replaceSelection(str) {
-      const a = Math.min(this.selStart, this.selEnd), b = Math.max(this.selStart, this.selEnd);
+    setCaret(start, end = start) {
+      if (end !== this.selEnd) { this.soft = false; this.past = false; }
+      this.selStart = start; this.selEnd = end;
+    }
+    replaceSelection(str, caret = str.length) {
+      const [a, b] = M.wholeRange(this.text, this.selStart, this.selEnd);
       this.text = this.text.slice(0, a) + str + this.text.slice(b);
-      this.selStart = this.selEnd = a + str.length;
+      this.selStart = this.selEnd = a + caret;
+      this.past = false;
     }
     startFrom(str) { this.text = ''; this.selStart = this.selEnd = 0; this.replaceSelection(str); }
-    /* kind: digit | op | post | func | value */
+    /* The end of 10⁻⁸ is one place in the text and two on the display: raised, and back on the
+       line after it. past says it is the second. */
+    leaveRaised() {
+      const at = M.around(this.text, this.selEnd).pop();
+      if (this.finished || this.past || !['pow', 'exp'].includes(at.item?.k) || at.item.e !== this.selEnd || at.slot.from === at.slot.to) return false;
+      this.past = true;
+      return true;
+    }
+    /* The place the caret goes to when the one it is in is done: the next empty part of the
+       same root, integral or fraction, or right after it. false when it is in none. */
+    stepOut() {
+      if (this.leaveRaised()) return true;
+      const path = M.around(this.text, this.selEnd);
+      if (this.past) path.pop();
+      const at = path.pop();
+      this.soft = false; this.past = false;
+      if (!at.item) return false;
+      const next = at.item.slots[at.index + 1];
+      this.finished = false;
+      const to = next ? next.from : at.item.e;
+      if (to === this.selEnd) return false;
+      this.selStart = this.selEnd = to;
+      return true;
+    }
+    /* kind: digit | op | post | value | type (a letter typed on the keyboard) */
     insert(str, kind = 'value') {
       this.error = ''; this.message = '';
       if (this.finished) {
-        this.finished = false;
+        this.finished = false; this.soft = false;
         if ((kind === 'op' || kind === 'post') && this.result) {
           this.seed = { text: this.result.text, value: this.result.value };
           this.startFrom(this.result.text + str);
-        } else this.startFrom(str === '.' ? '0.' : str);
-        return;
+          return;
+        }
+        this.text = ''; this.selStart = this.selEnd = 0; this.seed = null;
+      }
+      const bare = this.selStart === this.selEnd;
+      if (this.past && bare && !['op', 'post'].includes(kind) && !'),'.includes(str)) str = '×' + str;     // on the line after 2³, a 5 is a factor
+      // A comma or a closing bracket that is already there is stepped over, not doubled.
+      if (bare && (str === ')' || str === ',')) {
+        const path = M.around(this.text, this.selEnd);
+        const at = [...path].reverse().find(p => p.item && this.text[p.slot.to] === str && (str === ')' || p.slot.to === this.selEnd));
+        if (at) { this.selStart = this.selEnd = str === ')' ? at.item.e : at.slot.to + 1; if (at.item.k === "frac") this.soft = false; return; }
+        if (str === ')') {                         // nothing is open: it brackets what there is
+          if (this.selEnd) { const t = this.text.slice(0, this.selEnd); this.text = `(${t})` + this.text.slice(this.selEnd); this.selStart = this.selEnd = t.length + 2; }
+          return;
+        }
+      }
+      if (bare && (kind === 'op' || kind === 'post')) {
+        const at = M.around(this.text, this.selEnd).pop();
+        if (this.soft && kind === 'op' && str !== '^' && at.item?.k === 'frac' && at.index === 1 && at.slot.to === this.selEnd && at.slot.from < at.slot.to) {
+          this.selStart = this.selEnd = at.item.e; this.soft = false;
+        } else if (kind === 'post' || str === '^') {
+          // raised to a power, a fraction is raised whole
+          const frac = at.slot.items.find(it => it.k === 'frac' && it.e === this.selEnd);
+          if (frac) { this.text = this.text.slice(0, frac.s) + `(${this.text.slice(frac.s, frac.e)})` + this.text.slice(frac.e); this.selStart = this.selEnd = frac.e + 2; }
+        }
       }
       const before = this.text.slice(0, Math.min(this.selStart, this.selEnd));
       const prev = before.slice(-1);
@@ -1173,6 +1260,8 @@
       if (kind === 'value' && /^[−-]?[\d.]/.test(str) && /[\d.)A-Za-zπℯ²³!%⁻¹]$/.test(before) && !/ᴇ[−-]?$/.test(before)) {
         str = '×' + (/^[−-]/.test(str) ? `(${str})` : str);
       }
+      // A letter from a key or the book is a letter of its own: x then y is x×y, not a name xy.
+      if (kind === 'value' && new RegExp(`^[${LETTERS}]`).test(str) && new RegExp(`[${LETTERS}₀-₉]$`).test(before) && !/["/]$/.test(before)) str = '×' + str;
       if (kind === 'op') {
         if (!before && this.selStart === this.selEnd && str !== '−') {
           if (this.result) { this.seed = { text: this.result.text, value: this.result.value }; this.startFrom(this.result.text + str); return; }
@@ -1183,10 +1272,23 @@
           this.selStart = before.length - 1;
         }
       }
+      if (/["(]$/.test(str) && (str.endsWith('(') || str.endsWith('("'))) { this.open(str); return; }
       this.replaceSelection(str);
+    }
+    /* An opening comes with its close, and with a place for each of its parts; what was
+       selected goes inside. */
+    open(str) {
+      const [a, b] = M.wholeRange(this.text, this.selStart, this.selEnd), held = this.text.slice(a, b);
+      const head = this.text.slice(0, a) + str;
+      const commas = /(?:∫|Σ|Π)\($/.test(head) ? ',,' : /(?:ⁿ√|(?:^|[^A-Za-z])(?:nCr|nPr|root|lim)|d²?\/d[A-Za-z]²?)\($/.test(head) ? ',' : '';
+      const first = held && str === 'ⁿ√(' ? commas + held : held + commas;
+      this.text = head + first + (str.endsWith('"') ? '")' : ')') + this.text.slice(b);
+      const inside = head.length;
+      this.selStart = this.selEnd = !held || str === 'ⁿ√(' ? inside : commas ? inside + held.length + 1 : inside + held.length + 1;
     }
     backspace() {
       this.error = ''; this.message = '';
+      if (this.past) { this.past = false; return; }
       if (this.finished) {
         this.finished = false;
         if (this.result) this.startFrom(this.result.text);
@@ -1194,12 +1296,21 @@
       }
       if (this.selStart !== this.selEnd) { this.replaceSelection(''); return; }
       if (this.fractionBackspace()) return;
-      const before = this.text.slice(0, this.selEnd);
-      const token = /(?:(?:sin|cos|tan)h?⁻¹\(|d²?\/d[A-Za-z]²?\(|[A-Za-z_₀-₉]{2,}\(|[A-Za-z]\(|⁻¹|Ans|[√∛∫Σ]\()$/.exec(before);
-      const len = token ? token[0].length : [...before].slice(-1).join('').length;
-      if (!len) return;
-      this.text = before.slice(0, -len) + this.text.slice(this.selEnd);
-      this.selStart = this.selEnd = before.length - len;
+      const pos = this.selEnd, t = this.text;
+      if (!pos) return;
+      const { slot, item, index } = M.around(t, pos).pop();
+      const cut = (from, to, keep = '') => { this.text = t.slice(0, from) + keep + t.slice(to); this.selStart = this.selEnd = from; };
+      if (item && pos === slot.from) {              // at the start of a part of something
+        if (index > 0) { this.selStart = this.selEnd = item.slots[index - 1].to; return; }
+        if (item.slots.every(s => s.from === s.to)) { cut(item.s, item.e); return; }
+        if (item.slots.length > 1) { this.selStart = item.s; this.selEnd = item.e; return; }   // shown selected; again, and it goes
+        cut(item.s, item.e, t.slice(slot.from, slot.to));
+        return;
+      }
+      const last = slot.items.find(it => it.e === pos);
+      if (last?.slots && last.slots[last.slots.length - 1].to < pos) { this.selStart = this.selEnd = last.slots[last.slots.length - 1].to; return; }
+      if (last?.k === 'raised' || last?.name === 'Ans') { cut(last.s, last.e); return; }
+      cut(pos - 1, pos);
     }
     /* Backspace never breaks a fraction's brackets: at the start of the denominator it goes
        up to the numerator, right after a fraction it goes into the denominator, and at the
@@ -1232,11 +1343,11 @@
     }
     clearEntry() {
       if (this.finished || !this.text || this.error) { this.clearAll(); return; }
-      const before = this.text.slice(0, this.selEnd);
+      const before = this.text.slice(0, this.selEnd), after = this.text.slice(this.selEnd);
       const tail = NUMBER_TAIL.exec(before);
-      if (tail && this.selEnd === this.text.length && tail[0].length < this.text.length) {
-        this.text = before.slice(0, -tail[0].length);
-        this.selStart = this.selEnd = this.text.length;
+      if (tail && /^\)*$/.test(after) && tail[0].length < this.text.length) {
+        this.text = before.slice(0, -tail[0].length) + after;
+        this.selStart = this.selEnd = this.selEnd - tail[0].length;
       } else this.clearAll();
       this.message = '';
     }
@@ -1265,14 +1376,24 @@
       }
     }
     moveCaret(delta) {
-      const pos = this.snapCaret(Math.max(0, Math.min(this.text.length, this.selEnd + delta)), Math.sign(delta) || 1);
-      this.finished = false;
-      this.selStart = this.selEnd = pos;
+      if (delta > 0 && this.leaveRaised()) return;
+      const stops = M.stops(this.text), pos = this.selEnd;
+      if (delta < 0 && this.past) { this.past = false; return; }
+      this.past = false;
+      this.finished = false; this.soft = false;
+      this.selStart = this.selEnd = (delta < 0 ? stops.filter(s => s < pos).pop() : stops.find(s => s > pos)) ?? pos;
+    }
+    /* A selection made by dragging or with Shift holds whole fractions, roots and brackets. */
+    select(from, to) {
+      const [a, b] = M.wholeRange(this.text, from, to);
+      this.finished = false; this.soft = false;
+      [this.selStart, this.selEnd] = from <= to ? [a, b] : [b, a];
     }
     source(text = this.text) {
       let src = text;
       if (this.seed && src.startsWith(this.seed.text) && this.seed.value === this.engine.ans) src = 'Ans' + src.slice(this.seed.text.length);
-      src = src.replace(/[+−×÷^,=ᴇ]+$/, '');
+      src = src.replace(/[+−×÷^,=ᴇ]+(?=\)*$)/, '');
+      for (let was = ''; was !== src;) { was = src; src = src.replace(/,\)/g, ')'); }   // parts left empty at the end
       const opens = (src.match(/\(/g) || []).length - (src.match(/\)/g) || []).length;
       return src + ')'.repeat(Math.max(0, opens));
     }
@@ -1309,7 +1430,17 @@
         return null;
       }
     }
+    /* The value of a line whose letters were given values in the cells under it. */
+    finishWith(value, entry) {
+      this.error = '';
+      this.setResult(value);
+      this.message = '';
+      this.seed = null;
+      this.history.unshift({ value, result: this.result.text, ...entry });
+      if (this.history.length > 200) this.history.length = 200;
+    }
     preview() {
+      if (this.live !== undefined) return this.live;
       if (!this.text.trim() || /[∫Σ]|solve|lim|=/.test(this.text)) return null;
       try { return this.engine.evaluate(this.source()); }
       catch { return null; }
@@ -1340,7 +1471,7 @@
   }
 
   return {
-    Engine, Editor, CalcError, CONSTANTS, MSG, fractions, powers, structured,
+    Engine, Editor, CalcError, CONSTANTS, MSG, fractions, powers,
     parse, formatNumber, molarMass, parseChemical, ATOMIC_MASS,
     stats: { mean, median, quantile, variance, modes, regression, sorted },
     dist: { normcdf, normpdf, invnorm, binompdf, binomcdf, poissonpdf, poissoncdf, combinations, permutations },

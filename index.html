@@ -39,7 +39,7 @@
             <button class="key k-sci" data-ins="²" data-kind="post" title="בריבוע">x<sup>2</sup></button>
             <button class="key k-sci" data-ins="^" data-kind="op" title="חזקה">x<sup>y</sup></button>
             <button class="key k-sci" data-ins="√(" title="שורש">√x</button>
-            <button class="key k-sci" data-ins="root(" title="שורש n: root(x, n)"><sup>n</sup>√x</button>
+            <button class="key k-sci" data-ins="ⁿ√(" title="שורש מסדר כלשהו: הסדר, רווח, ואז מה שמתחת לשורש"><sup>n</sup>√x</button>
             <button class="key k-sci" data-ins="⁻¹" data-kind="post" title="הופכי">x<sup>-1</sup></button>
             <button class="key k-sci" data-ins="!" data-kind="post" title="עצרת">n!</button>
 
@@ -120,9 +120,9 @@
                   <input id="expr" class="expr" type="text" dir="ltr" spellcheck="false" autocomplete="off" aria-label="ביטוי">
                   <div class="natural" id="natural" dir="ltr" aria-hidden="true"></div>
                 </div>
+                <div class="sheet" id="sheet" dir="rtl" role="group" aria-label="האותיות בחישוב" hidden></div>
                 <div class="hint" id="hint" dir="rtl"></div>
-                <div class="legend" id="legend" dir="rtl" role="group" aria-label="האותיות בנוסחה" hidden></div>
-                <div class="digits" id="digits" role="status" aria-live="polite"></div>
+                <div class="digits-row"><div class="digits-of" id="digits-of" dir="ltr" aria-hidden="true"></div><div class="digits" id="digits" role="status" aria-live="polite"></div></div>
               </div>
             </div>
           </div>
@@ -264,6 +264,7 @@
     </div>
     <div class="tip" id="tip" role="tooltip" aria-hidden="true"></div>
   </div>
+  <script src="mathtext.js"></script>
   <script src="engine.js"></script>
   <script src="formulas.js"></script>
   <script src="notebook.js"></script>

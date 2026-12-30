@@ -273,9 +273,8 @@ button:focus-visible { outline: 2px solid #d9902f; outline-offset: 2px; }
 .expand { margin-left: auto; width: 22px; height: 18px; padding: 0; border: 0; background: none; opacity: .55; }
 .expand svg { width: 13px; height: 13px; fill: none; stroke: var(--vfd); stroke-width: 1.6; }
 .expand:hover { opacity: 1; }
-.expr-line { position: relative; display: flex; align-items: center; margin-top: 6px; height: 34px; cursor: text; }
-.expr { flex: 1; min-width: 0; height: 34px; padding: 0; border: 0; outline: 0; background: transparent; text-align: right;
-  color: var(--vfd); caret-color: var(--vfd); font: 26px/34px var(--dots); letter-spacing: 1px; text-shadow: var(--vfd-shadow); }
+.expr-line { position: relative; display: flex; align-items: center; cursor: text; }
+.expr { padding: 0; border: 0; outline: 0; background: transparent; }
 .expr::selection { background: var(--vfd-line); }
 .expr-line.finished::after { content: "="; flex: none; padding-left: 10px; font: 26px/34px var(--dots); color: var(--vfd-soft); }
 .hint { min-height: 20px; margin-top: 2px; font: 15px/20px var(--dots); color: var(--vfd-soft); text-align: right;
@@ -474,15 +473,22 @@ body[data-skin=mocha] .k-sci, body[data-skin=mocha] .key[data-cmd=clear] { font-
 .nb-arrows .hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
 .nb-arrows g.selected .line { stroke: #d9902f; }
 .nb-item { position: absolute; user-select: none; }
-.nb-calc { padding: 7px 12px 7px; border-radius: 1px; background: #fffef9; direction: ltr; cursor: grab;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, .06), 0 1px 3px rgba(40, 30, 15, .25), 0 4px 8px -4px rgba(40, 30, 15, .2); font-family: var(--dots); color: #34333a;
-  max-width: 420px; }
-.nb-calc::before { content: ""; position: absolute; left: 0; right: 0; top: -3px; height: 4px;
-  background: linear-gradient(135deg, transparent 50%, #fffef9 50%) 0 0 / 6px 4px repeat-x, linear-gradient(-135deg, transparent 50%, #fffef9 50%) 0 0 / 6px 4px repeat-x; }
-.nb-calc .t { font: 11.5px 'Segoe UI', sans-serif; color: #7a6f62; direction: rtl; text-align: right; margin-bottom: 2px; }
-.nb-calc .e { font-size: 13px; color: #5a5960; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nb-calc .r { font-size: 19px; white-space: nowrap; }
-.nb-calc.active { box-shadow: 0 0 0 2px #e7a64a, 0 2px 6px rgba(60, 45, 25, .25); }
+/* A calculation on the page is written on it in ink, not stuck to it on a slip: its name, what
+   is given, the calculation, and the result underlined twice. */
+.nb-calc { padding: 4px 10px 8px; direction: ltr; cursor: grab; color: var(--ink); font: 21px/1.2 'Cambria Math', Cambria, 'Times New Roman', serif; max-width: 620px; border-radius: 4px; }
+.nb-calc .mth var { font-style: italic; padding-right: .04em; }
+.nb-calc .mth var.long { font-style: normal; }
+.nb-calc .mth .fn { padding-right: .06em; }
+.nb-calc .t { margin-bottom: 5px; font: 600 14px/1.3 'Segoe UI', sans-serif; direction: rtl; text-align: left; color: color-mix(in srgb, var(--ink) 78%, transparent); }
+.nb-calc .given { display: flex; flex-wrap: wrap; gap: 1px 20px; margin: 3px 0 7px; font-size: 17px; color: color-mix(in srgb, var(--ink) 84%, transparent); }
+.nb-calc .e, .nb-calc .r { display: flex; align-items: center; min-height: 34px; margin-top: 5px; white-space: nowrap; }
+.nb-calc .r { font-size: 23px; }
+.nb-calc .r .lead { margin-right: .3em; }
+.nb-calc .r .end { padding: 0 3px 1px; border-bottom: 4px double currentColor; }
+.nb-calc.fresh { animation: nb-write .75s cubic-bezier(.4, 0, .5, 1); }
+@keyframes nb-write { from { clip-path: inset(-6px 100% -6px 0); } to { clip-path: inset(-6px -6px -6px 0); } }
+@media (prefers-reduced-motion: reduce) { .nb-calc.fresh { animation: none; } }
+.nb-calc.active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .nb-text { min-width: 24px; min-height: 26px; padding: 1px 5px; border-radius: 3px; color: var(--ink); cursor: grab;
   font: 17px/1.5 'Segoe Print', 'Ink Free', cursive; white-space: pre-wrap; max-width: 420px; unicode-bidi: plaintext; outline: 0; }
 .nb-text[contenteditable=true] { cursor: text; user-select: text; background: rgba(255, 255, 255, .7); box-shadow: 0 0 0 1px rgba(29, 63, 145, .3); }
@@ -598,7 +604,8 @@ body[data-skin=sage] .main-keys::before, body[data-skin=sage] .sci-bank::before 
 .tape { background: var(--paper-tex), linear-gradient(#fdfcf8, #f1ede1); }
 .roll { background: var(--paper-tex), linear-gradient(180deg, #d9d4ca 0%, #fffefb 22%, #fbf9f4 50%, #e8e3d9 78%, #c4bdaf 100%); }
 .nb-sheet::after { background: var(--paper-tex), linear-gradient(100deg, rgba(0, 0, 0, .04), transparent 12%, transparent 85%, rgba(0, 0, 0, .03)); opacity: 1; }
-.nb-calc { background: var(--paper-tex), #fffef9; }
+.nb-calc { background: none; }
+.nb-calc.active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 
 /* Shadows on the desk: a dark line where the housing touches it, and a soft
    shadow thrown down and to the right by a lamp above and to the left. */
@@ -896,22 +903,111 @@ body[data-skin=sage], [data-preview=sage] { --vfd-text: rgba(255, 110, 84, .95);
 /* LED and VFD: the mesh still shows on the big digits, but thins over the expanded panel */
 .screen.expanded::after { opacity: calc(var(--screen-dots) * .35); }
 
-/* ---------- natural display: stacked fractions on the expression line ---------- */
-.natural { display: none; }
-.expr-line.stacked { height: auto; min-height: 34px; }
-.expr-line.stacked .expr { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
-.expr-line.stacked .natural { display: flex; justify-content: flex-end; align-items: center; position: relative; flex: 1; min-width: 0;
-  overflow: hidden; white-space: nowrap; padding: 2px 1px; color: var(--vfd); font: 26px/30px var(--dots); letter-spacing: 1px; text-shadow: var(--vfd-shadow); }
-.natural .nat-row { display: inline-flex; align-items: center; flex: none; }
-.natural .ch.sel { background: var(--vfd-line); }
-.natural .anc { display: inline-block; width: 0; height: 1em; font-style: normal; }
-.natural .frac { display: inline-flex; flex-direction: column; align-items: center; margin: 0 4px; font-size: .8em; line-height: 1.12; vertical-align: middle; }
-.natural .frac .frac { font-size: .92em; }
-.natural .num, .natural .den { display: inline-flex; align-items: center; justify-content: center; min-width: .7em; padding: 0 3px; }
-.natural .num:not(:has(.ch)), .natural .den:not(:has(.ch)) { min-width: 20px; min-height: 22px; outline: 1.5px dashed var(--vfd-edge); outline-offset: -2px; }
-.natural .bar { align-self: stretch; height: 2px; margin: 2px 0; background: var(--vfd); box-shadow: var(--vfd-shadow); }
+/* ---------- mathematics as it is written by hand (mathtext.js): the display, the history, the notebook ----------
+   A line is a row whose middle is the middle of everything in it: the bar of a fraction, the
+   sign of a sum and the letters beside them all stand on one height. So whatever hangs above
+   a sign has as much room as what hangs below it. */
+.mth, .mth .slot, .mth .grp, .mth .powb, .mth .exp10 { display: inline-flex; align-items: center; flex: none; white-space: nowrap; }
+.mth { direction: ltr; unicode-bidi: isolate; line-height: 1.12; }
+.mth .anc { display: inline-block; width: 0; height: 1em; flex: none; font-style: normal; }
+.mth var { font-style: normal; }
+.mth .nm { display: inline-flex; align-items: center; }
+.mth sub { align-self: flex-end; margin: 0 .06em -.18em .04em; font-size: .62em; line-height: 1; vertical-align: baseline; }
+.mth .op { margin: 0 .2em; }
+.mth .neg { margin-right: .04em; }
+.mth .comma { margin-right: .3em; }
+.mth sup { display: inline-flex; align-items: center; align-self: flex-start; margin: -.42em .06em 0 .05em; font-size: .64em; line-height: 1.05; vertical-align: baseline; }
+.mth .powb { padding: .27em 0; }
+.mth .powb.big { align-items: flex-end; padding: 0; }
+.mth .powb.big > sup { margin: 0 .06em .9em .05em; }
+.mth .exp10 { padding: .27em 0; }
+.mth .frac, .mth .lims { display: inline-grid; grid-template-rows: 1fr auto 1fr; justify-items: center; flex: none; }
+.mth .frac { margin: 0 .16em; font-size: .88em; }
+.mth .frac .frac, .mth sup .frac { font-size: .84em; margin: 0 .1em; }
+.mth .up { align-self: end; display: flex; padding: 0 .18em .1em; }
+.mth .dn { align-self: start; display: flex; padding: .1em .18em 0; }
+.mth .bar { justify-self: stretch; height: max(1.5px, .075em); background: currentColor; }
+.mth .lims { margin: 0 .16em 0 .06em; }
+.mth .lims > .up, .mth .lims > .dn { padding: 0; font-size: .56em; align-items: center; }
+.mth .lims .op { margin: 0 .1em; }
+.mth .sign { font-size: 1.5em; line-height: 1; }
+.mth .sign.int { transform: scaleY(1.25); }
+.mth .dx { margin-left: .22em; display: inline-flex; }
+.mth .where { align-self: flex-end; display: inline-flex; align-items: center; margin: 0 .1em -.3em .1em; padding-left: .2em; border-left: max(1.5px, .07em) solid; font-size: .62em; }
+.mth .where .op { margin: 0 .1em; }
+.mth .abs { margin: 0 .1em; padding: 0 .14em; border: solid; border-width: 0 max(1.5px, .075em); }
+/* brackets around something tall are drawn to its height */
+.mth .pt { align-self: stretch; width: .3em; margin: 0 .05em; border: solid; border-width: 0; }
+.mth .pt.l { border-left-width: max(1.5px, .075em); border-radius: .6em 0 0 .6em / 50% 0 0 50%; }
+.mth .pt.r { border-right-width: max(1.5px, .075em); border-radius: 0 .6em .6em 0 / 0 50% 50% 0; }
+.mth .root { position: relative; display: inline-flex; align-items: stretch; margin: 0 .08em; flex: none; }
+.mth .root > .rad { flex: none; width: .62em; height: auto; align-self: stretch; overflow: visible; }
+.mth .rad polyline { fill: none; stroke: currentColor; stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linejoin: miter; }
+.mth .roof { display: flex; align-items: center; padding: .16em .14em .04em .06em; border-top: max(1.5px, .075em) solid; }
+.mth .ix { display: flex; align-items: center; align-self: center; z-index: 1; margin: 0 -.34em .8em .04em; font-size: .62em; }
+.mth .ix .slot { justify-content: center; min-width: .5em; }
+/* a place still to be filled in */
+.mth .slot.empty { min-width: .62em; min-height: .95em; border: 1.5px dashed; border-radius: 2px; opacity: .6; }
+.mth .slot.empty:only-child { margin: 0 .06em; }
+
+/* ---------- on the display ---------- */
+.expr-line { height: auto; min-height: 62px; margin-top: 4px; }
+.expr { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.natural { --fs: 30px; position: relative; flex: 1; display: flex; align-items: center; min-width: 0; min-height: 62px; padding: 5px 3px; overflow: hidden;
+  color: var(--vfd); font: var(--fs) / 1.12 var(--dots); text-shadow: var(--vfd-shadow); }
+.natural .sel { background: var(--vfd-line); box-shadow: 0 0 0 1px var(--vfd-line); }
+.natural .nm.v { padding: 0 .08em; margin: 0 -.03em; cursor: pointer; }
+.natural .nm.v:hover { background: var(--vfd-tint); box-shadow: inset 0 -1px 0 var(--vfd-soft); }
+.natural .nm.on { background: var(--vfd); color: var(--vfd-ink); text-shadow: none; }
+.natural .rad polyline { filter: drop-shadow(0 0 2px var(--vfd-soft)); }
+.natural .bar, .natural .roof { box-shadow: var(--vfd-shadow); }
+.natural .roof { box-shadow: none; }
 .natural .nat-caret { position: absolute; width: 2px; background: var(--vfd); box-shadow: var(--vfd-shadow); animation: nat-blink 1.05s steps(1) infinite; pointer-events: none; }
 @keyframes nat-blink { 50% { opacity: 0; } }
+
+/* ---------- the letters of the calculation, each with its value ---------- */
+.sheet { position: relative; z-index: 4; margin: 4px 0 2px; padding-top: 7px; border-top: 1px dashed var(--vfd-line); font: 15px/1.2 var(--dots); color: var(--vfd-text); }
+.sheet button { all: unset; box-sizing: border-box; cursor: pointer; }
+.sh-name { display: block !important; margin-bottom: 5px; font-size: 15px; color: var(--vfd); }
+.sh-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sh-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 5px 22px; max-height: 212px; overflow-y: auto; padding: 1px;
+  scrollbar-width: thin; scrollbar-color: var(--vfd-line) transparent; }
+.cellv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 176px); gap: 9px; align-items: center; min-width: 0; }
+.sheet.picks .cellv { grid-template-columns: minmax(0, 1fr) minmax(0, 164px) 24px; }
+.cellv.wide { grid-column: 1 / -1; grid-template-columns: minmax(0, .7fr) minmax(0, 1fr); }
+.cv-name { display: flex; align-items: center; gap: 9px; min-width: 0; cursor: ew-resize; user-select: none; touch-action: none; }
+.target .cv-name, .wide .cv-name { cursor: default; }
+.cv-name b { flex: none; min-width: 22px; font-weight: normal; font-size: 21px; color: var(--vfd); text-shadow: var(--vfd-shadow); }
+.cv-name b sub { font-size: .66em; }
+.cv-label { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.05; }
+.cv-val { position: relative; min-width: 0; }
+.sheet .screen-field { box-sizing: border-box; width: 100%; height: 30px; padding: 3px 8px 2px; font-size: 18px; text-align: left; }
+.sheet .open .screen-field { border-style: dashed; }
+.sheet .target .screen-field { border-color: transparent; background: var(--vfd-tint); color: var(--vfd); }
+.cv-show { position: absolute; inset: 1px; display: flex; align-items: center; padding: 0 8px; overflow: hidden; pointer-events: none; color: var(--vfd); font-size: 18px; text-shadow: var(--vfd-shadow); }
+.sheet .screen-field:not(:focus):not(:placeholder-shown) { color: transparent; text-shadow: none; }
+.sheet .screen-field:focus + .cv-show { display: none; }
+.sheet .cv-pick { width: 24px; height: 24px; text-align: center; font-size: 17px; line-height: 23px; color: var(--vfd-text); box-shadow: inset 0 0 0 1px var(--vfd-line); }
+.sheet .cv-pick:hover { box-shadow: inset 0 0 0 1px var(--vfd); color: var(--vfd); }
+.sheet .cv-pick[aria-pressed=true] { background: var(--vfd); color: var(--vfd-ink); }
+
+/* the line under it: what is missing, or the result written exactly and kept under a name */
+.hint { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-height: 24px; color: var(--vfd-text); }
+.hint .same { font-size: 18px; color: var(--vfd); margin-inline-end: auto; }
+.hint .same .mth { margin-left: 4px; }
+.chip { all: unset; order: 3; box-sizing: border-box; cursor: pointer; padding: 0 8px; height: 22px; font: 14px/22px var(--dots); color: var(--vfd-text); box-shadow: inset 0 0 0 1px var(--vfd-line); position: relative; z-index: 4; }
+.chip:hover, .chip:focus-visible { background: var(--vfd); color: var(--vfd-ink); text-shadow: none; }
+.hint .sto-in { width: 92px; height: 24px; padding: 1px 6px; font-size: 16px; position: relative; z-index: 4; }
+.digits-row { display: flex; align-items: flex-end; gap: 10px; }
+.digits-row .digits { flex: 1; min-width: 0; }
+.digits-of { flex: none; max-width: 40%; padding-bottom: 8px; font: 25px/1.1 var(--dots); color: var(--vfd); text-shadow: var(--vfd-shadow); white-space: nowrap; overflow: hidden; }
+.digits-of:empty { display: none; }
+.digits.waiting .seg.on { fill: var(--vfd-line); filter: none; }
+
+/* the history: each calculation as it was written */
+.hist-row .expr-txt { font-size: 19px !important; overflow: hidden; }
+.hist-row .hist-title { font-size: 14px; color: var(--vfd-text); }
+.t-act .t-src .mth { font-size: 15px; }
 
 /* the scientific unit's seventh row: fraction, undo, redo, the log */
 .sci-module .sci-bank { grid-template-rows: repeat(7, minmax(0, 1fr)); gap: 9px 8px; }
@@ -925,11 +1021,7 @@ body[data-skin=sage], [data-preview=sage] { --vfd-text: rgba(255, 110, 84, .95);
 .act-row .act-text { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 
-/* ---------- powers drawn raised, the ×10 of exponent notation, notation switch ---------- */
-.natural sup.pow { display: inline-flex; align-items: center; align-self: flex-start; min-width: .45em; margin: -2px 1px 0 1px; font-size: .62em; line-height: 1.15; vertical-align: baseline; }
-.natural .nat-row { align-items: flex-end; }
-.natural .nat-row > .frac { align-self: center; }
-.natural sup.pow:not(:has(.ch)) { min-width: 12px; min-height: 15px; outline: 1.5px dashed var(--vfd-edge); outline-offset: -1px; }
+/* ---------- the ×10 of exponent notation, notation switch ---------- */
 .digits .x10 { align-self: flex-end; margin: 0 2px 0 8px; padding-bottom: calc(var(--h) * .06); font: calc(var(--h) * .34) / 1 var(--dots); color: var(--vfd); text-shadow: var(--vfd-shadow); }
 .digits .exp { margin-left: 2px; }
 .switch.wider { width: 118px; }
@@ -947,7 +1039,6 @@ body[data-desk=oak] .desk-brand, body[data-desk=teak] .desk-brand, body[data-des
 
 /* ---------- the entry line reads from the left; the result stays on the right ---------- */
 .expr { text-align: left; }
-.expr-line.stacked .natural { justify-content: flex-start; }
 
 /* ---------- notebook: a glued pad, no wire; white, yellow or faded beige paper ---------- */
 body { --nb-paper: #fcfbf7; --nb-grid: rgba(80, 130, 200, .2); }
@@ -1355,12 +1446,6 @@ body[data-skin=mocha] .term-keys::before, body[data-skin=sage] .term-keys::befor
 .stage .key:hover::after { filter: brightness(1.05); }
 .stage .key:hover:active::after { filter: brightness(.96); }
 
-/* ---------- a formula on the line: what each letter in it means ---------- */
-.legend { display: flex; flex-wrap: wrap; gap: 3px 6px; max-height: 76px; overflow-y: auto; margin-top: 4px; scrollbar-width: thin; scrollbar-color: var(--vfd-line) transparent; position: relative; z-index: 4; }
-.legend button { all: unset; box-sizing: border-box; cursor: pointer; padding: 1px 6px; font: 14px/20px var(--dots); color: var(--vfd-text); box-shadow: inset 0 0 0 1px var(--vfd-line); }
-.legend b { font-weight: normal; font-size: 16px; color: var(--vfd); }
-.legend .lg-name { color: var(--vfd); background: var(--vfd-tint); }
-.legend button:hover, .legend button:focus-visible, .legend button:hover b { background: var(--vfd); color: var(--vfd-ink); }
 .t-act.t-put { display: block; width: fit-content; margin: 0 auto 8px; font-size: 16px; color: var(--vfd); box-shadow: inset 0 0 0 1px var(--vfd-line); }
 .t-act.t-line { display: grid; box-sizing: border-box; width: 100%; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 4px 6px; }
 .t-act .t-src { overflow: hidden; text-overflow: ellipsis; text-align: left; }
@@ -1416,3 +1501,15 @@ body[data-skin=mocha] .term-keys::before, body[data-skin=sage] .term-keys::befor
 .stage.tall .sci-module .module-case { height: auto; padding: 16px 20px 22px; }
 .stage.tall .sci-module .module-window { display: none; }
 .stage.tall .sci-module .sci-bank { margin-top: 0; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(7, 34px); gap: 10px 7px; }
+
+/* the formula at the head of its page, written as it is on the calculator's display */
+.t-formula .mth, .t-eq .mth { text-shadow: inherit; }
+.t-formula .mth .nm.v { cursor: pointer; padding: 0 .06em; }
+.t-formula .mth .nm.v:hover { background: var(--vfd-tint); }
+.t-formula .mth .nm.on { background: var(--vfd); color: var(--vfd-ink); text-shadow: none; box-shadow: 0 0 8px var(--vfd-line); }
+/* a result has a line of its own, and what can be done with it stands under it */
+.t-res { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; overflow: visible; }
+.t-res .t-res-val { margin-right: auto; overflow: visible; }
+.t-res .t-acts { order: 1; }
+.t-vars-page .var-add { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--vfd-line); }
+.var-row .name .mth { font-size: 20px; }

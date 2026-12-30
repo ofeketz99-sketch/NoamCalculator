@@ -1,7 +1,8 @@
 (function () {
   'use strict';
-  const { Engine, Editor, formatNumber, CONSTANTS, CalcError, fractions, powers, structured } = Noam;
-  const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST, calcLine, fillLine, namesIn } = NoamFormulas;
+  const { Engine, Editor, formatNumber, CONSTANTS, CalcError } = Noam;
+  const M = NoamMath;
+  const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST, calcLine, showLine, fillLine, namesIn } = NoamFormulas;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -14,13 +15,13 @@
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
   const PAPERS = ['white', 'yellow', 'beige'];
-  const ui = { sci: false, notes: false, book: false, tall: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, fill: null, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
+  const ui = { sci: false, notes: false, book: false, tall: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, unknown: null, sto: false, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
 
   /* ---------- persistence ---------- */
   function load() {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE)); } catch { saved = null; }
-    if (!saved) { ['x', 'y', 'A', 'B'].forEach(n => engine.vars.set(n, 0)); return; }
+    if (!saved) return;
     engine.angle = saved.angle === 'RAD' ? 'RAD' : 'DEG';
     engine.ans = Number(saved.ans) || 0;
     editor.decimals = ['0', '1', '2', '3', '4', 'F'].includes(String(saved.decimals)) ? String(saved.decimals) : 'F';
@@ -28,6 +29,8 @@
     editor.memory = Number(saved.memory) || 0;
     editor.history = Array.isArray(saved.history) ? saved.history : [];
     (saved.vars || []).forEach(([k, v]) => engine.vars.set(k, Number(v)));
+    // x, y, A and B used to start out as 0, which made x+1 quietly worth 1: a letter has a value once it is given one
+    if (!saved.lettersOpen) ['x', 'y', 'A', 'B'].forEach(n => { if (engine.vars.get(n) === 0) engine.vars.delete(n); });
     (saved.funcs || []).forEach(f => { try { engine.defineFunction(f.name, f.params, f.source); } catch { /* skip broken */ } });
     ui.sci = !!saved.sci;
     ui.notes = !!saved.notes;
@@ -42,6 +45,12 @@
     if (Number.isFinite(saved.tallW)) ui.tallW = Math.max(0, Math.min(720, saved.tallW));
     ui.book = !!saved.book;
     ui.tall = !!saved.tall;
+    // the values last given to each formula
+    (Array.isArray(saved.forms) ? saved.forms : []).forEach(([name, st]) => {
+      const i = FORMULAS.findIndex(f => f.name === name), f = FORMULAS[i];
+      if (!f || !st || typeof st.values !== 'object') return;
+      ui.forms[i] = { target: f.type === 'eq' ? (st.target in f.vars ? st.target : Object.keys(f.vars)[0]) : null, values: { ...st.values } };
+    });
     const names = v => Array.isArray(v) ? v.filter(n => typeof n === 'string' && FORMULAS.some(f => f.name === n)) : [];
     ui.favs = names(saved.favs); ui.recent = names(saved.recent).slice(0, 12);
   }
@@ -53,7 +62,8 @@
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
         sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk, paper: ui.paper,
         sound: ui.sound, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW, tall: ui.tall, tallW: ui.tallW,
-        favs: ui.favs, recent: ui.recent
+        favs: ui.favs, recent: ui.recent, lettersOpen: true,
+        forms: Object.entries(ui.forms).filter(([, st]) => Object.values(st.values).some(v => String(v ?? '').trim())).map(([i, st]) => [FORMULAS[i].name, st])
       }));
     } catch { /* storage full or unavailable */ }
   }
@@ -94,7 +104,7 @@
     digits.innerHTML = main.map(c => cellSVG(c.ch, c.mark)).join('') +
       (small.length ? `<span class="x10">×10</span><span class="exp">${small.map(c => cellSVG(c.ch, c.mark)).join('')}</span>` : '');
     digitUnits = main.length + small.length * 0.46 + (small.length ? 0.9 : 0);
-    fitDigits();
+    fitDigits(); fitMath();
     digits.setAttribute('aria-label', text.replace('ᴇ', 'E'));
     if (typeof scheduleFit === 'function') scheduleFit();
   }
@@ -162,15 +172,24 @@
     else if (ui.flash && ui.flash.until > Date.now()) text = ui.flash.text;
     else if (editor.message) text = editor.message;
     else if (!editor.finished) {
-      const letter = letterAtCaret();
-      if (letter && ui.onLine.names[letter] !== letter) [template, text] = [letter, ui.onLine.names[letter]];
-      if (!text) text = equationHint(editor.text);
+      if (!sheet) text = equationHint(editor.text);
       if (!text) {
         const h = functionHint(openFunctionBefore(editor.text.slice(0, editor.selEnd)));
         if (h) [template, text] = h;
+        if (template && /^(∫|Σ|Π|ⁿ√|root|d\/dx|d²|lim)/.test(template)) template = null;      // drawn on the display already
       }
     }
-    hint.innerHTML = (template ? `<code dir="ltr">${esc(template)}</code>  ` : '') + esc(text);
+    if (!text && sheet) text = sheetHint();
+    let more = '';
+    if (editor.finished && editor.result && !error) {
+      const same = M.exact(editor.result.value);
+      more = (same && same !== editor.text ? `<span class="same" dir="ltr" title="אותה תוצאה בכתיב מדויק">= ${M.html(same)}</span>` : '')
+        + (ui.sto ? '<input class="screen-field sto-in" id="sto-in" maxlength="12" placeholder="שם" title="שם המשתנה, ואז Enter" dir="ltr" autocomplete="off" spellcheck="false">'
+          : '<button type="button" class="chip" id="sto" title="שמירת התוצאה במשתנה, לשימוש בחישובים הבאים">שמירה כמשתנה</button>');
+    }
+    const was = $('sto-in');
+    if (was && ui.sto && more.includes('sto-in')) { hint.classList.toggle('error', error); return; }
+    hint.innerHTML = more + (template ? `<code dir="ltr">${esc(template)}</code>  ` : '') + esc(text);
     hint.classList.toggle('error', error);
   }
   function flash(text) {
@@ -179,98 +198,225 @@
     setTimeout(renderHint, 1850);
   }
 
-  /* ---------- a formula on the line ----------
-     A formula brought over from the book stands on the line as it is written, with the values
-     already known in place. Under it is what every letter still in it means. A click on a
-     letter there selects it on the line, and what is typed takes its place wherever it stands;
-     = goes to the next letter with no value, and works the formula out once none is left. */
-  const legend = $('legend');
-  function openLetters() {
-    const f = ui.onLine;
-    if (!f) return [];
-    const seen = new Set();
-    return namesIn(editor.text, Object.keys(f.names)).filter(n => !seen.has(n.name) && seen.add(n.name));
+  /* ---------- the letters of the calculation ----------
+     A calculation with letters in it keeps them: the display shows it as it is written, and
+     under it every letter has a cell with its name, its meaning and its value. The result is
+     worked out as the values are typed. In an equation one letter is the unknown (the ? by
+     each cell picks another). A formula from the book keeps its own values; the letters of a
+     calculation typed by hand are the calculator's variables, so a value given once is there
+     wherever that letter is used again. */
+  const sheetEl = $('sheet');
+  let sheet = null;       // { form, i, line, letters: [{ name, label, wide, optional }], target, node }
+  function readSheet() {
+    const form = ui.onLine;
+    if (form && editor.text === form.text) {
+      const f = FORMULAS[form.i], st = formState(form.i);
+      if (f.type === 'eq') return { ...form, form: true, target: st.target, letters: Object.entries(f.vars).map(([name, label]) => ({ name, label })) };
+      const src = f.lines[form.line].src;
+      const used = f.inputs.filter(inp => namesIn(src, [inp.name]).length || (/\bxy\b/.test(src) && inp.type === 'text'));
+      return { ...form, form: true, target: null, result: f.lines[form.line].label, letters: used.map(inp => ({ name: inp.name, label: inp.label, wide: !!inp.type, optional: inp.optional, placeholder: inp.placeholder })) };
+    }
+    if (form && !editor.finished) ui.onLine = null;
+    if (editor.finished && !(sheet && !sheet.form && sheet.text === editor.text)) return null;
+    if (!/[A-Za-zα-ωΑ-Ω]/.test(editor.text)) return null;
+    let node;
+    try { node = engine.parse(editor.source()); } catch { return sheet && !sheet.form && !editor.finished && editor.text ? { ...sheet, text: editor.text, node: null } : null; }
+    const l = node.left;
+    if (node.type === 'eq' && l.type === 'call' && l.args.every(a => a.type === 'var') && !engine.fns[l.name] && l.name.length < 4) return null;   // f(x)=…
+    const names = engine.openNames(node);
+    let target = null;
+    if (node.type === 'eq') {
+      if (l.type === 'var' && names.length === 1 && names[0] === l.name) return null;       // A=5
+      target = names.includes(ui.unknown) ? ui.unknown
+        : names.filter(n => !engine.vars.has(n)).length === 1 ? names.find(n => !engine.vars.has(n))
+        : l.type === 'var' && names.includes(l.name) && !engine.openNames(node.right).includes(l.name) ? l.name
+        : names.find(n => !engine.vars.has(n)) || (names.length ? engine.equationVariable(node) : null);
+    }
+    return names.length ? { form: false, text: editor.text, letters: names.map(name => ({ name, label: '' })), target, node } : null;
   }
-  // A stored variable stands for its letter; x, y, A and B start out as 0, which is no value.
-  const letterMissing = name => name !== ui.onLine.target && !engine.vars.get(name);
-  function letterAtCaret() {
-    if (!ui.onLine) return null;
-    const a = Math.min(editor.selStart, editor.selEnd), b = Math.max(editor.selStart, editor.selEnd);
-    return namesIn(editor.text, Object.keys(ui.onLine.names)).find(n => a >= n.at && b <= n.at + n.name.length)?.name ?? null;
+  const valueOf = name => sheet.form ? String(formState(sheet.i).values[name] ?? '').trim() : engine.vars.has(name) ? formatNumber(engine.vars.get(name)) : '';
+  const missing = () => sheet.letters.filter(l => l.name !== sheet.target && !l.optional && !valueOf(l.name));
+  /* { value } when every letter has one, { error } when they cannot be worked out, else {} */
+  function workOut() {
+    if (missing().length) return {};
+    try {
+      if (!sheet.form) {
+        if (!sheet.node) return {};
+        return { value: sheet.target ? engine.solveFor(sheet.node, sheet.target).value : engine.evaluate(sheet.node) };
+      }
+      const f = FORMULAS[sheet.i], { text } = calcLine(f, { values: formState(sheet.i).values, target: sheet.target, line: sheet.line });
+      const right = sheet.target && !text.startsWith('solve(') ? text.slice(text.indexOf('=') + 1) : text;
+      return { value: engine.evaluate(editor.source(right)) };
+    } catch (err) { return { error: err instanceof CalcError ? err.message : 'ביטוי לא תקין' }; }
   }
-  function selectLetter(name) {
-    const at = namesIn(editor.text, [name])[0]?.at;
-    if (at === undefined) return;
-    ui.fill = { name, pre: editor.text.slice(0, at), post: editor.text.slice(at + name.length) };
-    editor.finished = false; editor.error = ''; editor.message = '';
-    editor.setCaret(at, at + name.length);
+  let worked = {};
+  function sheetHint() {
+    if (worked.error) return worked.error;
+    const left = missing();
+    if (!left.length) return '';
+    const l = left[0];
+    return left.length === 1 ? `חסר ערך: ${l.label || l.name}` : `חסרים ${left.length} ערכים`;
   }
-  // What was typed over a letter goes in everywhere else the letter stands.
-  function settleFill() {
-    const f = ui.fill, t = editor.text;
-    ui.fill = null;
-    if (!f || !t.startsWith(f.pre) || !t.endsWith(f.post) || t.length <= f.pre.length + f.post.length) return;
-    const typed = t.slice(f.pre.length, t.length - f.post.length);
-    if (typed !== f.name) editor.setText(fillLine(f.pre + f.name + f.post, { [f.name]: typed }));
-  }
-  function askNextLetter() {
-    if (!ui.onLine || editor.finished) return false;
-    settleFill();
-    const next = openLetters().find(n => letterMissing(n.name));
-    if (next) selectLetter(next.name);
-    return !!next;
+  // The calculation with its values in place of the letters.
+  function filledText() {
+    if (sheet.form && FORMULAS[sheet.i].type !== 'eq') return M.stack(calcLine(FORMULAS[sheet.i], { values: formState(sheet.i).values, line: sheet.line }).text);
+    const vals = Object.fromEntries(sheet.letters.filter(l => l.name !== sheet.target).map(l => [l.name, valueOf(l.name)]));
+    return fillLine(editor.text, vals);
   }
   function putFormula(i, line = 0) {
-    const f = FORMULAS[i], st = formState(i);
-    const { text, names, target } = calcLine(f, { values: st.values, target: st.target, line });
+    const f = FORMULAS[i], text = showLine(f, line);
+    formState(i);
     activeField()?.blur();
+    ui.onLine = { i, line, text }; ui.sto = false;
     editor.track(`נוסחה: ${f.name}`, () => { editor.clearAll(); editor.setText(text); });
     ui.historyIndex = -1;
-    ui.onLine = { i, names, target };
-    ui.fill = null;
-    askNextLetter();
     save(); render();
-    exprInput.focus({ preventScroll: true });
-    focusExpr();
+    focusCell(missing()[0]?.name ?? sheet.letters.find(l => l.name !== sheet.target)?.name);
   }
-  let legendHTML = '';
-  function renderLegend() {
-    const letters = openLetters();
-    if (ui.onLine && !letters.length) { ui.onLine = null; ui.fill = null; }
-    const f = ui.onLine;
-    const html = !f ? '' : `<button type="button" class="lg-name" data-formula="${f.i}" title="פתיחת דף הנוסחה בספר">${esc(FORMULAS[f.i].name)}</button>` + letters.map(({ name }) => {
-      const stored = name !== f.target && engine.vars.get(name);
-      return `<button type="button" class="lg-letter" data-letter="${esc(name)}" title="${name === f.target ? 'הנעלם שמחושב' : 'בחירת האות בשורה, להקלדת ערך במקומה'}"><b dir="ltr">${esc(name)}</b>${f.names[name] === name ? '' : ' ' + esc(f.names[name])}${stored ? ` <span dir="ltr">= ${esc(formatNumber(stored))}</span>` : name === f.target && !editor.finished ? ' <b>?</b>' : ''}</button>`;
-    }).join('');
-    if (html === legendHTML) return;
-    legendHTML = html;
-    const h = legend.offsetHeight;
-    legend.innerHTML = html;
-    legend.hidden = !html;
-    if (frame && legend.offsetHeight !== h) startMotion({ curve: ease.settle, duration: 300 });
+  const cellInput = name => sheetEl.querySelector(`[data-cell="${CSS.escape(name)}"]`);
+  function focusCell(name) {
+    const el = name === undefined ? null : cellInput(name);
+    if (!el) { focusExpr(); return; }
+    el.focus({ preventScroll: true }); el.select();
+    el.scrollIntoView?.({ block: 'nearest' });
   }
-  legend.addEventListener('mousedown', e => e.preventDefault());
-  legend.addEventListener('click', e => {
+  function setValue(name, raw) {
+    raw = raw.trim();
+    if (sheet.form) {
+      formState(sheet.i).values[name] = raw;
+      if (ui.book && ui.formula === sheet.i) {          // the page of the formula in the book shows the same values
+        const twin = bookDetail.querySelector(`[data-fvar="${CSS.escape(name)}"]`);
+        if (twin && !twin.readOnly && twin !== document.activeElement) twin.value = raw;
+        computeFormula(sheet.i);
+      }
+    } else if (!raw) engine.vars.delete(name);
+    else engine.vars.set(name, parseField(raw));
+    editor.finished = false; editor.error = ''; editor.message = '';
+  }
+  let sheetKey = '';
+  function renderSheet() {
+    const key = !sheet ? '' : JSON.stringify([sheet.form, sheet.i, sheet.line, sheet.target, sheet.letters.map(l => l.name)]);
+    if (key !== sheetKey) {
+      sheetKey = key;
+      const focused = document.activeElement?.dataset?.cell;
+      sheetEl.innerHTML = !sheet ? '' : (sheet.form ? `<button type="button" class="sh-name" title="פתיחת הנוסחה בספר">${esc(FORMULAS[sheet.i].name)}</button>` : '')
+        + `<div class="sh-cells">${sheet.letters.map(l => {
+          const on = l.name === sheet.target;
+          return `<div class="cellv${on ? ' target' : ''}${l.wide ? ' wide' : ''}">
+            <span class="cv-name" data-scrub="${esc(l.name)}" title="${esc(l.label || l.name)}${on ? '' : '. גרירה לצדדים משנה את הערך'}"><b dir="ltr">${l.wide && l.name.length > 1 ? '' : mathHTML(l.name)}</b><span class="cv-label">${esc(l.label)}</span></span>
+            <span class="cv-val"><input class="screen-field" data-cell="${esc(l.name)}" dir="ltr" spellcheck="false" autocomplete="off" aria-label="${esc(l.label || l.name)}" placeholder="${on ? '?' : esc(l.placeholder || (l.optional ? 'אופציונלי' : ''))}"${on ? ' readonly tabindex="-1"' : ''}><span class="cv-show" dir="ltr" aria-hidden="true"></span></span>
+            ${sheet.target ? `<button type="button" class="cv-pick" tabindex="-1" data-pick="${esc(l.name)}" aria-pressed="${on}" title="${on ? 'זה הערך שמחושב' : 'לחשב את ' + esc(l.label || l.name)}">?</button>` : ''}
+          </div>`; }).join('')}</div>`;
+      sheetEl.hidden = !sheet;
+      sheetEl.classList.toggle('picks', !!sheet?.target);
+      if (sheet && focused) { const el = cellInput(focused); if (el && !el.readOnly) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); } }
+    }
+    if (!sheet) return;
+    for (const l of sheet.letters) {
+      const el = cellInput(l.name), on = l.name === sheet.target;
+      const v = on ? (worked.value === undefined ? '' : formatNumber(Number(worked.value.toPrecision(9)))) : valueOf(l.name);
+      if (el !== document.activeElement) el.value = v;
+      el.classList.remove('bad');
+      el.nextElementSibling.innerHTML = !v ? '' : /^[\d.,\s−-]+$/.test(v) || l.name === 'formula' ? esc(v) : M.html(M.stack(fillLine(v, {})));
+      el.closest('.cellv').classList.toggle('open', !v && !l.optional);
+    }
+  }
+  sheetEl.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+  sheetEl.addEventListener('click', e => {
     e.stopPropagation();
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.dataset.formula !== undefined) { if (!ui.book) setBook(true); openFormula(Number(b.dataset.formula)); return; }
-    syncCaret();
-    editor.track('הצבת ערך', settleFill);
-    selectLetter(b.dataset.letter);
-    activeField()?.blur();
-    render();
-    focusExpr();
+    if (e.target.closest('.sh-name')) { if (!ui.book) setBook(true); openFormula(sheet.i); return; }
+    const pick = e.target.closest('[data-pick]')?.dataset.pick;
+    if (pick) { pickUnknown(pick); return; }
+    const name = e.target.closest('.cellv')?.querySelector('[data-cell]')?.dataset.cell;
+    if (name && e.target.tagName !== 'INPUT') focusCell(name === sheet.target ? undefined : name);
   });
+  function pickUnknown(name) {
+    const old = sheet.target;
+    if (!old || name === old) return;
+    // what was worked out becomes a value like the others, so nothing is lost by the change
+    const was = worked.value;
+    if (sheet.form) {
+      const st = formState(sheet.i);
+      if (was !== undefined) st.values[old] = formatNumber(was);
+      st.target = name;
+      if (ui.book && ui.formula === sheet.i) renderFormulaForm(sheet.i);
+    } else { if (was !== undefined) engine.vars.set(old, was); ui.unknown = name; }
+    editor.finished = false; editor.message = '';
+    save(); render();
+    focusCell(missing()[0]?.name);
+  }
+  sheetEl.addEventListener('focusin', e => { if (e.target.dataset.cell !== undefined) { ui.sto = false; render(); } });
+  sheetEl.addEventListener('focusout', () => setTimeout(() => { if (sheet) render(); }, 0));
+  sheetEl.addEventListener('input', e => {
+    const name = e.target.dataset.cell;
+    if (name === undefined) return;
+    try { setValue(name, e.target.value); render(); }
+    catch { render(); e.target.classList.add('bad'); }     // half a number, or not one: the last good value stays
+    save();
+  });
+  sheetEl.addEventListener('keydown', e => {
+    const all = [...sheetEl.querySelectorAll('[data-cell]:not([readonly])')], k = all.indexOf(e.target);
+    if (k < 0) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step) { e.preventDefault(); e.stopPropagation(); const to = all[k + step]; if (to) focusCell(to.dataset.cell); else if (step < 0) { e.target.blur(); focusExpr(); } }
+  });
+  /* Dragging a letter sideways runs its value up and down, and the result follows. */
+  sheetEl.addEventListener('pointerdown', e => {
+    const el = e.target.closest('[data-scrub]'), name = el?.dataset.scrub;
+    if (!name || e.button !== 0 || name === sheet.target || sheet.letters.find(l => l.name === name)?.wide) return;
+    let v0;
+    try { v0 = valueOf(name) ? parseField(valueOf(name)) : 0; } catch { return; }
+    const x0 = e.clientX, size = v0 === 0 ? 1 : 10 ** Math.floor(Math.log10(Math.abs(v0)));
+    let moved = false;
+    const move = ev => {
+      if (!moved && Math.abs(ev.clientX - x0) < 4) return;
+      if (!sheet) return;
+      if (!moved) { moved = true; activeField()?.blur(); try { el.setPointerCapture(ev.pointerId); } catch { /* ignore */ } }
+      const step = size * (ev.shiftKey ? .001 : .01);
+      setValue(name, formatNumber(Number((Math.round(v0 / step + (ev.clientX - x0) / 2) * step).toPrecision(9))));
+      render();
+    };
+    const up = () => { el.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); if (moved) save(); };
+    el.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  });
+  // The result kept under a name.
+  hint.addEventListener('mousedown', e => { if (e.target.id !== 'sto-in') e.preventDefault(); });
+  hint.addEventListener('click', e => {
+    e.stopPropagation();
+    if (e.target.id === 'sto') { ui.sto = true; renderHint(); $('sto-in')?.focus(); }
+  });
+  function storeResult(field) {
+    const name = field.value.trim().replace(/\s/g, '');
+    if (!name) { ui.sto = false; field.blur(); render(); focusExpr(); return; }
+    try {
+      const node = engine.parse(name);
+      if (node.type !== 'var' || name in CONSTANTS || engine.isFunctionName(name)) throw new CalcError(`${name} הוא שם שמור או לא תקין`);
+      engine.vars.set(name, editor.result.value);
+      ui.sto = false; field.blur();
+      save(); render(); if (ui.book && term.view === 'vars') renderVars();
+      flash(`${name} = ${formatNumber(editor.result.value)}`); focusExpr();
+    } catch (err) { field.classList.add('bad'); field.title = err.message; }
+  }
 
   /* ---------- main render ---------- */
   function render() {
     if (exprInput.value !== editor.text) exprInput.value = editor.text;
     if (document.activeElement === exprInput) {
-      try { exprInput.setSelectionRange(editor.selStart, editor.selEnd); } catch { /* detached */ }
+      try { exprInput.setSelectionRange(Math.min(editor.selStart, editor.selEnd), Math.max(editor.selStart, editor.selEnd)); } catch { /* detached */ }
     }
-    exprLine.classList.toggle('finished', editor.finished && !!editor.result);
-    renderDigits(editor.readout());
+    if (!editor.finished) ui.sto = false;
+    sheet = readSheet();
+    worked = sheet && !(editor.finished && editor.error) ? workOut() : {};
+    editor.live = sheet && !editor.finished ? (worked.value ?? null) : undefined;
+    const height = sheetEl.offsetHeight + exprLine.offsetHeight;
+    exprLine.classList.toggle('finished', editor.finished && !!editor.result && !editor.text.includes('='));
+    renderNatural();
+    renderSheet();
+    renderDigits(sheet && !editor.finished && worked.value === undefined ? '0' : editor.readout());
+    const of = sheet?.target || sheet?.result;
+    digits.classList.toggle('waiting', !!sheet && !editor.finished && worked.value === undefined);
+    $('digits-of').innerHTML = of ? `${sheet.target ? mathHTML(of) : esc(of)} <span>=</span>` : '';
     $('ann-mem').classList.toggle('on', editor.memory !== 0);
     $('ann-angle').textContent = engine.angle;
     $('ann-angle').classList.add('on');
@@ -282,89 +428,112 @@
     renderSwitch($('fix-switch'), editor.decimals);
     renderSwitch($('notation-switch'), editor.notation);
     renderSwitch($('note-switch'), ui.notes ? 'on' : 'off');
-    renderLegend();
     renderHint();
     renderTape();
-    renderNatural();
+    if (frame && sheetEl.offsetHeight + exprLine.offsetHeight !== height) startMotion({ curve: ease.settle, duration: 260 });
     if (ui.panel === 'actions') renderActions();
   }
 
-  /* ---------- natural display: fractions drawn stacked ----------
-     The text field stays underneath for the keyboard; on top, the same text is drawn with
-     every (a)⁄(b) as a numerator over a bar over a denominator. Each character carries its
-     index, so the caret and clicks map straight back to the text. */
+  /* ---------- the calculation as it is written by hand ----------
+     The text field stays underneath for the keyboard; mathtext.js draws the same text, and
+     leaves a mark at every place the caret can stand, so clicks and arrows map straight back. */
   function renderNatural() {
-    const text = editor.text, on = structured(text);
-    exprLine.classList.toggle('stacked', on);
-    if (!on) { natural.innerHTML = ''; return; }
-    const byStart = new Map(fractions(text).map(f => [f.l0, f]));
-    const byCaret = new Map(powers(text).map(p => [p.k, p]));
-    const a = Math.min(editor.selStart, editor.selEnd), b = Math.max(editor.selStart, editor.selEnd);
-    const anc = i => `<i class="anc" data-i="${i}"></i>`;
-    const range = (from, to) => {
-      let html = '';
-      for (let i = from; i < to;) {
-        const f = byStart.get(i);
-        if (f && f.rc < to) {
-          html += `<span class="frac">${anc(f.l0)}<span class="num">${anc(f.l0 + 1)}${range(f.l0 + 1, f.lc)}${anc(f.lc)}</span><span class="bar"></span><span class="den">${anc(f.r0 + 1)}${range(f.r0 + 1, f.rc)}${anc(f.rc)}</span></span>`;
-          i = f.rc + 1;
-        } else if (byCaret.has(i) && byCaret.get(i).e1 <= to) {
-          const p = byCaret.get(i);
-          html += `${anc(p.k)}<sup class="pow">${anc(p.e0)}${range(p.e0, p.e1)}${anc(p.e1)}</sup>`;
-          i = p.paren && p.closed ? p.e1 + 1 : p.e1;
-        } else {
-          html += `<span class="ch${i >= a && i < b ? ' sel' : ''}" data-i="${i}">${esc(text[i])}</span>`;
-          i++;
-        }
-      }
-      return html;
-    };
-    natural.innerHTML = `<span class="nat-row">${range(0, text.length)}${anc(text.length)}</span><i class="nat-caret" id="nat-caret"></i>`;
+    const text = editor.text, live = sheet && !editor.finished;
+    natural.innerHTML = M.html(text, { edit: true, sel: [Math.min(editor.selStart, editor.selEnd), Math.max(editor.selStart, editor.selEnd)],
+      names: sheet ? sheet.letters.map(l => l.name) : null, on: document.activeElement?.dataset?.cell ?? (live ? sheet.target : null) })
+      + '<i class="nat-caret" id="nat-caret"></i>';
+    fitMath();
+  }
+  // As large as fits: the calculator widens first, then the writing gets smaller, then it scrolls.
+  const MATH_SIZE = 30, MATH_LEAST = 17, MATH_TALLEST = 170;
+  function fitMath() {
+    const row = natural.querySelector('.mth');
+    if (!row) return;
+    natural.style.setProperty('--fs', MATH_SIZE + 'px');
+    const room = natural.clientWidth - 6, w = row.offsetWidth, h = row.offsetHeight;
+    mathWidth = w;
+    if (room > 0) natural.style.setProperty('--fs', Math.max(MATH_LEAST, Math.min(MATH_SIZE, MATH_SIZE * room / w, MATH_SIZE * MATH_TALLEST / h)).toFixed(1) + 'px');
     placeCaret();
+  }
+  let mathWidth = 0;
+  // Every place the caret can stand, and where it is on the display.
+  function places() {
+    const out = new Map();
+    for (const el of natural.querySelectorAll('.anc, .ch')) {
+      const i = Number(el.dataset.i), r = el.getBoundingClientRect(), slot = (el.closest('.slot') || natural.querySelector('.mth')).getBoundingClientRect();
+      if (!out.has(i)) out.set(i, { i, x: r.left, top: slot.top, bottom: slot.bottom, deep: el.closest('.slot') });
+    }
+    return [...out.values()];
   }
   function placeCaret() {
     const caret = $('nat-caret');
     if (!caret) return;
-    const p = editor.selEnd;
-    const el = natural.querySelector(`.anc[data-i="${p}"]`) || natural.querySelector(`.ch[data-i="${p}"]`);
-    caret.hidden = !el || document.activeElement !== exprInput || editor.selStart !== editor.selEnd;
-    if (!el) return;
-    const box = natural.getBoundingClientRect(), r = el.getBoundingClientRect();
-    const part = el.closest('.num, .den, .pow');
-    const ref = part ? part.getBoundingClientRect() : natural.querySelector('.nat-row').getBoundingClientRect();
-    const x = r.left - box.left + natural.scrollLeft;
+    const p = places().find(p => p.i === editor.selEnd);
+    if (p && editor.past) {                       // back on the line, after the raised part
+      const r = p.deep.closest('.powb, .exp10').getBoundingClientRect(), line = (p.deep.parentElement.closest('.slot') || natural.querySelector('.mth')).getBoundingClientRect();
+      Object.assign(p, { x: r.right, top: line.top, bottom: line.bottom });
+    }
+    caret.hidden = !p || editor.finished || document.activeElement !== exprInput || editor.selStart !== editor.selEnd;
+    if (!p) return;
+    // the unit is drawn scaled on the desk: measures come back in its own pixels
+    const box = natural.getBoundingClientRect(), k = natural.offsetWidth / (box.width || 1);
+    const x = (p.x - box.left) * k + natural.scrollLeft;
     caret.style.left = x + 'px';
-    caret.style.top = (ref.top - box.top) + 'px';
-    caret.style.height = Math.max(14, ref.height) + 'px';
-    // keep the caret in sight when the line is wider than the display
+    caret.style.top = (p.top - box.top) * k + 'px';
+    caret.style.height = Math.max(14, (p.bottom - p.top) * k) + 'px';
     if (x - natural.scrollLeft < 8) natural.scrollLeft = Math.max(0, x - 8);
     else if (x - natural.scrollLeft > natural.clientWidth - 8) natural.scrollLeft = x - natural.clientWidth + 8;
   }
-  natural.addEventListener('mousedown', e => {
-    e.preventDefault();
-    let pos = editor.text.length;
-    const ch = e.target.closest('.ch'), part = e.target.closest('.num, .den, .pow');
-    if (ch) {
-      const r = ch.getBoundingClientRect(), i = Number(ch.dataset.i);
-      pos = e.clientX > r.left + r.width / 2 ? i + 1 : i;
-    } else if (part) {
-      const ancs = part.querySelectorAll(':scope > .anc');
-      const r = part.getBoundingClientRect();
-      pos = Number((e.clientX > r.left + r.width / 2 ? ancs[ancs.length - 1] : ancs[0]).dataset.i);
-    } else {
-      const r = natural.querySelector('.nat-row').getBoundingClientRect();
-      pos = e.clientX < r.left ? 0 : editor.text.length;
+  function placeAt(x, y) {
+    let best = null, least = Infinity;
+    for (const p of places()) {
+      const dy = y < p.top ? p.top - y : y > p.bottom ? y - p.bottom : 0;
+      const d = dy * 4 + Math.abs(p.x - x) + (p.bottom - p.top) * .02;     // of two at the same spot, the inner one
+      if (d < least) { least = d; best = p; }
     }
+    return best ? best.i : editor.text.length;
+  }
+  /* ↑ and ↓ go to the nearest place above or below: between the parts of a fraction, to a
+     limit, into a power. false when there is none. */
+  function moveByLine(dir) {
+    const all = places(), here = all.find(p => p.i === editor.selEnd);
+    if (!here) return false;
+    const mid = p => (p.top + p.bottom) / 2, high = here.bottom - here.top;
+    let far = all.filter(p => (mid(p) - mid(here)) * dir > Math.min(high, p.bottom - p.top) * .4);
+    // the other part of the same fraction comes before the line around it, and a power only when the caret is right by it
+    const near = far.filter(p => !(here.deep && p.deep !== here.deep && (!p.deep || p.deep.contains(here.deep))) && (!p.deep?.closest('sup') || p.deep.closest('sup').contains(here.deep) || Math.abs(p.x - here.x) < high * .3));
+    if (near.length) far = near;
+    if (!far.length) return false;
+    const cost = p => Math.abs(mid(p) - mid(here)) + Math.abs(p.x - here.x) * 1.5;
+    const to = far.reduce((a, b) => cost(b) < cost(a) ? b : a);
+    if (Math.abs(to.x - here.x) > high * 4) return false;
     editor.finished = false;
-    pos = editor.snapCaret(pos);
-    editor.setCaret(pos);
+    editor.setCaret(to.i);
+    return true;
+  }
+  natural.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const v = e.target.closest('[data-v]')?.dataset.v;
+    if (v && sheet && !e.shiftKey) {                       // a letter leads to its cell
+      if (v === sheet.target) { activeField()?.blur(); focusExpr(); render(); } else focusCell(v);
+      return;
+    }
+    activeField()?.blur();
+    const from = e.shiftKey ? editor.selStart : placeAt(e.clientX, e.clientY);
+    editor.finished = false;
+    if (e.shiftKey) editor.select(from, placeAt(e.clientX, e.clientY)); else editor.setCaret(from);
     exprInput.focus({ preventScroll: true });
     render();
+    const move = ev => { const to = placeAt(ev.clientX, ev.clientY); if (to === from) editor.setCaret(from); else editor.select(from, to); render(); };
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
   });
   exprInput.addEventListener('blur', () => { const c = $('nat-caret'); if (c) c.hidden = true; });
   exprInput.addEventListener('focus', () => requestAnimationFrame(placeCaret));
   function renderTape() {
-    const lines = editor.history.filter(h => h.result !== undefined).slice(0, 2).reverse().map(h => `${h.expr} = ${h.result}`);
+    const lines = editor.history.filter(h => h.result !== undefined).slice(0, 2).reverse().map(h => `${M.plain(h.expr)} = ${M.plain(h.result)}`);
     $('tape-text').innerHTML = lines.map(esc).join('<br>');
     tapeButton.disabled = lines.length === 0;
   }
@@ -375,10 +544,12 @@
   function focusExpr() {
     if (activeField() || notebook.isEditing()) return;
     if (document.activeElement !== exprInput) exprInput.focus({ preventScroll: true });
-    try { exprInput.setSelectionRange(editor.selStart, editor.selEnd); } catch { /* ignore */ }
+    try { exprInput.setSelectionRange(Math.min(editor.selStart, editor.selEnd), Math.max(editor.selStart, editor.selEnd)); } catch { /* ignore */ }
   }
   function syncCaret() {
-    if (document.activeElement === exprInput) editor.setCaret(exprInput.selectionStart, exprInput.selectionEnd);
+    const { selectionStart: a, selectionEnd: b } = exprInput;
+    // a selection made leftwards keeps its direction
+    if (document.activeElement === exprInput && !(a === Math.min(editor.selStart, editor.selEnd) && b === Math.max(editor.selStart, editor.selEnd))) editor.setCaret(a, b);
   }
 
   /* ---------- undo: what each key is called in the log ---------- */
@@ -404,7 +575,22 @@
     editor.insert(ins, kind);
   }
   function equals() {
-    if (askNextLetter()) return;
+    if (sheet) {
+      const open = missing()[0];
+      if (open || editor.finished) { focusCell(open ? open.name : sheet.letters.find(l => l.name !== sheet.target)?.name); return; }
+      if (worked.value === undefined) { editor.error = worked.error || (sheet.node ? '' : 'ביטוי לא שלם'); if (editor.error) return; }
+      const { form, i, line, target } = sheet, title = form ? FORMULAS[i].name : '';
+      const given = sheet.letters.filter(l => l.name !== target && valueOf(l.name)).map(l => [l.name, valueOf(l.name), l.label]);
+      const entry = { expr: filledText(), letters: editor.text, given, name: target || sheet.result || '', title, kind: 'sheet' };
+      if (form) entry.form = { name: title, line, target, values: { ...formState(i).values } };
+      activeField()?.blur();
+      editor.finishWith(worked.value, entry);
+      if (!form && target) engine.vars.set(target, worked.value);
+      ui.historyIndex = -1;
+      if (ui.panel === 'history') renderPanel();
+      if (ui.book && term.view === 'vars') renderVars();
+      return;
+    }
     const run = editor.equals();
     if (run) {
       ui.historyIndex = -1;
@@ -440,13 +626,24 @@
     if (ins !== undefined) field.setRangeText(ins === '.' ? '.' : ins, s, e, 'end');
     else if (cmd === 'back') { if (s === e && s > 0) field.setRangeText('', s - 1, s, 'end'); else field.setRangeText('', s, e, 'end'); }
     else if (cmd === 'clear') field.value = '';
-    else if (cmd === 'negate') field.setRangeText('−', s, e, 'end');
+    else if (cmd === 'negate') field.value = /^[−-]/.test(field.value) ? field.value.replace(/^[−-]\(?(.*?)\)?$/, '$1') : /[+×÷−-]/.test(field.value) ? `−(${field.value})` : '−' + field.value;
     else if (cmd === 'left' || cmd === 'right') { const p = Math.max(0, Math.min(field.value.length, s + (cmd === 'left' ? -1 : 1))); field.setSelectionRange(p, p); return; }
     else if (cmd === 'equals') { nextField(field); return; }
     else return;
     field.dispatchEvent(new Event('input', { bubbles: true }));
   }
   function nextField(field) {
+    if (field.id === 'sto-in') { storeResult(field); return; }
+    if (sheetEl.contains(field)) {                    // the next letter with no value; once there is none, the result
+      const all = sheet.letters.filter(l => l.name !== sheet.target), at = all.findIndex(l => l.name === field.dataset.cell);
+      const next = [...all.slice(at + 1), ...all.slice(0, at)].find(l => !l.optional && !valueOf(l.name));
+      if (next) { focusCell(next.name); return; }
+      if (!valueOf(field.dataset.cell) && !all[at].optional) return;
+      field.blur();
+      editor.track('חישוב', equals);
+      save(); render(); focusExpr();
+      return;
+    }
     const surface = field.closest('#formula-book') ? bookDetail : panelBody;
     const fields = [...surface.querySelectorAll('.screen-field:not([readonly])')];
     const next = fields[fields.indexOf(field) + 1];
@@ -494,15 +691,17 @@
     if (/\d/.test(ch)) return run(() => insert(ch, 'digit'), keyButton(ch));
     if (ch === '.') return run(() => insert('.', 'digit'), keyButton('.'));
     if (ch === ',') return () => insert(',', 'value');
-    if (ch === '/' && /(^|[^A-Za-z])d²?$/.test(editor.text.slice(0, editor.selEnd)) && !editor.finished) return () => insert('/', 'value');
+    if (ch === '/' && /(^|[^A-Za-z])d²?$/.test(editor.text.slice(0, editor.selEnd)) && !editor.finished) return () => insert('/', 'type');
+    // the / by the letters writes a fraction; the one on the number pad is the ÷ key
+    if (ch === '/' && e.code !== 'NumpadDivide') return run(() => editor.slash(), keyButton(undefined, 'frac'));
     const ops = { '+': '+', '-': '−', '*': '×', '/': '÷', '^': '^' };
     if (ops[ch]) return run(() => insert(ops[ch], 'op'), keyButton(ops[ch]));
     if (ch === '=') {
       return /[A-Za-zα-ωΑ-Ω]/.test(editor.text) && !editor.finished ? () => insert('=', 'op') : run(equals, keyButton(undefined, 'equals'));
     }
     if (ch === '%' || ch === '!') return run(() => insert(ch, 'post'), keyButton(ch));
-    if (ch === ' ') return () => {};
-    return () => insert(ch, 'value');
+    if (ch === ' ') return () => editor.stepOut();
+    return () => insert(ch, /[A-Za-zα-ωΑ-Ω]/.test(ch) ? 'type' : 'value');
   }
   /* The calculator reads the keyboard as a US English one, whatever layout Windows has on:
      on the Hebrew layout the bracket keys are mirrored and letters come out in Hebrew, which
@@ -537,8 +736,23 @@
     ui.historyIndex = Math.max(-1, Math.min(items.length - 1, ui.historyIndex + step));
     ui.onLine = null;
     if (ui.historyIndex < 0) { editor.clearAll(); return; }
-    editor.clearAll();
-    editor.setText(items[ui.historyIndex].expr);
+    recall(items[ui.historyIndex]);
+  }
+  /* A calculation brought back, from the history or the notebook: a formula comes back with
+     its letters and the values it had, ready to be changed. */
+  function recall(h) {
+    const i = h.form ? FORMULAS.findIndex(f => f.name === h.form.name) : -1;
+    editor.clearAll(); ui.onLine = null;
+    if (i >= 0) {
+      ui.forms[i] = { target: h.form.target, values: { ...h.form.values } };
+      const text = showLine(FORMULAS[i], h.form.line);
+      ui.onLine = { i, line: h.form.line, text };
+      editor.setText(text);
+    } else if (h.letters) {
+      for (const [name, v] of h.given || []) try { engine.vars.set(name, parseField(v)); } catch { /* keep what there is */ }
+      ui.unknown = h.name || null;
+      editor.setText(h.letters);
+    } else editor.setText(M.balance(h.expr ?? h.src));
   }
   /* Esc takes back one thing, always the nearest: first what is being typed where the caret
      is (the book's search, the calculation), and only when there is nothing left to clear
@@ -551,6 +765,11 @@
       return true;
     }
     if (ui.book && formulaBook.contains(t)) { termBack(); return true; }
+    if (t.id === 'sto-in') { ui.sto = false; t.blur(); render(); focusExpr(); return true; }
+    if (sheetEl.contains(t)) {
+      if (t.value) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); } else { t.blur(); focusExpr(); }
+      return true;
+    }
     if (ui.panel && panel.contains(t)) { closePanel(); return true; }
     if (editor.text || editor.error) return false;
     if (ui.panel) { closePanel(); return true; }
@@ -586,15 +805,25 @@
     if (e.altKey) return;
     // Inside fractions the arrows step over the hidden brackets, and up and down move between
     // numerator and denominator; elsewhere the field moves the caret itself.
-    if (t === exprInput && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && structured(editor.text)) {
+    if (t === exprInput && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
       e.preventDefault(); syncCaret();
-      editor.moveCaret(e.key === 'ArrowLeft' ? -1 : 1);
-      render(); return;
+      const from = editor.selStart;
+      if (e.key === 'Home') editor.setCaret(0); else if (e.key === 'End') editor.setCaret(editor.text.length);
+      else editor.moveCaret(e.key === 'ArrowLeft' ? -1 : 1);
+      if (e.shiftKey) editor.select(from, editor.selEnd);
+      editor.finished = false;
+      render(); focusExpr(); return;
     }
-    if (t === exprInput && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    if (e.key === 'Tab' && t === exprInput) {        // to the next part of what is being written, then to the letters
+      if (!e.shiftKey && editor.stepOut()) { e.preventDefault(); render(); focusExpr(); return; }
+      const first = sheet && sheetEl.querySelector('[data-cell]:not([readonly])');
+      if (first) { e.preventDefault(); focusCell(first.dataset.cell); }
+      return;
+    }
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) {
       syncCaret();
-      if (editor.moveVertical(e.key === 'ArrowDown' ? 1 : -1)) { e.preventDefault(); render(); focusExpr(); return; }
+      if (editor.text && !editor.finished && moveByLine(e.key === 'ArrowDown' ? 1 : -1)) { e.preventDefault(); render(); focusExpr(); return; }
+      if (e.key === 'ArrowDown' && sheet && ui.historyIndex < 0) { e.preventDefault(); focusCell(sheet.letters.find(l => l.name !== sheet.target)?.name); return; }
     }
     const action = keyAction(e, t);
     if (!action) return;
@@ -608,23 +837,25 @@
   });
   /* Pasted or IME text: use the calculator's own operator signs. */
   const normalize = s => s.replace(/\*/g, '×').replace(/\/(?!d[A-Za-z])/g, '÷').replace(/-/g, '−');
-  exprInput.addEventListener('input', () => {
+  exprInput.addEventListener('input', e => {
     const raw = exprInput.value, caret = exprInput.selectionStart;
     const value = normalize(raw);
     if (value !== raw) { exprInput.value = value; exprInput.setSelectionRange(caret, caret); }
-    editor.track('הקלדה', () => editor.setText(value, exprInput.selectionStart, exprInput.selectionEnd), 'type');
+    editor.track('הקלדה', () => {
+      editor.setText(M.balance(value), exprInput.selectionStart, exprInput.selectionEnd);
+      editor.setCaret(editor.snapCaret(editor.selEnd));
+      // what is pasted flat is drawn like the rest: its divisions become fractions, its brackets go where they say nothing
+      if (e.inputType === 'insertFromPaste') { editor.setText(M.stack(M.balance(value))); editor.setCaret(editor.text.length); }
+    }, 'type');
     render();
   });
   document.addEventListener('selectionchange', () => {
     if (document.activeElement !== exprInput) return;
-    let { selectionStart: a, selectionEnd: b } = exprInput;
-    if (a === b && structured(editor.text)) {
-      const p = editor.snapCaret(a, a < editor.selEnd ? -1 : 1);
-      if (p !== a) { a = b = p; exprInput.setSelectionRange(p, p); }
-    }
-    editor.setCaret(a, b);
+    const { selectionStart: a, selectionEnd: b } = exprInput;
+    if (exprInput.value !== editor.text || (a === Math.min(editor.selStart, editor.selEnd) && b === Math.max(editor.selStart, editor.selEnd))) return;
+    if (a === b) editor.setCaret(editor.snapCaret(a, a < editor.selEnd ? -1 : 1)); else editor.setCaret(a, b);
     renderHint();
-    if (exprLine.classList.contains('stacked')) renderNatural();
+    renderNatural();
   });
   function copyResult() {
     if (editor.error) return;
@@ -985,7 +1216,7 @@
     frame = lerpRect(m.from, m.to, e);
     if (m.extra) {
       showExtra(lerp(m.extra.from, m.extra.to, e));
-      if (typeof fitDigits === 'function') fitDigits();
+      if (typeof fitDigits === 'function') { fitDigits(); fitMath(); }
     }
     for (const [key, to] of Object.entries(m.target)) poses.set(key, lerpPose(m.start[key] || to, to, e));
     for (const l of m.leaving) {
@@ -1256,7 +1487,6 @@
      can stretch the display wider by its right edge: it never draws in narrower than that.
      A double click on the edge hands the width back to the numbers. */
   const EXTRA_STEP = 40, EXTRA_MAX = 720, DIGIT_COMFORT = 56;
-  const measureText = document.createElement('canvas').getContext('2d');
   let fitTimer = 0;
   function scheduleFit() { clearTimeout(fitTimer); fitTimer = setTimeout(fitDisplay, 60); }
   function roomForExtra() {
@@ -1267,11 +1497,7 @@
     if (!frame || stretchDrag) return;
     const own = digits.clientWidth - extraShown;
     if (own <= 0) return;
-    const cs = getComputedStyle(exprInput);
-    measureText.font = `${cs.fontSize} ${cs.fontFamily}`;
-    const text = exprInput.value;
-    const exprW = measureText.measureText(text).width + text.length * (parseFloat(cs.letterSpacing) || 0)
-      + (exprLine.classList.contains('finished') ? 40 : 0) + 8;
+    const exprW = mathWidth + (exprLine.classList.contains('finished') ? 40 : 0) + 12;
     // Upright it stays narrow: the line scrolls, and only a number too long for small digits widens it.
     const need = ui.tall ? digitUnits * 28 * .75 : Math.max(exprW, digitUnits * DIGIT_COMFORT * .75);
     const auto = need > own ? Math.ceil((need - own) / EXTRA_STEP) * EXTRA_STEP : 0;
@@ -1342,10 +1568,9 @@
   const notebook = createNotebook({
     onToggle: open => setNotes(open),
     onOpen: item => {
-      ui.onLine = null;
-      if (item.src) {
-        editor.clearAll();
-        editor.setText(item.src);
+      if (item.src || item.form || item.letters) {
+        recall(item);
+        render();
         equals();
         if (editor.error) { editor.clearAll(); editor.insert(formatNumber(item.value), 'value'); }
       } else if (Number.isFinite(item.value)) {
@@ -1360,9 +1585,10 @@
   tapeButton.addEventListener('click', () => {
     const last = editor.history.find(h => h.result !== undefined);
     if (!last) return;
-    noteFromPanel({ expr: last.expr, src: last.expr, result: last.result, value: last.value });
+    noteFromPanel(noteOf(last));
     tapeButton.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-3px)' }, { transform: 'translateY(0)' }], { duration: calm.matches ? 0 : 220 });
   });
+  const noteOf = h => ({ expr: h.expr, src: h.expr, result: h.result, value: h.value, title: h.title, letters: h.letters, given: h.given, name: h.name, form: h.form });
   function noteFromPanel(entry) {
     setNotes(true);
     notebook.addCalc(entry);
@@ -1512,7 +1738,7 @@
     setBar('ספר נוסחאות <b>›</b> משתנים', `${engine.vars.size + engine.funcs.size}`);
     const vars = [...engine.vars].map(([name, value]) => `
       <div class="var-row">
-        <div class="name">${esc(name)}</div>
+        <div class="name">${mathHTML(name)}</div>
         <input class="screen-field" data-var="${esc(name)}" value="${esc(fmt(value))}" title="אפשרות להזנת מספר או ביטוי">
         <div class="actions">
           <button class="t-act" data-act="use" data-name="${esc(name)}" title="הכנסת ${esc(name)} לשורת החישוב">[הכנסה]</button>
@@ -1530,14 +1756,14 @@
         </div>
       </div>`).join('');
     bookDetail.innerHTML = `<div class="t-vars-page">
-      ${vars || '<p class="t-lead">אין משתנים.</p>'}
-      ${funcs ? `<div class="t-section">פונקציות</div>${funcs}` : ''}
       <div class="t-section">חדש: שם, ואז ערך או ביטוי</div>
       <div class="var-add">
         <input class="screen-field" id="new-name" placeholder="t  /  f(x)" title="שם המשתנה או הפונקציה">
         <input class="screen-field" id="new-value" placeholder="9.8  /  x^2+1" title="ערך, ביטוי או גוף הפונקציה">
         <button class="t-act" data-act="add">[הוספה]</button>
       </div>
+      ${vars || '<p class="t-lead">אין משתנים.</p>'}
+      ${funcs ? `<div class="t-section">פונקציות</div>${funcs}` : ''}
       <p class="t-note">ניתן גם: <span class="ltr">A=5</span> או <span class="ltr">f(x)=x^2</span> ואז =.</p></div>`;
     renderSoft();
   }
@@ -1590,9 +1816,6 @@
   }
 
   /* ---- formulas set in dots ---- */
-  // Names whose tail is an index, though it has no digit or underscore to say so.
-  const SUBS = { Veq: ['V', 'eq'], Req: ['R', 'eq'], Rp: ['R', 'p'], Td: ['T', 'd'], Ts: ['T', 's'], Tf: ['T', 'f'], Tb: ['T', 'b'],
-    zb: ['z', 'b'], es: ['e', 's'], Patm: ['P', 'atm'], Ap: ['A', 'p'], Pe: ['P', 'e'], an: ['a', 'n'], Sn: ['S', 'n'] };
   function parseMath(src) {
     const toks = [], re = /\s*(?:(\d+(?:\.\d+)?)|([A-Za-zα-ωΑ-Ωℎ][\wα-ωΑ-Ω₀-₉]*)|(\S))/g;
     for (const m of String(src).matchAll(re)) {
@@ -1648,7 +1871,7 @@
     try { tree = parseMath(src); } catch { return esc(src); }
     const op = s => `<span class="mo">${s}</span>`;
     const name = n => {
-      const [base, sub] = SUBS[n] || (n.match(/^(.+?)_(.+)$/) || n.match(/^(\D+?)(\d+)$/) || [n, n, '']).slice(1);
+      const [base, sub] = M.splitName(n);
       const body = `${esc(base)}${sub ? `<sub>${esc(sub)}</sub>` : ''}`;
       return vars && vars.has(n) ? `<span class="mv${n === target ? ' on' : ''}" data-v="${esc(n)}">${body}</span>` : `<span class="mi">${body}</span>`;
     };
@@ -1774,7 +1997,7 @@
     const open = `<button type="button" class="t-row" role="option" data-row="${k}">`;
     if (it.kind === 'formula') {
       const f = FORMULAS[it.i];
-      return `${open}<span class="t-no">${FORMULA_NO[it.i]}</span><span class="t-name">${mark(f.name, q)}</span>${f.eq ? `<span class="t-eq" dir="ltr">${mathHTML(f.eq)}</span>` : ''}</button>`;
+      return `${open}<span class="t-no">${FORMULA_NO[it.i]}</span><span class="t-name">${mark(f.name, q)}</span>${f.eq ? `<span class="t-eq" dir="ltr">${M.html(showLine(f))}</span>` : ''}</button>`;
     }
     if (it.kind === 'const') return `${open}<span class="t-no t-sym" dir="ltr">${mathHTML(it.c.symbol)}</span><span class="t-name">${mark(it.c.label, q)}</span><span class="t-val" dir="ltr">${esc(constValue(it.c))}</span></button>`;
     return `${open}<span class="t-no t-sym" dir="ltr">ƒ</span><span class="t-name">${mark(it.f.label, q)}</span><span class="t-val" dir="ltr">${esc(it.f.insert.replace(/\($/, '( )'))}</span></button>`;
@@ -2035,13 +2258,13 @@
     const notes = [f.note, angleNote].filter(Boolean);
     bookDetail.innerHTML = `<div class="t-form">
       <h3 class="t-title"><span class="t-fno">${FORMULA_NO[i]}</span>${esc(f.name)}<span class="t-star">${ui.favs.includes(f.name) ? '★' : ''}</span></h3>
-      ${f.eq ? `<div class="t-formula" dir="ltr">${mathHTML(f.eq, vset, st.target)}</div>` : ''}
+      ${f.eq ? `<div class="t-formula" dir="ltr">${M.html(showLine(f), { names: [...vset], on: st.target })}</div>` : ''}
       ${f.type === 'eq' ? '<p class="t-lead">הערך אותו יש לחשב; לחיצה על אות בנוסחה או שורה</p>' : ''}
       ${f.type === 'eq' ? '<button type="button" class="t-act t-put" data-act="f-put" data-k="0" title="הנוסחה עוברת לשורת החישוב, עם הערכים שכבר מולאו (F3)">[ העברת הנוסחה למחשבון ]</button>' : ''}
       ${rows}
       <div class="t-results" id="f-results" aria-live="polite"></div>
       ${f.type === 'compute' ? `<div class="t-section">העברת הנוסחה למחשבון</div>${f.lines.map((l, k) => `<button type="button" class="t-act t-line" data-act="f-put" data-k="${k}" title="העברה לשורת החישוב, עם הערכים שכבר מולאו">
-        <span>${esc(l.label)}</span><span class="t-src" dir="ltr">${esc(calcLine(f, { line: k }).text)}</span><span>[למחשבון]</span></button>`).join('')}` : ''}
+        <span>${esc(l.label)}</span><span class="t-src" dir="ltr">${M.html(showLine(f, k))}</span><span>[למחשבון]</span></button>`).join('')}` : ''}
       ${notes.map(n => `<p class="t-note">${esc(n)}</p>`).join('')}
     </div>`;
     computeFormula(i);
@@ -2110,18 +2333,20 @@
     if (!ui.lastResults) return;
     const { i, results } = ui.lastResults;
     const f = FORMULAS[i], st = formState(i), r = results[k];
-    const inputs = f.type === 'eq'
-      ? Object.keys(f.vars).filter(v => v !== st.target).map(v => `${v} = ${st.values[v]}`).join(',  ')
-      : f.inputs.filter(inp => st.values[inp.name]).map(inp => `${inp.name} = ${st.values[inp.name]}`).join(',  ');
-    noteFromPanel({ title: f.name, expr: inputs, result: `${r.name || r.label} = ${r.text ?? fmt(r.value)}`, value: r.value, src: r.expr || null });
+    const names = f.type === 'eq' ? Object.entries(f.vars) : f.inputs.map(inp => [inp.name, inp.label]);
+    const given = names.filter(([n]) => n !== st.target && String(st.values[n] ?? '').trim()).map(([n, label]) => [n, st.values[n], label]);
+    const line = f.type === 'eq' ? 0 : f.lines.findIndex(l => l.label === r.label);
+    noteFromPanel({ title: f.name, given, letters: line >= 0 ? showLine(f, line) : null, name: r.name || r.label, result: r.text ?? fmt(r.value), value: r.value,
+      expr: null, src: r.expr || null, form: line >= 0 ? { name: f.name, line, target: st.target, values: { ...st.values } } : null });
   }
 
   /* history */
   function renderHistory() {
     const rows = editor.history.map((h, k) => `<div class="hist-row">
         <button class="load" data-hist="${k}" title="פתח בשורת החישוב">
-          <div class="expr-txt">${esc(h.expr)}</div>
-          ${h.result !== undefined ? `<div class="res">= ${esc(h.result)}</div>` : ''}
+          ${h.title ? `<div class="hist-title" dir="rtl">${esc(h.title)}</div>` : ''}
+          <div class="expr-txt">${M.html(M.balance(h.expr))}</div>
+          ${h.result !== undefined ? `<div class="res">${h.name && h.kind !== 'value' ? M.html(h.name) + ' ' : ''}= ${M.html(h.result)}</div>` : ''}
         </button>
         ${h.result !== undefined ? `<button class="pbtn" data-act="h-note" data-k="${k}">מחברת</button>` : '<span></span>'}
       </div>`).join('');
@@ -2142,6 +2367,7 @@
     if (b.dataset.target !== undefined && ui.formula !== null) {
       formState(ui.formula).target = b.dataset.target;
       renderFormulaForm(ui.formula);
+      if (sheet?.form && sheet.i === ui.formula) { editor.finished = false; editor.message = ''; render(); }
       const open = [...bookDetail.querySelectorAll('[data-fvar]:not([readonly])')];
       (open.find(el => !el.value) || open[0])?.focus({ preventScroll: true });
       return;
@@ -2157,8 +2383,7 @@
     }
     if (b.dataset.hist !== undefined) {
       const h = editor.history[Number(b.dataset.hist)];
-      ui.onLine = null;
-      editor.track('שליפה מההיסטוריה', () => { editor.clearAll(); editor.setText(h.expr); });
+      editor.track('שליפה מההיסטוריה', () => recall(h));
       closePanel(); render(); return;
     }
     switch (act) {
@@ -2171,7 +2396,7 @@
       case 'r-use': useResult(Number(b.dataset.k)); break;
       case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; engine.vars.set(r.name, r.value); save(); flash(`${r.name} = ${fmt(r.value)}`); break; }
       case 'r-note': formulaNote(Number(b.dataset.k)); break;
-      case 'h-note': { const h = editor.history[Number(b.dataset.k)]; noteFromPanel({ expr: h.expr, src: h.expr, result: h.result, value: h.value }); break; }
+      case 'h-note': { const h = editor.history[Number(b.dataset.k)]; noteFromPanel(noteOf(h)); break; }
       case 'h-clear': editor.history = []; save(); renderHistory(); render(); break;
       case 'a-go': editor.goTo(Number(b.dataset.k)); save(); render(); break;
       case 'a-undo': undo(); save(); render(); break;
@@ -2245,6 +2470,8 @@
     if (t.dataset.fvar !== undefined && ui.formula !== null) {
       formState(ui.formula).values[t.dataset.fvar] = t.value;
       computeFormula(ui.formula);
+      if (sheet?.form && sheet.i === ui.formula) { editor.finished = false; editor.message = ''; render(); }
+      save();
     }
   });
   for (const surface of [panelBody, formulaBook]) surface.addEventListener('change', e => {

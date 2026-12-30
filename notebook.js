@@ -13,6 +13,7 @@
     let tool = 'select';
     let selected = null;          // { kind: 'item' | 'arrow', id }
     let activeCalc = null;
+    let fresh = null;             // the calculation just written, for its pen stroke
     let editing = null;           // id of the text item being edited
     let engaged = false;          // last pointer interaction happened inside the notebook
 
@@ -52,10 +53,20 @@
       div.style.left = item.x + 'px';
       div.style.top = item.y + 'px';
       if (item.type === 'calc') {
-        const line = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; div.appendChild(d); };
-        if (item.title) line('t', item.title);
-        if (item.expr) line('e', item.expr);
-        line('r', (item.expr ? '= ' : '') + item.result);
+        /* As it would be written in an exercise book: the formula, what is given, the numbers
+           in their places, and the result. */
+        const M = root.NoamMath, math = t => M.html(t);
+        const line = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; div.appendChild(d); };
+        const plain = t => { const d = document.createElement('i'); d.textContent = t; return d.innerHTML; };
+        const written = t => { const s = M.stack(String(t)); return s.length ? math(s) : plain(t); };
+        const isName = /^[A-Za-zα-ωΑ-Ω][\wα-ωΑ-Ω₀-₉]{0,7}$/.test(item.name || '');
+        const lead = isName ? math(item.name) + '&nbsp;=' : item.name ? plain(item.name) + ' =' : '=';
+        if (item.title) line('t', plain(item.title));
+        if (item.letters) line('e', written(item.letters));
+        if (item.given && item.given.length) line('given', item.given.map(([n, v]) => `<span>${n.length > 7 ? '' : math(n) + '&nbsp;=&nbsp;'}${written(v)}</span>`).join(''));
+        if (item.expr) line('e', written(item.expr));
+        line('r', `<span class="lead">${lead}</span><span class="end">${written(item.result)}</span>`);
+        if (item.id === fresh) div.classList.add('fresh');
         if (item.id === activeCalc) div.classList.add('active');
         div.title = 'לחץ לפתיחת החישוב במחשבון';
       } else {
@@ -140,7 +151,9 @@
       activeCalc = item.id;
       select({ kind: 'item', id: item.id });
       save();
+      fresh = item.id;
       render();
+      fresh = null;
       const n = elOf(item.id);
       if (n) n.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }

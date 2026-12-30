@@ -1,10 +1,11 @@
 /* Formula catalog. "eq" entries are equations: leave one field empty (or pick it) and it is solved for.
    "compute" entries take inputs and return a list of labelled results. */
 (function (root, factory) {
-  const api = factory(root.Noam || (typeof require === 'function' ? require('./engine.js') : null));
+  const api = factory(root.Noam || (typeof require === 'function' ? require('./engine.js') : null),
+    root.NoamMath || (typeof require === 'function' ? require('./mathtext.js') : null));
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.NoamFormulas = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Noam) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Noam, M) {
   'use strict';
   const { stats, dist, finance, formatNumber } = Noam;
 
@@ -602,6 +603,13 @@
     return { text: fillLine(src, vals, Object.keys(names)), names, target: null };
   }
 
+  /* A formula as it is written by hand, letters and all: what the display shows while its
+     values are given in the cells below it. line picks one of a "compute" entry's results. */
+  function showLine(f, line = 0) {
+    if (f.type === 'eq') return M.stack(fillLine(f.eq, {}, Object.keys(f.vars)));
+    return M.stack(fillLine(f.lines[line].src.replace(/\[([^\]]*)\]/g, ''), {}, f.inputs.map(i => i.name)));
+  }
+
   /* ---- reference lists ---- */
   const CONSTANT_LIST = Object.entries(Noam.CONSTANTS).map(([symbol, c]) => ({ symbol, ...c }));
   const FUNCTION_LIST = [
@@ -619,5 +627,5 @@
     ['rand()', 'מספר אקראי בין 0 ל־1'], ['randint(', 'שלם אקראי: randint(a, b)']
   ].map(([insert, label]) => ({ insert, label }));
 
-  return { CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, fillLine, namesIn };
+  return { CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, showLine, fillLine, namesIn };
 });
