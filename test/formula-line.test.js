@@ -128,3 +128,12 @@ test('the search finds a formula as it is written, by its quantities, in English
     if (f.eq) assert.ok(search(f.eq).items.slice(0, 3).some(r => r.kind === 'formula' && (r.i === i || FORMULAS[r.i].eq.toLowerCase().replace(/[₀\s·]/g, '') === f.eq.toLowerCase().replace(/[₀\s·]/g, ''))), f.eq);
   });
 });
+
+test('a result goes on into the letters that measure the same thing', () => {
+  const { takes } = require('../formulas.js');
+  assert.ok(takes('מהירות [m/s]', 'מהירות [m/s]'));
+  assert.ok(takes('מהירות [m/s]', 'מהירות התחלתית'));
+  assert.ok(!takes('מהירות [m/s]', 'מהירות רוח [km/h]'));
+  assert.ok(!takes('מסה מולרית [g/mol]', 'מסה כוללת'));
+  assert.ok(!takes('כוח [N]', 'מסה [kg]'));
+});

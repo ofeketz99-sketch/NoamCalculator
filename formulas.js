@@ -641,6 +641,14 @@
     return !!x.unit && x.unit === y.unit && (x.text.includes(y.text) || y.text.includes(x.text));
   }
 
+  /* Whether a result can go into a letter of another formula: the same quantity, or the same
+     one named more closely where a label gives no units ("מהירות [m/s]", "מהירות התחלתית"). */
+  function takes(result, label) {
+    if (sameQuantity(result, label)) return true;
+    const cut = s => /^(.*?)\s*(?:[[(].*)?$/.exec(s.trim())[1], unit = s => /\[/.test(s);
+    return !(unit(result) && unit(label)) && cut(result).length > 1 && cut(label).startsWith(cut(result) + ' ');
+  }
+
   /* ---- search ----
      A formula is found by its name, by the quantities in it (in Hebrew or English), by its
      number, or by the way it is written: mv^2, F=ma, E=1/2mv². */
@@ -806,5 +814,5 @@
     return { near: loose, items: found.map(({ it, why }) => it.kind === 'formula' ? { kind: 'formula', i: it.i, why } : it.kind === 'const' ? { kind: 'const', c: it.c } : { kind: 'func', f: it.f }) };
   }
 
-  return { search, sameQuantity, CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, showLine, fillLine, namesIn };
+  return { search, takes, sameQuantity, CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, showLine, fillLine, namesIn };
 });
