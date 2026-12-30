@@ -627,5 +627,19 @@
     ['rand()', 'מספר אקראי בין 0 ל־1'], ['randint(', 'שלם אקראי: randint(a, b)']
   ].map(([insert, label]) => ({ insert, label }));
 
-  return { CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, showLine, fillLine, namesIn };
+  /* Whether two labels name the same quantity: the same words, or one inside the other when
+     both are in the same units. "אלבדו [%]" and "אלבדו (0–1)" are not: a value of one is
+     wrong in the other. */
+  function sameQuantity(a, b) {
+    const cut = s => {
+      const m = /^(.*?)\s*[[(]([^\])]*)[\])]\s*$/.exec(s.trim());
+      return m ? { text: m[1].trim(), unit: m[2].trim() } : { text: s.trim(), unit: '' };
+    };
+    const x = cut(a), y = cut(b);
+    if (x.unit && y.unit && x.unit !== y.unit) return false;
+    if (x.text === y.text) return true;
+    return !!x.unit && x.unit === y.unit && (x.text.includes(y.text) || y.text.includes(x.text));
+  }
+
+  return { sameQuantity, CATEGORIES, FORMULAS: F, CONSTANT_LIST, FUNCTION_LIST, list, calcLine, showLine, fillLine, namesIn };
 });

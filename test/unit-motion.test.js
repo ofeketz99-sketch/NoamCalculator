@@ -14,7 +14,9 @@ const source = app.slice(from, to);
 function setup({ calm = false, sheet = { w: 3000, h: 1400 }, at = null } = {}) {
   let now = 1000, frame = null;
   const el = (w, h, hidden = true) => ({
-    offsetWidth: w, offsetHeight: h, hidden, inert: false, style: {},
+    add: { w: 0, h: 0 }, hidden, inert: false,
+    get offsetWidth() { return w + this.add.w; }, get offsetHeight() { return h + this.add.h; },
+    get style() { const add = this.add; return this.css ||= { setProperty(k, v) { if (k === '--add-w') add.w = parseFloat(v); if (k === '--add-h') add.h = parseFloat(v); } }; },
     contains: () => false, querySelector: () => ({ offsetHeight: 180 }), animate: () => ({ cancel() {} })
   });
   const machine = el(612, 600, false), sci = el(376, 500), notebookEl = el(500, 500), formulaBook = el(760, 500);
@@ -216,4 +218,27 @@ test('upright: the scientific unit slides in from below, stands under the calcul
   assert.equal(s.el.sci.hidden, true);
   assert.equal(Math.round(s.frame.h), Math.round(h0));
   assert.ok(Math.abs(s.screenX('machine') - at) < 1);
+});
+
+test('square: two units beside the calculator make two rows whose outer edges are in line', () => {
+  const box = (s, key) => { const p = s.poses.get(key), e = s.el[key]; return { l: p.x, t: p.y, r: p.x + e.offsetWidth * p.s, b: p.y + e.offsetHeight * p.s }; };
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1.5, `${what}: ${a} / ${b}`);
+  for (const open of [['sci', 'notes', 'book'], ['sci', 'notes'], ['sci', 'book'], ['notes', 'book'], ['book', 'notes', 'sci']]) {
+    const s = setup({ sheet: { w: 3000, h: 2000 } }); s.ui.square = true; s.settle();
+    for (const key of open) { s.open(key); s.run(); }
+    const all = ['machine', ...open].map(k => [k, box(s, k)]), what = open.join('+');
+    for (const [k, b] of all) for (const [k2, b2] of all) if (k < k2) assert.ok(b.r <= b2.l || b2.r <= b.l || b.b <= b2.t || b2.b <= b.t, `${what}: ${k} and ${k2} apart`);
+    const right = Math.max(...all.map(([, b]) => b.r));
+    near(right, s.frame.w - 40, what + ' right edge');
+    assert.ok(s.frame.w / s.frame.h < 1.3 && s.frame.w / s.frame.h > .75, `${what}: ${(s.frame.w / s.frame.h).toFixed(2)} is about square`);
+    if (open.includes('notes')) assert.equal(s.el.notes.offsetWidth, 500, 'the page keeps its width');
+    for (const key of [...open]) { s.close(key); s.run(); assert.equal(s.el[key].hidden, true); }
+    assert.equal(Math.round(s.frame.w), 692);
+  }
+});
+
+test('square, then flat again: every unit is back to its own size', () => {
+  const s = setup(); s.ui.square = true; for (const k of ['sci', 'notes', 'book']) { s.open(k); s.run(); }
+  s.ui.square = false; s.startMotion(); s.run();
+  for (const k of ['sci', 'notes', 'book']) assert.deepEqual(s.el[k].add, { w: 0, h: 0 });
 });

@@ -2,7 +2,7 @@
   'use strict';
   const { Engine, Editor, formatNumber, CONSTANTS, CalcError } = Noam;
   const M = NoamMath;
-  const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST, calcLine, showLine, fillLine, namesIn } = NoamFormulas;
+  const { CATEGORIES, FORMULAS, CONSTANT_LIST, FUNCTION_LIST, calcLine, showLine, fillLine, namesIn, sameQuantity } = NoamFormulas;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -15,7 +15,7 @@
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
   const PAPERS = ['white', 'yellow', 'beige'];
-  const ui = { sci: false, notes: false, book: false, tall: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, tips: true, tipsSeen: {}, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, unknown: null, sto: false, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
+  const ui = { sci: false, notes: false, book: false, tall: false, square: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, tips: true, tipsSeen: {}, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, unknown: null, sto: false, formulaCat: 'math', formulaQuery: '', forms: {}, meanings: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -47,12 +47,14 @@
     if (Number.isFinite(saved.tallW)) ui.tallW = Math.max(0, Math.min(720, saved.tallW));
     ui.book = !!saved.book;
     ui.tall = !!saved.tall;
+    ui.square = !!saved.square && !ui.tall;
     // the values last given to each formula
     (Array.isArray(saved.forms) ? saved.forms : []).forEach(([name, st]) => {
       const i = FORMULAS.findIndex(f => f.name === name), f = FORMULAS[i];
       if (!f || !st || typeof st.values !== 'object') return;
-      ui.forms[i] = { target: f.type === 'eq' ? (st.target in f.vars ? st.target : Object.keys(f.vars)[0]) : null, values: { ...st.values } };
+      ui.forms[i] = { target: f.type === 'eq' ? (st.target in f.vars ? st.target : Object.keys(f.vars)[0]) : null, values: { ...st.values }, on: { ...st.on }, off: { ...st.off } };
     });
+    if (saved.meanings && typeof saved.meanings === 'object') for (const [k, m] of Object.entries(saved.meanings)) if (typeof m?.label === 'string') ui.meanings[k] = { label: m.label, value: Number(m.value) };
     const names = v => Array.isArray(v) ? v.filter(n => typeof n === 'string' && FORMULAS.some(f => f.name === n)) : [];
     ui.favs = names(saved.favs); ui.recent = names(saved.recent).slice(0, 12);
   }
@@ -63,8 +65,9 @@
         history: editor.history.slice(0, 80), vars: [...engine.vars],
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
         sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk, paper: ui.paper,
-        sound: ui.sound, tips: ui.tips, tipsSeen: ui.tipsSeen, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW, tall: ui.tall, tallW: ui.tallW,
+        sound: ui.sound, tips: ui.tips, tipsSeen: ui.tipsSeen, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW, tall: ui.tall, square: ui.square, tallW: ui.tallW,
         favs: ui.favs, recent: ui.recent, lettersOpen: true,
+        meanings: Object.fromEntries(Object.entries(ui.meanings).filter(([k]) => meaningOf(k))),
         forms: Object.entries(ui.forms).filter(([, st]) => Object.values(st.values).some(v => String(v ?? '').trim())).map(([i, st]) => [FORMULAS[i].name, st])
       }));
     } catch { /* storage full or unavailable */ }
@@ -209,6 +212,60 @@
      wherever that letter is used again. */
   const sheetEl = $('sheet');
   let sheet = null;       // { form, i, line, letters: [{ name, label, wide, optional }], target, node }
+  /* ---------- kept variables in the formulas ----------
+     A letter of a formula that has no value of its own takes the variable kept under the same
+     name, and follows it when it changes. A variable kept from a formula remembers what it
+     measures: where the letter stands for something else it is only offered, never placed. */
+  function meaningOf(name) {
+    const m = ui.meanings[name];
+    return m && engine.vars.has(name) && Object.is(engine.vars.get(name), m.value) ? m.label : '';   // set anew by hand, it is just a number
+  }
+  function keepVar(name, value, label = '') {
+    engine.vars.set(name, value);
+    if (label) ui.meanings[name] = { label, value }; else delete ui.meanings[name];
+  }
+  const labelIn = (f, name) => f.type === 'eq' ? f.vars[name] : f.inputs.find(inp => inp.name === name)?.label;
+  // { text, linked, offer, meaning } for a letter of formula i that has a variable, else null
+  function linkOf(i, name) {
+    const f = FORMULAS[i], st = formState(i);
+    if (st.target === name || !engine.vars.has(name) || !Number.isFinite(engine.vars.get(name))) return null;
+    if (f.type !== 'eq' && f.inputs.find(inp => inp.name === name)?.type) return null;       // an expression or a text
+    const own = String(st.values[name] ?? '').trim(), text = formatNumber(engine.vars.get(name)), meaning = meaningOf(name);
+    const fits = !meaning || sameQuantity(meaning, labelIn(f, name) || '');
+    const linked = !own && (st.on?.[name] === meaning || (fits && !st.off?.[name]));
+    let equal = false;
+    if (own && !linked) try { equal = formatNumber(parseField(own)) === text; } catch { /* half a number */ }
+    return { text, linked, offer: !linked && !equal && (fits || !own), meaning };
+  }
+  const valueIn = (i, name) => {
+    const own = String(formState(i).values[name] ?? '').trim();
+    if (own) return own;
+    const l = linkOf(i, name);
+    return l?.linked ? l.text : '';
+  };
+  const lettersOf = f => f.type === 'eq' ? Object.keys(f.vars) : f.inputs.map(inp => inp.name);
+  const valuesOf = i => ({ ...formState(i).values, ...Object.fromEntries(lettersOf(FORMULAS[i]).map(n => [n, valueIn(i, n)]).filter(([, v]) => v)) });
+  function typeValue(i, name, raw) {
+    const st = formState(i);
+    st.values[name] = raw;
+    if (st.on) delete st.on[name];
+    (st.off ||= {})[name] = true;          // emptied by hand, it stays empty
+  }
+  function placeVar(i, name) {
+    const st = formState(i);
+    delete st.values[name];
+    if (st.off) delete st.off[name];
+    (st.on ||= {})[name] = meaningOf(name);     // agreed to for what it is now, not for what may be kept there later
+    editor.finished = false; editor.message = '';
+    save();
+    if (ui.book && ui.formula === i && term.view === 'form') computeFormula(i);
+    render();
+  }
+  const linkTitle = (name, l) => l.linked ? `הערך מגיע מהמשתנה השמור ${name}${l.meaning ? ` (${l.meaning})` : ''}. הקלדה מחליפה אותו`
+    : `הצבת המשתנה השמור: ${name} = ${l.text}${l.meaning ? ` (${l.meaning})` : ''}`;
+  // The formula's page in the book, after a variable was changed elsewhere.
+  function refreshBook() { if (ui.book && ui.formula !== null && term.view === 'form') computeFormula(ui.formula); }
+
   function readSheet() {
     const form = ui.onLine;
     if (form && editor.text === form.text) {
@@ -236,7 +293,7 @@
     }
     return names.length ? { form: false, text: editor.text, letters: names.map(name => ({ name, label: '' })), target, node } : null;
   }
-  const valueOf = name => sheet.form ? String(formState(sheet.i).values[name] ?? '').trim() : engine.vars.has(name) ? formatNumber(engine.vars.get(name)) : '';
+  const valueOf = name => sheet.form ? valueIn(sheet.i, name) : engine.vars.has(name) ? formatNumber(engine.vars.get(name)) : '';
   const missing = () => sheet.letters.filter(l => l.name !== sheet.target && !l.optional && !valueOf(l.name));
   /* { value } when every letter has one, { error } when they cannot be worked out, else {} */
   function workOut() {
@@ -246,7 +303,7 @@
         if (!sheet.node) return {};
         return { value: sheet.target ? engine.solveFor(sheet.node, sheet.target).value : engine.evaluate(sheet.node) };
       }
-      const f = FORMULAS[sheet.i], { text } = calcLine(f, { values: formState(sheet.i).values, target: sheet.target, line: sheet.line });
+      const f = FORMULAS[sheet.i], { text } = calcLine(f, { values: valuesOf(sheet.i), target: sheet.target, line: sheet.line });
       const right = sheet.target && !text.startsWith('solve(') ? text.slice(text.indexOf('=') + 1) : text;
       return { value: engine.evaluate(editor.source(right)) };
     } catch (err) { return { error: err instanceof CalcError ? err.message : 'ביטוי לא תקין' }; }
@@ -261,7 +318,7 @@
   }
   // The calculation with its values in place of the letters.
   function filledText() {
-    if (sheet.form && FORMULAS[sheet.i].type !== 'eq') return M.stack(calcLine(FORMULAS[sheet.i], { values: formState(sheet.i).values, line: sheet.line }).text);
+    if (sheet.form && FORMULAS[sheet.i].type !== 'eq') return M.stack(calcLine(FORMULAS[sheet.i], { values: valuesOf(sheet.i), line: sheet.line }).text);
     const vals = Object.fromEntries(sheet.letters.filter(l => l.name !== sheet.target).map(l => [l.name, valueOf(l.name)]));
     return fillLine(editor.text, vals);
   }
@@ -285,7 +342,7 @@
   function setValue(name, raw) {
     raw = raw.trim();
     if (sheet.form) {
-      formState(sheet.i).values[name] = raw;
+      typeValue(sheet.i, name, raw);
       if (ui.book && ui.formula === sheet.i) {          // the page of the formula in the book shows the same values
         const twin = bookDetail.querySelector(`[data-fvar="${CSS.escape(name)}"]`);
         if (twin && !twin.readOnly && twin !== document.activeElement) twin.value = raw;
@@ -293,6 +350,7 @@
       }
     } else if (!raw) engine.vars.delete(name);
     else engine.vars.set(name, parseField(raw));
+    if (!sheet.form) refreshBook();
     editor.finished = false; editor.error = ''; editor.message = '';
   }
   let sheetKey = '';
@@ -306,7 +364,7 @@
           const on = l.name === sheet.target;
           return `<div class="cellv${on ? ' target' : ''}${l.wide ? ' wide' : ''}">
             <span class="cv-name" data-scrub="${esc(l.name)}" title="${esc(l.label || l.name)}${on ? '' : '. גרירה לצדדים משנה את הערך'}"><b dir="ltr">${l.wide && l.name.length > 1 ? '' : mathHTML(l.name)}</b><span class="cv-label">${esc(l.label)}</span></span>
-            <span class="cv-val"><input class="screen-field" data-cell="${esc(l.name)}" dir="ltr" spellcheck="false" autocomplete="off" aria-label="${esc(l.label || l.name)}" placeholder="${on ? '?' : esc(l.placeholder || (l.optional ? 'אופציונלי' : ''))}"${on ? ' readonly tabindex="-1"' : ''}><span class="cv-show" dir="ltr" aria-hidden="true"></span></span>
+            <span class="cv-val"><input class="screen-field" data-cell="${esc(l.name)}" dir="ltr" spellcheck="false" autocomplete="off" aria-label="${esc(l.label || l.name)}" placeholder="${on ? '?' : esc(l.placeholder || (l.optional ? 'אופציונלי' : ''))}"${on ? ' readonly tabindex="-1"' : ''}><span class="cv-show" dir="ltr" aria-hidden="true"></span><button type="button" class="cv-var" tabindex="-1" data-var-of="${esc(l.name)}" hidden>VAR</button></span>
             ${sheet.target ? `<button type="button" class="cv-pick" tabindex="-1" data-pick="${esc(l.name)}" aria-pressed="${on}" title="${on ? 'זה הערך שמחושב' : 'לחשב את ' + esc(l.label || l.name)}">?</button>` : ''}
           </div>`; }).join('')}</div>`;
       sheetEl.hidden = !sheet;
@@ -321,12 +379,20 @@
       el.classList.remove('bad');
       el.nextElementSibling.innerHTML = !v ? '' : /^[\d.,\s−-]+$/.test(v) || l.name === 'formula' ? esc(v) : M.html(M.stack(fillLine(v, {})));
       el.closest('.cellv').classList.toggle('open', !v && !l.optional);
+      const link = sheet.form && !on ? linkOf(sheet.i, l.name) : null, tag = el.parentElement.querySelector('.cv-var');
+      tag.hidden = !(link?.linked || link?.offer);
+      tag.classList.toggle('linked', !!link?.linked);
+      if (!tag.hidden) tag.title = linkTitle(l.name, link);
+      // room for the mark: the number is shown shorter, and is whole in the field and in the calculation
+      if (link?.linked && v.length > 10) el.nextElementSibling.innerHTML = M.html(M.stack(formatNumber(Number(engine.vars.get(l.name).toPrecision(8)))));
     }
   }
   sheetEl.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
   sheetEl.addEventListener('click', e => {
     e.stopPropagation();
     if (e.target.closest('.sh-name')) { if (!ui.book) setBook(true); openFormula(sheet.i); return; }
+    const kept = e.target.closest('.cv-var:not(.linked)')?.dataset.varOf;
+    if (kept) { activeField()?.blur(); placeVar(sheet.i, kept); return; }
     const pick = e.target.closest('[data-pick]')?.dataset.pick;
     if (pick) { pickUnknown(pick); return; }
     const name = e.target.closest('.cellv')?.querySelector('[data-cell]')?.dataset.cell;
@@ -394,8 +460,11 @@
     try {
       const node = engine.parse(name);
       if (node.type !== 'var' || name in CONSTANTS || engine.isFunctionName(name)) throw new CalcError(`${name} הוא שם שמור או לא תקין`);
-      engine.vars.set(name, editor.result.value);
-      ui.sto = false; field.blur();
+      // what it measures, when it is the result of a formula
+      const last = editor.history.find(h => h.result !== undefined), form = last?.form && Object.is(last.value, editor.result.value) ? last.form : null;
+      const f = form && FORMULAS.find(f => f.name === form.name);
+      keepVar(name, editor.result.value, !f ? '' : f.type === 'eq' ? f.vars[form.target] : f.lines[form.line]?.label);
+      ui.sto = false; field.blur(); refreshBook();
       save(); render(); if (ui.book && term.view === 'vars') renderVars();
       flash(`${name} = ${formatNumber(editor.result.value)}`); focusExpr();
     } catch (err) { field.classList.add('bad'); field.title = err.message; }
@@ -584,7 +653,7 @@
       const { form, i, line, target } = sheet, title = form ? FORMULAS[i].name : '';
       const given = sheet.letters.filter(l => l.name !== target && valueOf(l.name)).map(l => [l.name, valueOf(l.name), l.label]);
       const entry = { expr: filledText(), letters: editor.text, given, name: target || sheet.result || '', title, kind: 'sheet' };
-      if (form) entry.form = { name: title, line, target, values: { ...formState(i).values } };
+      if (form) entry.form = { name: title, line, target, values: valuesOf(i) };
       activeField()?.blur();
       editor.finishWith(worked.value, entry);
       if (!form && target) engine.vars.set(target, worked.value);
@@ -595,6 +664,7 @@
     }
     const run = editor.equals();
     if (run) {
+      refreshBook();
       ui.historyIndex = -1;
       if (ui.panel === 'history') renderPanel();
       if (ui.book && term.view === 'vars') renderVars();
@@ -746,7 +816,8 @@
     const i = h.form ? FORMULAS.findIndex(f => f.name === h.form.name) : -1;
     editor.clearAll(); ui.onLine = null;
     if (i >= 0) {
-      ui.forms[i] = { target: h.form.target, values: { ...h.form.values } };
+      ui.forms[i] = { target: h.form.target, values: { ...h.form.values },
+        off: Object.fromEntries(lettersOf(FORMULAS[i]).map(n => [n, true])) };     // exactly the values it had
       const text = showLine(FORMULAS[i], h.form.line);
       ui.onLine = { i, line: h.form.line, text };
       editor.setText(text);
@@ -926,8 +997,26 @@
   const deskEl = $('desk'), deskTex = $('desk-tex');
   const L = window.NoamLayout;
   /* Upright, the calculator is narrow with its keys in four columns, and the scientific unit
-     stands below it, as wide as it is, rather than on its left. */
-  const isBelow = key => !!ui.tall && key === 'sci';
+     stands below it, as wide as it is, rather than on its left.
+     Square, once two units are open beside the calculator they stand in two rows: the
+     scientific unit below the calculator, the notebook on its right, and the formula book
+     in the corner that is left. What remains is filled, so the four edges are straight:
+     the scientific unit and the book widen, the notebook and the book grow taller. The
+     notebook keeps its width, so nothing written on it has to move. */
+  const inRows = () => !!ui.square && !ui.tall && [ui.sci, ui.notes, ui.book].filter(Boolean).length > 1;
+  const isBelow = key => ui.tall ? key === 'sci' : inRows() && (key === 'sci' || (key === 'book' && ui.notes));
+  let lower = new Set();       // the units standing below, kept for one that is on its way out
+  const markLower = () => { lower = new Set(UNITS.map(u => u.key).filter(k => isOpen(k) ? isBelow(k) : lower.has(k))); };
+  /* What a unit is given beyond its own size, in px of the layout: { w, h }. */
+  const NONE = { w: 0, h: 0 }, added = {};
+  function showAdded(key, a) {
+    const was = added[key] || NONE;
+    if (Math.abs(was.w - a.w) < .05 && Math.abs(was.h - a.h) < .05) return false;
+    added[key] = { w: a.w, h: a.h };
+    unitOf(key).el.style.setProperty?.('--add-w', a.w.toFixed(1) + 'px');
+    unitOf(key).el.style.setProperty?.('--add-h', a.h.toFixed(1) + 'px');
+    return true;
+  }
   let panelTarget = 0, panelMotion = null, preferredScale = 1;
   /* How much wider than its own the display is: as wide as the numbers on it need, never
      narrower than the person stretched it. extraNow is where it is going, extraShown what
@@ -954,7 +1043,10 @@
 
   function layout() {
     const machineH = machine.offsetHeight - (panel.hidden ? 0 : panel.offsetHeight) + panelTarget;
-    const pos = {};
+    const pos = {}, add = {};
+    for (const u of UNITS) if (u.key !== 'machine' && isOpen(u.key)) add[u.key] = { ...NONE };
+    if (inRows()) return rows(machineH, pos, add);
+    const width = u => u.el.offsetWidth - (added[u.key]?.w || 0), height = u => u.el.offsetHeight - (added[u.key]?.h || 0);
     let x = PAD.l, first = true, bottom = PAD.t + machineH;
     for (const u of UNITS) {
       if (!isOpen(u.key) || isBelow(u.key)) continue;
@@ -962,14 +1054,40 @@
       first = false;
       const y = u.key === 'machine' ? PAD.t : PAD.t + PRINTER;
       pos[u.key] = { x, y };
-      x += u.el.offsetWidth;
-      if (u.key !== 'machine') bottom = Math.max(bottom, y + u.el.offsetHeight);
+      x += width(u);
+      if (u.key !== 'machine') bottom = Math.max(bottom, y + height(u));
     }
     if (ui.sci && isBelow('sci')) {
       pos.sci = { x: pos.machine.x, y: PAD.t + machineH + GAP.machine };
       bottom = Math.max(bottom, pos.sci.y + sciModule.offsetHeight);
     }
-    return { pos, w: x + PAD.r, h: bottom + PAD.b };
+    return { pos, add, w: x + PAD.r, h: bottom + PAD.b };
+  }
+  // The square desk: two rows, their outer edges in line.
+  function rows(machineH, pos, add) {
+    const own = key => unitOf(key).el.offsetWidth - (added[key]?.w || 0);
+    const gap = GAP.machine, w1 = machine.offsetWidth, side = machineH - panelTarget - PRINTER;
+    const right = PAD.l + w1 + gap, low = PAD.t + machineH + gap;
+    const tallSide = panelTarget + gap + side;    // from the top of the case to the foot of the lower row
+    pos.machine = { x: PAD.l, y: PAD.t };
+    let w = w1;
+    if (ui.notes) {
+      pos.notes = { x: right, y: PAD.t + PRINTER };
+      add.notes.h = ui.book ? panelTarget : tallSide;
+      w = w1 + gap + own('notes');
+    } else {
+      pos.book = { x: right, y: PAD.t + PRINTER };
+      add.book.h = tallSide;
+      w = w1 + gap + own('book');
+    }
+    if (ui.sci) pos.sci = { x: PAD.l, y: low };
+    if (ui.notes && ui.book) {
+      const before = ui.sci ? own('sci') + gap : 0;
+      pos.book = { x: PAD.l + before, y: low };
+      add.book.w = Math.max(0, w - before - own('book'));
+      w = Math.max(w, before + own('book'));
+    } else add.sci.w = Math.max(0, w1 - own('sci'));
+    return { pos, add, w: PAD.l + w + PAD.r, h: low + side + PAD.b };
   }
   // Side units stand exactly as tall as the case, so their tops and bottoms share its lines.
   function sizeSideUnits() {
@@ -1029,7 +1147,11 @@
   // Without a motion running: stand where the desk's size puts everything.
   function settle() {
     if (!frame) return;
+    markLower();
     const lay = layout();
+    let grew = false;
+    for (const key of Object.keys(lay.add)) if (showAdded(key, lay.add[key])) grew = true;
+    if (grew && notebook.isOpen()) notebook.resize();
     frame = planFor(lay, 'left');
     const target = targetsFor(lay, frame.s);
     for (const u of UNITS) if (target[u.key]) poses.set(u.key, target[u.key]);
@@ -1077,7 +1199,7 @@
   // The open unit a side unit leans against: towards the calculator.
   function innerNeighbour(key) {
     const order = UNITS.map(u => u.key), i = order.indexOf(key);
-    if (isBelow(key)) return 'machine';
+    if (lower.has(key)) return 'machine';
     const side = unitOf(key).side;
     for (let j = side === 'left' ? i + 1 : i - 1; j >= 0 && j < order.length; j += side === 'left' ? 1 : -1) {
       if (isOpen(order[j]) && !isBelow(order[j])) return order[j];
@@ -1092,6 +1214,7 @@
     const exFrom = extraShown;
     if (exFrom !== extraNow) showExtra(extraNow);
     sizeSideUnits();
+    markLower();
     const lay = layout();
     const changing = change.key ? unitOf(change.key) : null;
     const opening = !!(changing && change.opening);
@@ -1108,12 +1231,17 @@
       const half = machine.offsetWidth / 2, halfFrom = half - (extraNow - exFrom) / 2;
       pin = { lx: lay.pos.machine.x + half, sx: frame.x + start.machine.x + halfFrom * start.machine.s };
     }
-    const to = planFor(lay, changing ? changing.side : 'left', pin);
+    const to = planFor(lay, changing && !isBelow(changing.key) ? changing.side : 'left', pin);
     const target = targetsFor(lay, to.s);
     if (!start.machine) start.machine = target.machine;
 
     const m = { t0: now, from: { ...frame }, to, target, start, phase: 'push', enter: null, leaving: [], done: change.done };
     if (exFrom !== extraNow) { m.extra = { from: exFrom, to: extraNow }; showExtra(exFrom); }
+    // A unit already standing there grows or draws in with the motion; one coming in has its size.
+    m.adds = [];
+    for (const [key, a] of Object.entries(lay.add)) {
+      if (start[key]) m.adds.push({ key, from: added[key] || NONE, to: a }); else showAdded(key, a);
+    }
 
     // Opening: first the slide that ends against the neighbour, then the push.
     if (opening) {
@@ -1145,7 +1273,7 @@
       m.leaving.push({ key: u.key, dir, nb, from: m.start[u.key] });
     }
     // How long the push (or the pull) lasts: by how far things have to move.
-    const moved = Math.max(1, ...Object.keys(target).map(k => m.start[k] ? Math.abs(target[k].x - m.start[k].x) : 0),
+    const moved = Math.max(1, ...Object.keys(target).map(k => m.start[k] ? Math.max(Math.abs(target[k].x - m.start[k].x), Math.abs(target[k].y - m.start[k].y)) : 0),
       Math.abs(to.w - frame.w), Math.abs(to.h - frame.h), Math.abs(to.x - frame.x));
     const closing = m.leaving.length && !opening;
     // The push is fastest at the blow (about 50px a frame at most) and spends the rest of its time settling.
@@ -1163,7 +1291,7 @@
       }
     }
     for (const l of m.leaving) {
-      if (isBelow(l.key)) { l.out = Math.max(0, to.h + 60 - l.from.y); l.below = true; continue; }
+      if (lower.has(l.key)) { l.out = Math.max(0, to.h + 60 - l.from.y); l.below = true; continue; }
       // Off past the edge of the desk it ends on.
       const nbEnd = target[l.nb] || m.start[l.nb], nbStart = m.start[l.nb] || nbEnd;
       const endX = l.from.x + (nbEnd.x - nbStart.x), width = unitOf(l.key).el.offsetWidth * l.from.s;
@@ -1220,6 +1348,7 @@
       showExtra(lerp(m.extra.from, m.extra.to, e));
       if (typeof fitDigits === 'function') { fitDigits(); fitMath(); }
     }
+    for (const a of m.adds) showAdded(a.key, { w: Math.max(0, lerp(a.from.w, a.to.w, e)), h: Math.max(0, lerp(a.from.h, a.to.h, e)) });
     for (const [key, to] of Object.entries(m.target)) poses.set(key, lerpPose(m.start[key] || to, to, e));
     for (const l of m.leaving) {
       const nbStart = m.start[l.nb], nbNow = poses.get(l.nb) || nbStart;
@@ -1336,19 +1465,21 @@
     startMotion({ key: 'sci', opening: on });
   }
 
-  /* Upright or flat. The width the person stretched the display to is kept for each. */
+  /* Flat, square or upright. The width the person stretched the display to is kept for upright apart. */
   const widthKey = () => ui.tall ? 'tallW' : 'displayW';
-  function showTall() {
+  const SHAPES = ['flat', 'square', 'tall'];
+  const shapeNow = () => ui.tall ? 'tall' : ui.square ? 'square' : 'flat';
+  function showShape() {
     stage.classList.toggle('tall', ui.tall);
-    $('tall-btn').setAttribute('aria-pressed', String(ui.tall));
-    $('tall-btn').querySelector('span').textContent = ui.tall ? 'אופקי' : 'אנכי';
+    for (const b of $('shapes').children) b.setAttribute('aria-pressed', String(b.dataset.shape === shapeNow()));
   }
-  function setTall(on) {
-    if (ui.tall === on || motion) return;
-    ui.tall = on;
-    showTall();
-    extraNow = ui[widthKey()];
-    showExtra(extraNow);
+  function setShape(shape) {
+    if (shapeNow() === shape || motion) return;
+    const key = widthKey();
+    ui.tall = shape === 'tall';
+    ui.square = shape === 'square';
+    showShape();
+    if (widthKey() !== key) { extraNow = ui[widthKey()]; showExtra(extraNow); }
     save();
     startMotion({ curve: ease.settle, duration: 420 });
     render();
@@ -1623,7 +1754,7 @@
       setNotes(!ui.notes);
       if (!ui.notes) focusExpr();
     },
-    KeyL: () => setTall(!ui.tall),
+    KeyL: () => setShape(SHAPES[(SHAPES.indexOf(shapeNow()) + 1) % 3]),
     KeyD: () => { syncCaret(); setAngle(engine.angle === 'DEG' ? 'RAD' : 'DEG'); switched(); flash(`יחידות זווית: ${engine.angle}`); }
   };
   window.addEventListener('keydown', e => {
@@ -2102,7 +2233,7 @@
   function softLabels() {
     if (term.view === 'form') {
       const f = FORMULAS[ui.formula], r = ui.lastResults?.i === ui.formula ? ui.lastResults.results : [];
-      const filled = Object.values(formState(ui.formula).values).some(v => String(v ?? '').trim());
+      const filled = lettersOf(f).some(n => valueIn(ui.formula, n));
       return ['חיפוש', ui.favs.includes(f.name) ? '★ מסומן' : '☆ סימנייה', 'למחשבון', r.length ? 'למחברת' : '', filled ? 'ניקוי' : 'תפריט'];
     }
     if (term.view === 'entry') return ['חיפוש', 'סימניות', pendingField() ? 'לנוסחה' : 'לחישוב', 'משתנים', 'תפריט'];
@@ -2119,7 +2250,9 @@
   function clearForm(i) {
     const target = formState(i).target;
     delete ui.forms[i];
-    formState(i).target = target;
+    const st = formState(i);
+    st.target = target;
+    st.off = Object.fromEntries(lettersOf(FORMULAS[i]).map(n => [n, true]));   // emptied: the kept variables are offered again
     ui.lastResults = null;
     save();
     openFormula(i);
@@ -2214,9 +2347,9 @@
     }
     const to = pendingField();
     if (to && formulaBook.contains(document.activeElement)) {
-      const st = formState(to.formula), cur = String(st.values[to.name] ?? '');
+      const st = formState(to.formula), cur = valueIn(to.formula, to.name);
       const a = Math.min(to.start ?? cur.length, cur.length), b = Math.min(to.end ?? cur.length, cur.length);
-      st.values[to.name] = cur.slice(0, a) + text + cur.slice(b);
+      typeValue(to.formula, to.name, cur.slice(0, a) + text + cur.slice(b));
       const at = a + text.length;
       openFormula(to.formula);
       const el = bookDetail.querySelector(`[data-fvar="${CSS.escape(to.name)}"]`);
@@ -2235,6 +2368,7 @@
     const f = FORMULAS[i], st = formState(i);
     const angleNote = (f.cat === 'calc' && engine.angle === 'DEG') ? 'מצב הזוויות הוא DEG. לחדו״א עם sin ו־cos עדיף RAD (מתג DEG/RAD).' : '';
     const field = (name, value, extra = '') => `<input class="screen-field t-in${extra}" data-fvar="${esc(name)}" value="${esc(value ?? '')}" spellcheck="false" autocomplete="off" dir="ltr"`;
+    const offerLine = name => `<button type="button" class="t-kept" data-kept="${esc(name)}" hidden></button>`;
     let rows;
     const vset = f.type === 'eq' ? new Set(Object.keys(f.vars)) : null;
     if (f.type === 'eq') {
@@ -2244,7 +2378,8 @@
         return `<div class="t-var${on ? ' target' : ''}">
           <button type="button" class="f-var" role="radio" data-target="${esc(v)}" aria-checked="${on}" title="${on ? 'הערך המחושב' : 'חשב ' + esc(label)}">
             <span class="t-mark" aria-hidden="true">${on ? '▸' : ''}</span><span class="t-sym" dir="ltr">${mathHTML(v)}</span><span class="t-label" title="${esc(label)}">${esc(label)}</span></button>
-          ${on ? field(v, '', ' answer') + ' readonly tabindex="-1" placeholder="?">' : field(v, st.values[v]) + '>'}
+          ${on ? field(v, '', ' answer') + ' readonly tabindex="-1" placeholder="?">' : field(v, valueIn(i, v)) + '>'}
+          ${offerLine(v)}
         </div>`;
       }).join('')}</div>`;
     } else {
@@ -2252,7 +2387,8 @@
         const wide = inp.type === 'expr' || inp.type === 'text';
         return `<label class="t-var${wide ? ' wide' : ''}">
           <span class="f-var"><span class="t-mark"></span><span class="t-sym" dir="ltr">${wide || inp.name.length >= 4 ? '' : mathHTML(inp.name)}</span><span class="t-label">${esc(inp.label)}</span></span>
-          ${field(inp.name, st.values[inp.name])} placeholder="${esc(inp.placeholder || (inp.optional ? 'אופציונלי' : ''))}">
+          ${field(inp.name, valueIn(i, inp.name))} placeholder="${esc(inp.placeholder || (inp.optional ? 'אופציונלי' : ''))}">
+          ${offerLine(inp.name)}
         </label>`;
       }).join('')}</div>`;
     }
@@ -2271,9 +2407,24 @@
     </div>`;
     computeFormula(i);
   }
+  // Which fields hold a kept variable, and which could.
+  function renderLinks(i) {
+    for (const b of bookDetail.querySelectorAll('[data-kept]')) {
+      const name = b.dataset.kept, l = linkOf(i, name), el = bookDetail.querySelector(`[data-fvar="${CSS.escape(name)}"]`);
+      if (!el || el.readOnly) { b.hidden = true; continue; }
+      if (el !== document.activeElement) el.value = String(formState(i).values[name] ?? '') || (l?.linked ? l.text : '');
+      b.hidden = !(l?.linked || l?.offer);
+      b.classList.toggle('linked', !!l?.linked);
+      if (b.hidden) continue;
+      b.title = linkTitle(name, l);
+      b.innerHTML = l.linked ? `מהמשתנה השמור <span dir="ltr">${mathHTML(name)}</span>`
+        : `[ הצבת המשתנה השמור <span dir="ltr">${mathHTML(name)} = ${esc(fmt(engine.vars.get(name)))}</span> ]${l.meaning && !sameQuantity(l.meaning, labelIn(FORMULAS[i], name) || '') ? ` ${esc(l.meaning)}` : ''}`;
+    }
+  }
   function computeFormula(i) {
     const f = FORMULAS[i], st = formState(i), out = $('f-results');
     if (!out) return;
+    renderLinks(i);
     ui.lastResults = null;
     const oldTarget = bookDetail.querySelector('.t-var.target .screen-field');
     if (oldTarget) oldTarget.value = '';
@@ -2286,7 +2437,7 @@
         const scope = new Map(Object.entries(CONSTANTS).map(([k, c]) => [k, c.value]));
         for (const v of Object.keys(f.vars)) {
           if (v === st.target) continue;
-          const raw = (st.values[v] ?? '').trim();
+          const raw = valueIn(i, v);
           if (!raw) { done(waiting); return; }
           scope.set(v, parseField(raw));
         }
@@ -2299,7 +2450,7 @@
       } else {
         const vals = {};
         for (const inp of f.inputs) {
-          const raw = (st.values[inp.name] ?? '').trim();
+          const raw = valueIn(i, inp.name);
           if (!raw) {
             if (inp.optional) continue;
             done(waiting);
@@ -2336,10 +2487,11 @@
     const { i, results } = ui.lastResults;
     const f = FORMULAS[i], st = formState(i), r = results[k];
     const names = f.type === 'eq' ? Object.entries(f.vars) : f.inputs.map(inp => [inp.name, inp.label]);
-    const given = names.filter(([n]) => n !== st.target && String(st.values[n] ?? '').trim()).map(([n, label]) => [n, st.values[n], label]);
+    const vals = valuesOf(i);
+    const given = names.filter(([n]) => n !== st.target && String(vals[n] ?? '').trim()).map(([n, label]) => [n, vals[n], label]);
     const line = f.type === 'eq' ? 0 : f.lines.findIndex(l => l.label === r.label);
     noteFromPanel({ title: f.name, given, letters: line >= 0 ? showLine(f, line) : null, name: r.name || r.label, result: r.text ?? fmt(r.value), value: r.value,
-      expr: null, src: r.expr || null, form: line >= 0 ? { name: f.name, line, target: st.target, values: { ...st.values } } : null });
+      expr: null, src: r.expr || null, form: line >= 0 ? { name: f.name, line, target: st.target, values: vals } : null });
   }
 
   /* history */
@@ -2365,6 +2517,11 @@
     const b = e.target.closest('button');
     if (!b) return;
     const act = b.dataset.act;
+    if (b.dataset.kept !== undefined && ui.formula !== null) {
+      e.preventDefault();
+      if (!b.classList.contains('linked')) { activeField()?.blur(); placeVar(ui.formula, b.dataset.kept); }
+      return;
+    }
     if (b.dataset.row !== undefined && formulaBook.contains(b)) { activateRow(Number(b.dataset.row)); return; }
     if (b.dataset.target !== undefined && ui.formula !== null) {
       formState(ui.formula).target = b.dataset.target;
@@ -2396,7 +2553,7 @@
       case 'add': addVariable(); break;
       case 'f-put': putFormula(ui.formula, Number(b.dataset.k)); break;
       case 'r-use': useResult(Number(b.dataset.k)); break;
-      case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; engine.vars.set(r.name, r.value); save(); flash(`${r.name} = ${fmt(r.value)}`); break; }
+      case 'r-store': { const r = ui.lastResults.results[Number(b.dataset.k)]; keepVar(r.name, r.value, r.label); save(); render(); flash(`${r.name} = ${fmt(r.value)}`); break; }
       case 'r-note': formulaNote(Number(b.dataset.k)); break;
       case 'h-note': { const h = editor.history[Number(b.dataset.k)]; noteFromPanel(noteOf(h)); break; }
       case 'h-clear': editor.history = []; save(); renderHistory(); render(); break;
@@ -2470,7 +2627,7 @@
     t.classList.remove('bad');
     if (t.id === 'f-query') { ui.formulaQuery = t.value; term.sel = 0; renderList(); return; }
     if (t.dataset.fvar !== undefined && ui.formula !== null) {
-      formState(ui.formula).values[t.dataset.fvar] = t.value;
+      typeValue(ui.formula, t.dataset.fvar, t.value);
       computeFormula(ui.formula);
       if (sheet?.form && sheet.i === ui.formula) { editor.finished = false; editor.message = ''; render(); }
       save();
@@ -2576,8 +2733,8 @@
       if (!calm.matches) looks.animate([{ opacity: 0, transform: 'translateY(8px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'cubic-bezier(.2,.7,.3,1)' });
     }
   }
-  $('tall-btn').addEventListener('mousedown', e => e.preventDefault());
-  $('tall-btn').addEventListener('click', () => setTall(!ui.tall));
+  $('shapes').addEventListener('mousedown', e => e.preventDefault());
+  $('shapes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setShape(b.dataset.shape); });
   looksBtn.addEventListener('click', () => showLooks(looks.hidden));
   looks.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
   looks.addEventListener('click', e => {
@@ -2686,7 +2843,7 @@
   stage.classList.toggle('notes', ui.notes);
   notebook.setOpen(ui.notes);
   stage.classList.toggle('book', ui.book);
-  showTall();
+  showShape();
   setExtra(ui[widthKey()]);
   render();
   for (const u of UNITS) if (u.key !== 'machine') { u.el.hidden = !isOpen(u.key); u.el.inert = !isOpen(u.key); }

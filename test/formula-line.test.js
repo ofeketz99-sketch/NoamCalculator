@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Engine, Editor } = require('../engine');
-const { FORMULAS, calcLine, fillLine, namesIn } = require('../formulas');
+const { FORMULAS, calcLine, fillLine, namesIn, sameQuantity } = require('../formulas');
 
 const near = (a, b, what, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol * Math.max(1e-30, Math.abs(b)) || Math.abs(a - b) < 1e-9 * (Math.abs(b) > 1e-6), `${what}: ${a} ≉ ${b}`);
 const run = (text, angle = 'DEG') => {
@@ -68,4 +68,13 @@ test('letters with no value stay on the line, and values keep their meaning', ()
   assert.deepEqual(namesIn('S=π×r^2', ['S', 'r']), [{ name: 'S', at: 0 }, { name: 'r', at: 4 }]);
   const quad = FORMULAS.find(f => f.name.startsWith('משוואה ריבועית'));
   assert.equal(calcLine(quad).text, '(−b+√(b^2−4×a×c))÷(2×a)');
+});
+
+test('a kept variable fits a letter only when both measure the same thing in the same units', () => {
+  assert.ok(sameQuantity('קבוע השמש [W/m²]', 'קבוע השמש [W/m²]'));
+  assert.ok(sameQuantity('טמפרטורה [K]', 'טמפרטורה'));
+  assert.ok(sameQuantity('טמפרטורה ממוצעת [K]', 'טמפרטורה [K]'));
+  assert.ok(!sameQuantity('אלבדו [%]', 'אלבדו (0–1)'), 'a value in percent is wrong as a fraction');
+  assert.ok(!sameQuantity('קבוע השמש [W/m²]', 'שטח'));
+  assert.ok(!sameQuantity('שטח', 'ערך התחלתי'));
 });
