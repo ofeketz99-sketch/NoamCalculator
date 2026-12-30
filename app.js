@@ -15,7 +15,7 @@
   const STORE = 'noam.state.v2';
   const SKINS = ['ivory', 'espresso', 'mocha', 'sage'];
   const PAPERS = ['white', 'yellow', 'beige'];
-  const ui = { sci: false, notes: false, book: false, tall: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, unknown: null, sto: false, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
+  const ui = { sci: false, notes: false, book: false, tall: false, skin: 'ivory', panel: null, formula: null, entry: null, desk: 'walnut', paper: 'white', sound: true, tips: true, tipsSeen: {}, deskAt: null, texAt: null, scale: 1, displayW: 0, tallW: 0, onLine: null, unknown: null, sto: false, formulaCat: 'math', formulaQuery: '', forms: {}, flash: null, historyIndex: -1, favs: [], recent: [] };
 
   /* ---------- persistence ---------- */
   function load() {
@@ -38,6 +38,8 @@
     if (typeof saved.desk === 'string') ui.desk = saved.desk;
     if (PAPERS.includes(saved.paper)) ui.paper = saved.paper;
     if (saved.sound === false) ui.sound = false;
+    if (saved.tips === false) ui.tips = false;
+    if (saved.tipsSeen && typeof saved.tipsSeen === 'object') Object.assign(ui.tipsSeen, saved.tipsSeen);
     const point = v => v && Number.isFinite(v.x) && Number.isFinite(v.y) ? { x: v.x, y: v.y } : null;
     ui.deskAt = point(saved.deskAt); ui.texAt = point(saved.texAt);
     if (Number.isFinite(saved.scale)) ui.scale = Math.max(.45, Math.min(1, saved.scale));
@@ -61,7 +63,7 @@
         history: editor.history.slice(0, 80), vars: [...engine.vars],
         funcs: [...engine.funcs].map(([name, f]) => ({ name, params: f.params, source: f.source })),
         sci: ui.sci, notes: ui.notes, book: ui.book, skin: ui.skin, desk: ui.desk, paper: ui.paper,
-        sound: ui.sound, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW, tall: ui.tall, tallW: ui.tallW,
+        sound: ui.sound, tips: ui.tips, tipsSeen: ui.tipsSeen, deskAt: ui.deskAt, texAt: ui.texAt, scale: ui.scale, displayW: ui.displayW, tall: ui.tall, tallW: ui.tallW,
         favs: ui.favs, recent: ui.recent, lettersOpen: true,
         forms: Object.entries(ui.forms).filter(([, st]) => Object.values(st.values).some(v => String(v ?? '').trim())).map(([i, st]) => [FORMULAS[i].name, st])
       }));
@@ -2560,6 +2562,7 @@
     looks.querySelectorAll('[data-desk]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.desk === ui.desk)));
     looks.querySelectorAll('[data-paper]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.paper === ui.paper)));
     $('looks-sound').checked = ui.sound;
+    $('looks-tips').checked = ui.tips;
   }
   function showLooks(on) {
     looks.hidden = !on;
@@ -2588,10 +2591,20 @@
     save();
   });
   $('looks-sound').addEventListener('change', e => { ui.sound = e.target.checked; save(); sound.key(); });
+  $('looks-tips').addEventListener('change', e => { ui.tips = e.target.checked; hideTip(); save(); });
   document.addEventListener('pointerdown', e => { if (!looks.hidden && !e.target.closest('#looks, #looks-btn')) showLooks(false); }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !looks.hidden) { e.stopPropagation(); showLooks(false); } }, true);
 
-  /* ---------- tooltips: slips of paper tape instead of the system's ---------- */
+  /* ---------- tooltips: slips of paper tape instead of the system's ----------
+     A slip is there for whoever stops to ask, and never in the way of work:
+     - it opens only once the mouse has rested on the control, and later for one already read a few times;
+     - not while a button is held, a note is being written or a key was just pressed, nor on
+       a control that was just clicked, until the mouse leaves it and comes back;
+     - it lies beside the control and never over a display, the open note or the field in use;
+       with no such place it does not open;
+     - it goes away by itself, and "הסברים מרחפים" in the looks turns them all off. */
+  const TIP_REST = 750, TIP_KNOWN = 1800, TIP_READS = 3, TIP_QUIET = 2500;
+  let tipSpent = null, lastKey = -TIP_QUIET, tipAt = null;
   const tip = $('tip');
   let tipFor = null, tipTimer = 0;
   // The title stays the element's accessible description; only the system bubble is replaced.
@@ -2604,36 +2617,56 @@
     return el.dataset.tip;
   }
   function placeTip(el) {
-    const r = el.getBoundingClientRect();
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, gap = 10;
     tip.style.setProperty('--tilt', ((r.left * 7 + r.top * 3) % 13 / 10 - .6).toFixed(2) + 'deg');
-    const w = tip.offsetWidth, h = tip.offsetHeight;
-    let x = r.left + r.width / 2 - w / 2, y = r.top - h - 10;
-    if (y < 6) y = r.bottom + 10;
-    x = Math.max(6, Math.min(window.innerWidth - w - 6, x));
-    y = Math.max(6, Math.min(window.innerHeight - h - 6, y));
-    tip.style.left = Math.round(x) + 'px';
-    tip.style.top = Math.round(y) + 'px';
+    const keep = [...document.querySelectorAll('#screen, #term-screen, .nb-item.selected, #nb-format, input:focus')]
+      .filter(k => k.offsetWidth).map(k => k.getBoundingClientRect());
+    const cx = Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2)), cy = r.top + r.height / 2 - h / 2;
+    const spot = [[cx, r.top - h - gap], [cx, r.bottom + gap], [r.right + gap, cy], [r.left - w - gap, cy]].find(([x, y]) =>
+      x >= 6 && y >= 6 && x + w <= window.innerWidth - 6 && y + h <= window.innerHeight - 6
+      && !keep.some(k => x < k.right && x + w > k.left && y < k.bottom && y + h > k.top));
+    if (!spot) return false;
+    tip.style.left = Math.round(spot[0]) + 'px';
+    tip.style.top = Math.round(spot[1]) + 'px';
+    return true;
   }
   function hideTip() {
     clearTimeout(tipTimer);
     tipFor = null;
     tip.classList.remove('on');
   }
+  function waitForTip(el) {
+    clearTimeout(tipTimer);
+    const text = el.dataset.tip, seen = ui.tipsSeen[text] || 0;
+    tipTimer = setTimeout(() => {
+      if (tipFor !== el || !el.isConnected || !ui.tips || notebook.isEditing() || performance.now() - lastKey < TIP_QUIET) return;
+      tip.textContent = text;
+      if (!placeTip(el)) return;
+      tip.classList.add('on');
+      ui.tipsSeen[text] = seen + 1;
+      if (seen < TIP_READS) save();
+      tipTimer = setTimeout(hideTip, 2500 + text.length * 60);
+    }, seen >= TIP_READS ? TIP_KNOWN : TIP_REST);
+  }
   document.addEventListener('mouseover', e => {
     const el = e.target.closest?.('[title], [data-tip]');
+    if (el !== tipSpent) tipSpent = null;
     if (el === tipFor) return;
     hideTip();
-    if (!el || !adoptTitle(el)) return;
+    if (!el || !adoptTitle(el) || el === tipSpent || e.buttons) return;
     tipFor = el;
-    tipTimer = setTimeout(() => {
-      if (tipFor !== el || !el.isConnected) return;
-      tip.textContent = el.dataset.tip;
-      placeTip(el);
-      tip.classList.add('on');
-    }, 520);
+    waitForTip(el);
   });
+  // the wait starts over as long as the mouse is on its way somewhere
+  document.addEventListener('mousemove', e => {
+    const moved = !tipAt || Math.hypot(e.screenX - tipAt[0], e.screenY - tipAt[1]) > 3;
+    if (moved) tipAt = [e.screenX, e.screenY];
+    if (moved && tipFor && !tip.classList.contains('on')) waitForTip(tipFor);
+  }, { passive: true });
   document.addEventListener('mouseout', e => { if (tipFor && !tipFor.contains(e.relatedTarget)) hideTip(); });
-  for (const type of ['mousedown', 'keydown', 'wheel']) document.addEventListener(type, hideTip, true);
+  document.addEventListener('mousedown', e => { hideTip(); tipSpent = e.target.closest?.('[title], [data-tip]') || null; }, true);
+  document.addEventListener('keydown', () => { lastKey = performance.now(); hideTip(); }, true);
+  document.addEventListener('wheel', hideTip, { capture: true, passive: true });
   window.addEventListener('blur', hideTip);
 
   /* ---------- start ---------- */

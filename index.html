@@ -194,7 +194,7 @@
             <button type="button" class="nb-btn active" data-tool="select" title="בחירה והזזה">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2l9 6-4 1 2.5 4.5-1.8 1L6.2 10 3 13z"/></svg>
             </button>
-            <button type="button" class="nb-btn" data-tool="text" title="לחץ על הדף להוספת טקסט">
+            <button type="button" class="nb-btn" data-tool="text" title="טקסט: לחיצה על הדף (או לחיצה כפולה במקום ריק)">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10M8 3v10M6 13h4"/></svg>
             </button>
             <button type="button" class="nb-btn" data-tool="arrow" title="ציור חץ: גרירה על הדף, מפריט לפריט">
@@ -217,9 +217,21 @@
           </div>
           <button type="button" class="nb-btn nb-close" id="nb-close" title="סגירת המחברת"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
+          <div class="nb-format" id="nb-format" dir="rtl" role="group" aria-label="עיצוב">
+            <button type="button" class="nb-btn" id="nb-undo" title="ביטול השינוי האחרון במחברת (Ctrl+Z)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3L3 6l3 3M3 6h6a4 4 0 0 1 0 8H7"/></svg></button>
+            <select class="nb-select" id="nb-font" aria-label="פונט"></select>
+            <span class="nb-size"><button type="button" class="nb-btn" id="nb-smaller" aria-label="הקטנה">−</button><span class="nb-label" id="nb-size-label"></span><button type="button" class="nb-btn" id="nb-larger" aria-label="הגדלה">+</button></span>
+            <span class="nb-inks" id="nb-inks" role="group" aria-label="צבע הדיו"></span>
+            <button type="button" class="nb-btn for-text" id="nb-bold" aria-label="מודגש"><b>B</b></button>
+            <button type="button" class="nb-btn" id="nb-mark" title="הדגשה במרקר"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5l4 4-6 6H3.5V9z"/><path d="M2 14.8h12" class="marker"/></svg></button>
+            <button type="button" class="nb-btn for-text" id="nb-align" title="יישור השורות"><svg viewBox="0 0 16 16" aria-hidden="true"><path/></svg></button>
+            <span class="nb-parts for-calc" id="nb-parts" role="group" aria-label="מה להציג בחישוב"></span>
+            <select class="nb-select for-page" id="nb-grid" aria-label="סוג הדף"><option value="grid">משבצות</option><option value="lines">שורות</option><option value="dots">נקודות</option><option value="blank">חלק</option></select>
+            <button type="button" class="nb-btn for-page" id="nb-page-del" title="מחיקת הדף"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5.5L12 5v8.5H4zM6 7l4 4M10 7l-4 4"/></svg></button>
+          </div>
           <div class="nb-scroll" id="nb-scroll">
             <div class="nb-page" id="nb-page">
-              <svg class="nb-arrows" id="nb-arrows"><defs><marker id="nb-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs></svg>
+              <svg class="nb-arrows" id="nb-arrows"><defs><marker id="nb-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path fill="context-stroke" d="M0 0L10 5L0 10z"/></marker></defs></svg>
             </div>
           </div>
         </div>
@@ -260,6 +272,7 @@
       <h3>נייר המחברת</h3>
       <div class="looks-papers"><button type="button" data-paper="white" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">לבן</span></button><button type="button" data-paper="yellow" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">צהוב</span></button><button type="button" data-paper="beige" aria-pressed="false"><span class="chip" aria-hidden="true"></span><span class="looks-name">בז' דהוי</span></button></div>
       <label class="looks-sound"><input type="checkbox" id="looks-sound"> צלילי מקשים</label>
+      <label class="looks-sound looks-tips"><input type="checkbox" id="looks-tips"> הסברים מרחפים</label>
       <p class="looks-hint">גרור את השולחן להזזה, מתח מהפינה לשינוי גודל</p>
     </div>
     <div class="tip" id="tip" role="tooltip" aria-hidden="true"></div>

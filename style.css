@@ -468,30 +468,31 @@ body[data-skin=mocha] .k-sci, body[data-skin=mocha] .key[data-cmd=clear] { font-
 .nb-page.tool-text { cursor: text; }
 .nb-page.tool-arrow { cursor: crosshair; }
 .nb-arrows { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.nb-arrows #nb-head path { fill: var(--ink); }
-.nb-arrows .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; marker-end: url(#nb-head); }
+.nb-arrows g { color: var(--ink); }
+.nb-arrows .line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; marker-end: url(#nb-head); }
 .nb-arrows .hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
 .nb-arrows g.selected .line { stroke: #d9902f; }
-.nb-item { position: absolute; user-select: none; }
+.nb-item { position: absolute; width: max-content; user-select: none; }
 /* A calculation on the page is written on it in ink, not stuck to it on a slip: its name, what
    is given, the calculation, and the result underlined twice. */
-.nb-calc { padding: 4px 10px 8px; direction: ltr; cursor: grab; color: var(--ink); font: 21px/1.2 'Cambria Math', Cambria, 'Times New Roman', serif; max-width: 620px; border-radius: 4px; }
+.nb-calc { padding: 4px 10px 8px; direction: ltr; cursor: grab; color: var(--ink); line-height: 1.2; border-radius: 4px; }
 .nb-calc .mth var { font-style: italic; padding-right: .04em; }
 .nb-calc .mth var.long { font-style: normal; }
 .nb-calc .mth .fn { padding-right: .06em; }
-.nb-calc .t { margin-bottom: 5px; font: 600 14px/1.3 'Segoe UI', sans-serif; direction: rtl; text-align: left; color: color-mix(in srgb, var(--ink) 78%, transparent); }
-.nb-calc .given { display: flex; flex-wrap: wrap; gap: 1px 20px; margin: 3px 0 7px; font-size: 17px; color: color-mix(in srgb, var(--ink) 84%, transparent); }
-.nb-calc .e, .nb-calc .r { display: flex; align-items: center; min-height: 34px; margin-top: 5px; white-space: nowrap; }
-.nb-calc .r { font-size: 23px; }
+.nb-calc .t { margin-bottom: 5px; font-weight: 600; font-size: .7em; line-height: 1.3; min-height: 1.3em; min-width: 40px; direction: rtl; text-align: left; opacity: .85; outline: 0; }
+.nb-calc .t[contenteditable] { cursor: text; user-select: text; box-shadow: 0 1px 0 currentColor; }
+.nb-calc .given { display: flex; flex-wrap: wrap; gap: 1px 20px; margin: 3px 0 7px; font-size: .82em; opacity: .9; }
+.nb-calc .e, .nb-calc .r { display: flex; align-items: center; min-height: 1.6em; margin-top: .24em; white-space: nowrap; }
+.nb-calc .r { font-size: 1.1em; }
 .nb-calc .r .lead { margin-right: .3em; }
 .nb-calc .r .end { padding: 0 3px 1px; border-bottom: 4px double currentColor; }
 .nb-calc.fresh { animation: nb-write .75s cubic-bezier(.4, 0, .5, 1); }
 @keyframes nb-write { from { clip-path: inset(-6px 100% -6px 0); } to { clip-path: inset(-6px -6px -6px 0); } }
 @media (prefers-reduced-motion: reduce) { .nb-calc.fresh { animation: none; } }
 .nb-calc.active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.nb-text { min-width: 24px; min-height: 26px; padding: 1px 5px; border-radius: 3px; color: var(--ink); cursor: grab;
-  font: 17px/1.5 'Segoe Print', 'Ink Free', cursive; white-space: pre-wrap; max-width: 420px; unicode-bidi: plaintext; outline: 0; }
-.nb-text[contenteditable=true] { cursor: text; user-select: text; background: rgba(255, 255, 255, .7); box-shadow: 0 0 0 1px rgba(29, 63, 145, .3); }
+.nb-text { box-sizing: border-box; min-width: 14px; min-height: 20px; padding: 0 5px; border-radius: 3px; cursor: grab;
+  white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; outline: 0; }
+.nb-text[contenteditable] { cursor: text; user-select: text; background: rgba(255, 255, 255, .7); box-shadow: 0 0 0 1px rgba(29, 63, 145, .3); }
 .nb-item.selected { outline: 1.5px dashed #d9902f; outline-offset: 3px; }
 .nb-item.dragging { cursor: grabbing; opacity: .9; }
 .nb-empty { position: absolute; top: 40px; left: 0; right: 0; text-align: center; color: #9b9184; font-size: 13.5px; pointer-events: none; }
@@ -1308,7 +1309,7 @@ body[data-paper=beige] { --nb-print: #5e4a33; --nb-rule: rgba(150, 82, 52, .45);
 .nb-close { margin-right: 0; margin-left: -6px; }
 .nb-close svg { width: 13px; height: 13px; }
 /* the graph paper starts under the header */
-.nb-scroll { inset: 60px 0 0 0; border-radius: 0 0 2px 2px; }
+.nb-scroll { overflow-x: hidden; inset: 97px 0 0 0; border-radius: 0 0 2px 2px; }
 .nb-empty { top: 36px; color: color-mix(in srgb, var(--nb-print) 55%, transparent); }
 
 /* ---------- FC-1: the calculator's order — display, a strip with its name and power, a sunk key tray ---------- */
@@ -1513,3 +1514,45 @@ body[data-skin=mocha] .term-keys::before, body[data-skin=sage] .term-keys::befor
 .t-res .t-acts { order: 1; }
 .t-vars-page .var-add { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--vfd-line); }
 .var-row .name .mth { font-size: 20px; }
+
+/* ---------- notebook: how a note looks, on one row under the header ---------- */
+@font-face { font-family: 'Nb David'; src: local('David'); unicode-range: U+0590-05FF; size-adjust: 116%; }
+@font-face { font-family: 'Nb David'; font-weight: 700; src: local('David Bold'); unicode-range: U+0590-05FF; size-adjust: 116%; }
+@font-face { font-family: 'Nb Frank'; src: local('FrankRuehl'); unicode-range: U+0590-05FF; size-adjust: 128%; }
+@font-face { font-family: 'Nb Rod'; src: local('Rod'); unicode-range: U+0590-05FF; size-adjust: 104%; }
+.nb-format { position: absolute; z-index: 3; top: 61px; left: 0; right: 0; height: 36px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  color: var(--nb-print); font: 600 12px/1 'Segoe UI', sans-serif; border-bottom: 1px solid color-mix(in srgb, var(--nb-print) 18%, transparent); }
+.nb-format .nb-btn { min-width: 26px; height: 26px; flex: none; }
+.nb-format .marker { stroke: #e3b211; stroke-width: 2.6; }
+.nb-select { box-sizing: border-box; height: 26px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--nb-print) 28%, transparent); border-radius: 6px; background: transparent; color: inherit; font: 13px 'Segoe UI', sans-serif; cursor: pointer; outline: 0; }
+.nb-select:hover, .nb-select:focus-visible { border-color: var(--nb-print); }
+.nb-select option { background: #fff; color: #222; font-size: 15px; }
+#nb-font { width: 104px; }
+.nb-size { display: flex; align-items: center; flex: none; direction: ltr; }
+#nb-size-label { min-width: 18px; padding: 0 1px; }
+.nb-inks { display: flex; gap: 2px; flex: none; }
+.nb-inks button { width: 20px; height: 24px; padding: 0; border: 0; background: radial-gradient(circle, var(--c) 0 5.5px, transparent 6.2px); border-radius: 6px; cursor: pointer; }
+.nb-inks button:hover { background-color: color-mix(in srgb, var(--c) 14%, transparent); }
+.nb-inks button[aria-pressed=true] { box-shadow: inset 0 0 0 1.5px var(--c); }
+.nb-parts { display: flex; gap: 3px; flex: none; }
+.nb-parts button { height: 24px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: 600 12px/1 'Segoe UI', sans-serif; opacity: .6; cursor: pointer; }
+.nb-parts button[aria-pressed=true] { opacity: 1; background: color-mix(in srgb, var(--nb-print) 13%, transparent); }
+.nb-parts button:disabled { opacity: .25; cursor: default; }
+.nb-format[data-for=calc] :is(.for-text, .for-page), .nb-format[data-for=text] :is(.for-calc, .for-page), .nb-format[data-for=page] .for-calc, .nb-format[data-for=page] #nb-align, .nb-format[data-for=page] #nb-mark,
+.nb-format[data-for=arrow] :is(.for-text, .for-calc, .for-page, .nb-size, #nb-font, #nb-mark) { display: none; }
+.nb-format .for-page.nb-select { margin-right: auto; }
+.nb-text.marked, .nb-calc.marked .r .end { background: linear-gradient(transparent 8%, rgba(255, 208, 20, .46) 8% 92%, transparent 92%); }
+.nb-grip { position: absolute; z-index: 2; width: 9px; height: 9px; margin: -5px; border-radius: 50%; background: #fff; border: 2px solid #d9902f; cursor: nwse-resize; touch-action: none; }
+.nb-grip::after { content: ""; position: absolute; inset: -7px; }
+.nb-grip.wide { cursor: ew-resize; }
+.nb-grip[hidden] { display: none; }
+/* the page itself: squares, lines, dots or nothing */
+.nb-page[data-grid=lines] { background-image: linear-gradient(var(--nb-grid) 1px, transparent 1px); }
+.nb-page[data-grid=dots] { background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--nb-print) 45%, transparent) 1px, transparent 1.4px); }
+.nb-page[data-grid=blank] { background-image: none; }
+.looks-tips { padding-top: 6px; border-top: 0; }
+.nb-calc .t { max-width: 24em; }
+.nb-format[data-for=calc] { gap: 5px; }
+.nb-format[data-for=calc] #nb-font { width: 88px; }
+.nb-format[data-for=calc] .nb-parts { gap: 2px; }
+.nb-format[data-for=calc] .nb-parts button { padding: 0 4px; }
