@@ -1516,6 +1516,7 @@ body[data-skin=mocha] .term-keys::before, body[data-skin=sage] .term-keys::befor
 .var-row .name .mth { font-size: 20px; }
 
 /* ---------- notebook: how a note looks, on one row under the header ---------- */
+@font-face { font-family: 'Gveret Levin'; src: url('fonts/gveret-levin.ttf') format('truetype'); size-adjust: 118%; }
 @font-face { font-family: 'Nb David'; src: local('David'); unicode-range: U+0590-05FF; size-adjust: 116%; }
 @font-face { font-family: 'Nb David'; font-weight: 700; src: local('David Bold'); unicode-range: U+0590-05FF; size-adjust: 116%; }
 @font-face { font-family: 'Nb Frank'; src: local('FrankRuehl'); unicode-range: U+0590-05FF; size-adjust: 128%; }

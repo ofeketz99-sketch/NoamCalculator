@@ -8,6 +8,7 @@
   /* Each choice names a face for Latin and one for Hebrew, so a mixed line looks like one hand. */
   const FONTS = {
     clean: ['נקי', "'Segoe UI', Arial, sans-serif"],
+    hand: ['כתב יד', "'Gveret Levin', 'Segoe Print', 'Cambria Math', cursive"],
     math: ['מתמטי', "'Cambria Math', Cambria, 'Segoe UI', serif"],
     david: ['דוד', "Cambria, 'Nb David', David, 'Times New Roman', serif"],
     frank: ['פרנק ריהל', "Georgia, 'Nb Frank', FrankRuehl, 'Times New Roman', serif"],
@@ -97,6 +98,8 @@
     }
     // A long calculation is written smaller rather than run off the paper.
     function fit(item, n) {
+      // a wider font never pushes a note off the paper
+      if (item.type === 'text') { const over = item.x + n.offsetWidth + 6 - page.clientWidth; if (over > 0) n.style.left = Math.max(0, item.x - over) + 'px'; }
       const room = page.clientWidth - item.x - 14;
       if (item.type !== 'calc' || room < 80 || n.offsetWidth <= room) return;
       n.style.fontSize = Math.max(9, look(item).fs * (room - 20) / (n.offsetWidth - 20)).toFixed(1) + 'px';
@@ -555,6 +558,8 @@
     $('nb-page-add').addEventListener('click', () => { state.pages.push(blankPage(current().grid)); goPage(state.pages.length - 1); });
     $('nb-close').addEventListener('click', () => onToggle(false));
     window.addEventListener('resize', () => { if (!rootEl.hidden) sizePage(); });
+    // the handwriting comes from a file: widths are measured with it, not with its stand-in
+    document.fonts?.load("16px 'Gveret Levin'", 'אa').then(() => { if (!rootEl.hidden && !editing) render(); }, () => {});
 
     return {
       render,
